@@ -80,7 +80,10 @@ export const AREAS = [
   },
   {
     key: 'finanzas', label: 'Finanzas', icon: 'fa-coins', color: 'text-yellow-300',
-    modulos: [{ key: 'finanzas', label: 'Inicio Finanzas', icon: 'fa-house', placeholder: true }]
+    modulos: [
+      { key: 'comprasActivos', label: 'Compras de activos', icon: 'fa-file-invoice-dollar', soloMiembros: true },   // planilla Compras AFR cruzada con los equipos · SOLO Finanzas y Admin general (2026-11-30)
+      { key: 'finanzas', label: 'Inicio Finanzas', icon: 'fa-house', placeholder: true }
+    ]
   },
   {
     key: 'administracion', label: 'Administración', icon: 'fa-briefcase', color: 'text-violet-400',

@@ -23,6 +23,7 @@ import FormatosView from './modules/formatos/formatos.view.js';
 import DocumentosGeneralesView from './modules/formatos/documentos-generales.view.js';   // 2026-11-24
 import CalculadoraArriendoView from './modules/ventas/calculadora.view.js';
 import CambiosEstado, { cargarCambiosEstado } from './modules/estados/cambios-estado.view.js';   // cambios de estado de técnicos (2026-11-30)
+import ComprasActivos from './modules/finanzas/compras.view.js';   // Finanzas: compras de activos (solo Finanzas · 2026-11-30)
 import SigemaRestantes from './modules/sigema/sigema-restantes.view.js';   // equipos de SIGEMA que no están en la web (2026-11-30)
 import CompiteView from './modules/compite/compite.view.js';   // COMPITE: seguimiento semanal de Operaciones (2026-11-30)
 import PanelTv from './modules/pruebas/panel-tv.view.js';   // 2026-11-30 (prueba, solo Admin general)   // 2026-11-24 (prueba, solo Admin general)
@@ -210,6 +211,7 @@ const template = /* html */ `
       <calculadora-arriendo-view v-if="currentTab === 'calcArriendo' && esAdminGeneral"></calculadora-arriendo-view>
       <panel-tv v-if="currentTab === 'panelTv' && esAdminGeneral"></panel-tv>
       <cambios-estado v-if="currentTab === 'cambiosEstado'"></cambios-estado>
+      <compras-activos v-if="currentTab === 'comprasActivos' && veModuloRestringido('comprasActivos')"></compras-activos>
       <sigema-restantes v-if="currentTab === 'sigemaRestantes'"></sigema-restantes>
       <compite-view v-if="currentTab === 'compite' && veModuloRestringido('compite')"></compite-view>
       <configuracion-view v-if="currentTab === 'configuracion'"></configuracion-view>
@@ -335,6 +337,7 @@ app.component('CalculadoraArriendoView', CalculadoraArriendoView);
 app.component('PanelTv', PanelTv);
 app.component('CompiteView', CompiteView);
 app.component('SigemaRestantes', SigemaRestantes);
+app.component('ComprasActivos', ComprasActivos);
 app.component('CambiosEstado', CambiosEstado);
 app.component('FiltrosView', FiltrosView);
 app.component('BodegaView', BodegaView);
