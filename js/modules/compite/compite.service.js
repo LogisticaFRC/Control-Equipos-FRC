@@ -23,7 +23,10 @@ export const indicadores = ref([]);
 export const valores = ref([]);
 export const cargando = ref(false);
 export const errorCarga = ref('');
-export const vista = ref('resumen');          // resumen | compromisos | indicadores
+export const vista = ref('resumen');
+/** Cálculo EN VIVO de los indicadores automáticos (rpc frc_compite_calcular · sql/compite_auto.sql). */
+export const enVivo = ref(null);
+export const congelando = ref(false);          // resumen | compromisos | indicadores
 export const filtro = ref({ texto: '', situacion: '', directorio: '' });
 
 // ---------- Fechas ----------
@@ -76,10 +79,36 @@ export const cargar = async () => {
       sb(supabaseClient.from(T.val).select('*'))
     ]);
     compromisos.value = c || []; indicadores.value = (i || []).filter(x => x.activo !== false); valores.value = v || [];
+    cargarEnVivo();
   } catch (e) {
     console.error('[COMPITE]', e);
     errorCarga.value = /does not exist|relation|schema cache/i.test(errMsg(e)) ? 'Falta ejecutar sql/compite.sql en Supabase.' : errMsg(e);
   } finally { cargando.value = false; }
+};
+
+export const cargarEnVivo = async () => {
+  if (!indicadores.value.some(i => i.auto)) return;
+  try { enVivo.value = await sb(supabaseClient.rpc('frc_compite_calcular', {})); }
+  catch (e) { console.warn('[COMPITE] cálculo en vivo', e); enVivo.value = null; }
+};
+export const AUTOS = { DISPONIBILIDAD: 'Disponibilidad de flota', MANTENCION: 'Plan de mantención (promedio programas)', REPARACION: 'Programa de reparación' };
+/** Valor en vivo de un indicador automático (semana actual, aún sin congelar). */
+export const vivoDe = (ind) => (ind.auto && enVivo.value && enVivo.value[ind.auto] ? enVivo.value[ind.auto] : null);
+/** Texto con el detalle de un cálculo (programas usados, equipos). */
+export const textoDetalle = (ind, det) => {
+  if (!det) return '';
+  if (ind.auto === 'DISPONIBILIDAD') return `${det.disponibles ?? '?'} disponibles de ${det.total ?? '?'} equipos (sin ${det.venta ?? 0} en venta ni camionetas)`;
+  const P = det.programas || [];
+  return P.length ? P.map(p => `${p.programa}: ${p.realizados}/${p.total} = ${formatoPct(p.pct)}`).join('\n') + (P.length > 1 ? `\nPromedio: ${formatoPct(det.valor)}` : '') : 'Sin programas vigentes';
+};
+/** Admin general: congela AHORA la semana actual (el viernes se congela solo). */
+export const congelarAhora = async () => {
+  if (!confirm('¿Congelar ahora los indicadores automáticos de esta semana?\n(El viernes se vuelven a congelar solos con el dato de ese día.)')) return;
+  congelando.value = true;
+  try {
+    await sb(supabaseClient.rpc('frc_compite_congelar', {}));
+    valores.value = await sb(supabaseClient.from(T.val).select('*'));
+  } catch (e) { alert('No se pudo congelar: ' + errMsg(e)); } finally { congelando.value = false; }
 };
 
 // ---------- Compromisos ----------
@@ -214,6 +243,8 @@ export const resumenIndicadores = computed(() => indicadores.value.map(ind => {
 
 export const guardarValor = async (ind, fecha, texto) => {
   if (!soloEditor()) return;
+  const congelado = valorDe(ind.id, fecha);
+  if (congelado && congelado.auto) return alert('Este dato es automático y quedó congelado: no se modifica.');
   const limpio = String(texto ?? '').replace('%', '').replace(',', '.').trim();
   const v = limpio === '' ? null : Number(limpio);
   if (v !== null && isNaN(v)) return alert('Escribe un número (ej. 62,5).');
@@ -233,13 +264,13 @@ export const guardarValor = async (ind, fecha, texto) => {
 };
 
 export const formInd = ref(null);
-export const nuevoIndicador = () => { if (soloAdmin()) formInd.value = { id: null, nombre: '', calculo: '', meta: '≥ 85%' }; };
+export const nuevoIndicador = () => { if (soloAdmin()) formInd.value = { id: null, nombre: '', calculo: '', meta: '≥ 85%', auto: '' }; };
 export const editarIndicador = (i) => { if (soloAdmin()) formInd.value = { ...i }; };
 export const guardarIndicador = async () => {
   const f = formInd.value;
   if (!f || !soloAdmin()) return;
   if (!String(f.nombre).trim()) return alert('Escribe el nombre del indicador.');
-  const fila = { nombre: String(f.nombre).trim(), calculo: String(f.calculo || '').trim(), meta: String(f.meta || '').trim() };
+  const fila = { nombre: String(f.nombre).trim(), calculo: String(f.calculo || '').trim(), meta: String(f.meta || '').trim(), auto: f.auto || null };
   try {
     if (f.id) {
       await sb(supabaseClient.from(T.ind).update(fila).eq('id', f.id));
@@ -250,6 +281,7 @@ export const guardarIndicador = async () => {
       indicadores.value = [...indicadores.value, r];
     }
     formInd.value = null;
+    cargarEnVivo();
   } catch (e) { alert('No se pudo guardar el indicador: ' + errMsg(e)); }
 };
 /** Se desactiva (no se borra) para no perder los datos semanales ya cargados. */

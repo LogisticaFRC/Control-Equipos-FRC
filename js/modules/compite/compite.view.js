@@ -2,7 +2,7 @@
 // COMPITE · Vista (Resumen · Compromisos · Indicadores) · lógica en compite.service.js
 // =====================================================================
 import * as S from './compite.service.js';
-import { isAdmin, puedeEditar } from '../../core/store.js';
+import { isAdmin, puedeEditar, esAdminGeneral } from '../../core/store.js';
 
 const { onMounted } = Vue;
 
@@ -109,8 +109,9 @@ const template = `
     <div class="bg-white rounded-2xl border border-slate-200 p-3 flex flex-wrap gap-2 items-center">
       <label class="text-sm font-bold text-slate-600">Período</label>
       <select v-model="periodo" class="border border-slate-300 rounded-lg px-2 py-1.5 text-sm"><option v-for="p in periodos" :key="p.key" :value="p.key">{{ p.label }}</option></select>
-      <span class="text-xs text-slate-500">{{ etiquetaPeriodo }} · datos en % · <span class="text-emerald-700 font-bold">verde</span> cumple la meta, <span class="text-rose-700 font-bold">rojo</span> no cumple</span>
-      <button v-if="isAdmin" @click="nuevoIndicador" class="ml-auto bg-indigo-900 hover:bg-indigo-800 text-white font-bold px-3 py-1.5 rounded-lg text-sm"><i class="fa-solid fa-plus mr-1"></i>Indicador</button>
+      <span class="text-xs text-slate-500">{{ etiquetaPeriodo }} · datos en % · <i class="fa-solid fa-robot text-indigo-600"></i> automático: se congela cada viernes <i class="fa-solid fa-lock text-[10px]"></i> · <span class="text-emerald-700 font-bold">verde</span> cumple la meta, <span class="text-rose-700 font-bold">rojo</span> no cumple</span>
+      <button v-if="esAdminGeneral && indicadores.some(i => i.auto)" @click="congelarAhora" :disabled="congelando" class="ml-auto bg-amber-500 hover:bg-amber-600 text-slate-900 font-bold px-3 py-1.5 rounded-lg text-sm disabled:opacity-50" title="El viernes se congela solo; esto lo hace ahora"><i class="fa-solid mr-1" :class="congelando ? 'fa-spinner fa-spin' : 'fa-snowflake'"></i>Congelar semana ahora</button>
+      <button v-if="isAdmin" @click="nuevoIndicador" :class="esAdminGeneral && indicadores.some(i => i.auto) ? '' : 'ml-auto'" class=" bg-indigo-900 hover:bg-indigo-800 text-white font-bold px-3 py-1.5 rounded-lg text-sm"><i class="fa-solid fa-plus mr-1"></i>Indicador</button>
     </div>
     <div class="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
       <table class="text-sm">
@@ -123,10 +124,13 @@ const template = `
             <td class="p-2 sticky left-0 bg-white">
               <div class="font-bold text-slate-800 flex items-start gap-1">{{ ind.nombre }}<button v-if="isAdmin" @click="editarIndicador(ind)" class="text-indigo-600 ml-auto px-1"><i class="fa-solid fa-pen text-xs"></i></button></div>
               <div class="text-[11px] text-slate-500">{{ ind.calculo }}</div>
+              <div v-if="ind.auto" class="mt-1 inline-flex items-center gap-1 text-[10px] font-bold bg-indigo-100 text-indigo-800 px-2 py-0.5 rounded-full"><i class="fa-solid fa-robot"></i>Automático<span v-if="vivoDe(ind)" class="font-normal">· hoy {{ formatoPct(vivoDe(ind).valor) }}</span></div>
             </td>
             <td class="p-2 text-center font-black text-slate-700 whitespace-nowrap">{{ ind.meta }}</td>
             <td v-for="s in semanas" :key="s.fecha" class="p-1 text-center">
-              <input v-if="puedeEditar" :value="valorTxt(ind, s)" @change="guardarValor(ind, s.fecha, $event.target.value)" inputmode="decimal" :placeholder="futura(s) ? '' : '—'"
+              <span v-if="celdaAuto(ind, s)" :title="celdaAuto(ind, s).tip" :class="celdaAuto(ind, s).cls" class="inline-flex items-center justify-center gap-1 w-16 rounded-md border px-1 py-1 text-sm font-bold cursor-help">
+                <i class="fa-solid text-[9px] opacity-70" :class="celdaAuto(ind, s).icon"></i>{{ celdaAuto(ind, s).txt }}</span>
+              <input v-else-if="puedeEditar" :value="valorTxt(ind, s)" @change="guardarValor(ind, s.fecha, $event.target.value)" inputmode="decimal" :placeholder="futura(s) ? '' : '—'"
                 :class="claseCelda(ind, s)" class="w-16 text-center rounded-md border px-1 py-1 text-sm font-bold focus:ring-2 focus:ring-indigo-400 outline-none">
               <span v-else :class="claseCelda(ind, s)" class="inline-block w-16 rounded-md border px-1 py-1 font-bold">{{ valorTxt(ind, s) ? formatoPct(valorTxt(ind, s).replace(',', '.')) : '' }}</span>
             </td>
@@ -167,6 +171,7 @@ const template = `
       <div class="p-5 space-y-3 text-sm">
         <label class="block"><span class="font-bold text-slate-600">Indicador</span><input v-model="formInd.nombre" class="mt-1 w-full border border-slate-300 rounded-lg px-3 py-2"></label>
         <label class="block"><span class="font-bold text-slate-600">Cómo se calcula</span><textarea v-model="formInd.calculo" rows="2" class="mt-1 w-full border border-slate-300 rounded-lg px-3 py-2"></textarea></label>
+        <label class="block"><span class="font-bold text-slate-600">Cálculo</span><select v-model="formInd.auto" class="mt-1 w-full border border-slate-300 rounded-lg px-3 py-2"><option value="">Manual (se escribe cada semana)</option><option v-for="(l, k) in AUTOS" :key="k" :value="k">Automático · {{ l }}</option></select></label>
         <label class="block"><span class="font-bold text-slate-600">Meta</span><input v-model="formInd.meta" placeholder="≥ 85%  ·  60%  ·  ≤ 5%" class="mt-1 w-full border border-slate-300 rounded-lg px-3 py-2"></label>
       </div>
       <div class="px-5 pb-5 flex gap-2">
@@ -210,7 +215,16 @@ export default {
       if (futura(s)) return 'bg-slate-50 border-slate-200 text-slate-400';
       return s.fecha === S.semanaActual.value ? 'border-amber-400 bg-amber-50' : 'border-slate-300';
     };
+    /** Celda de indicador automático: congelado (candado), semana actual en vivo (robot) o futura. Sin dato en semana pasada → se puede escribir a mano. */
+    const celdaAuto = (ind, s) => {
+      if (!ind.auto) return null;
+      const v = S.valorDe(ind.id, s.fecha);
+      if (v && v.auto) { const ok = S.cumple(ind, v.valor); return { txt: S.formatoPct(v.valor) || '—', icon: 'fa-lock', tip: `Congelado ${v.detalle && v.detalle.fecha_calculo ? 'el ' + S.fechaCorta(v.detalle.fecha_calculo) : ''}\n${S.textoDetalle(ind, v.detalle)}`, cls: ok === true ? 'bg-emerald-50 border-emerald-300 text-emerald-800' : (ok === false ? 'bg-rose-50 border-rose-300 text-rose-800' : 'border-slate-300') }; }
+      if (s.fecha === S.semanaActual.value && !v) { const w = S.vivoDe(ind); return { txt: w && w.valor != null ? S.formatoPct(w.valor) : '…', icon: 'fa-robot', tip: `EN VIVO (se congela el viernes)\n${S.textoDetalle(ind, w)}`, cls: 'border-dashed border-indigo-400 bg-indigo-50 text-indigo-700 italic' }; }
+      if (futura(s)) return { txt: '', icon: 'fa-robot', tip: 'Se calcula y congela el viernes', cls: 'bg-slate-50 border-slate-200 text-slate-300' };
+      return null;
+    };
     onMounted(S.cargar);
-    return { ...S, isAdmin, puedeEditar, TABS, pct, kpis, bloques, etiquetaPeriodo, valorTxt, futura, claseCelda };
+    return { ...S, isAdmin, puedeEditar, esAdminGeneral, celdaAuto, TABS, pct, kpis, bloques, etiquetaPeriodo, valorTxt, futura, claseCelda };
   }
 };
