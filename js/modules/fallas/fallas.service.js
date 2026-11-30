@@ -331,3 +331,30 @@ export const statsUbicaciones = computed(() => {
   });
   return { filas, promedio: Math.round(prom * 100) / 100, desde, hasta, recs };
 });
+
+// ---------- ATAJOS (2026-11-30): barra fija arriba que lleva a cada sección ----------
+export const ATAJOS_FALLAS = [
+  { k: 'hallazgos', t: 'Hallazgos', i: 'fa-wand-magic-sparkles' },
+  { k: 'recomendaciones', t: 'Recomendaciones', i: 'fa-user-doctor' },
+  { k: 'sistema', t: 'Por sistema', i: 'fa-chart-bar' },
+  { k: 'evolucion', t: 'Evolución', i: 'fa-chart-line' },
+  { k: 'piezas', t: 'Piezas', i: 'fa-gear' },
+  { k: 'motivos', t: 'Motivos', i: 'fa-circle-question' },
+  { k: 'problemas', t: 'Repetidos', i: 'fa-repeat' },
+  { k: 'alertas', t: 'Alertas', i: 'fa-triangle-exclamation' },
+  { k: 'tipos', t: 'Tipo de equipo', i: 'fa-layer-group' },
+  { k: 'ubicaciones', t: 'Ubicaciones', i: 'fa-location-dot' },
+  { k: 'equipos', t: 'Equipos', i: 'fa-ranking-star' }
+];
+/** Alto del encabezado fijo de la web (la barra de atajos se pega justo debajo). */
+export const topAtajos = ref(84);
+/** Ubicación abierta (lista de reports de ese lugar). */
+export const ubicAbierta = ref('');
+export { abrirDocumento } from '../mecanicos/doc-app.js';
+export const medirEncabezado = () => { const h = document.querySelector('header'); topAtajos.value = (h ? Math.round(h.getBoundingClientRect().height) : 76) + 8; };
+export const irSeccion = (k) => {
+  const el = document.querySelector(`[data-sec="${k}"]`); if (!el) return;
+  const nav = document.querySelector('[data-fallas="atajos"]');
+  const y = el.getBoundingClientRect().top + window.scrollY - topAtajos.value - (nav ? nav.offsetHeight : 0) - 10;
+  window.scrollTo({ top: k === 'arriba' ? 0 : Math.max(0, y), behavior: 'smooth' });
+};

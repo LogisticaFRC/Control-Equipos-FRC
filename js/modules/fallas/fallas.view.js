@@ -44,8 +44,10 @@ export default {
       }
     });
     onMounted(dibujar);
+    onMounted(() => { S.medirEncabezado(); window.addEventListener('resize', S.medirEncabezado); });   // 2026-11-30: barra de atajos bajo el encabezado
+
     watch(a, dibujar);
-    onBeforeUnmount(() => { chCat?.destroy(); chMes?.destroy(); });
+    onBeforeUnmount(() => { chCat?.destroy(); chMes?.destroy(); window.removeEventListener('resize', S.medirEncabezado); });
 
     return { ...comunes(), piezaAbierta, tieneConocimiento, ...S, a, sistemaTop, limiteRank, cvCategorias, cvMeses };
   }

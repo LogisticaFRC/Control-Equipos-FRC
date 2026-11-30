@@ -2,11 +2,18 @@
 export default /* html */ `
 <section class="space-y-4 text-xs">
 
+  <!-- 2026-11-30: ATAJOS · barra que acompaña al bajar/subir y lleva a cada sección -->
+  <nav :style="{ top: topAtajos + 'px', background: '#fff' }" class="sticky z-30 border border-slate-200 shadow-md rounded-2xl px-2 py-1.5 flex items-center gap-1.5 overflow-x-auto" data-fallas="atajos">
+    <span :class="['shrink-0 text-[10px] font-black uppercase px-2 py-1 rounded-lg', ambitoFallas === 'TALLER' ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-800']">{{ ambitoFallas === 'TALLER' ? 'Taller' : 'Terreno' }}</span>
+    <button v-for="x in ATAJOS_FALLAS" :key="x.k" @click="irSeccion(x.k)" class="shrink-0 px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-slate-700 hover:bg-slate-100 whitespace-nowrap"><i :class="['fa-solid mr-1', x.i]"></i>{{ x.t }}</button>
+    <button @click="irSeccion('arriba')" class="shrink-0 ml-auto px-2.5 py-1.5 rounded-lg text-[11px] font-black text-white bg-slate-700 hover:bg-slate-800" title="Volver arriba"><i class="fa-solid fa-arrow-up"></i></button>
+  </nav>
+
   <!-- Encabezado + filtros -->
   <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 space-y-3">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
-        <h2 class="text-lg font-extrabold text-slate-800 flex items-center gap-2"><i class="fa-solid fa-magnifying-glass-chart text-rose-500"></i> {{ ambitoFallas === 'TALLER' ? 'Análisis de Reparación · Taller' : 'Análisis de Fallas · Terreno' }}</h2>
+        <h2 data-sec="arriba" class="scroll-mt-24 text-lg font-extrabold text-slate-800 flex items-center gap-2"><i class="fa-solid fa-magnifying-glass-chart text-rose-500"></i> {{ ambitoFallas === 'TALLER' ? 'Análisis de Reparación · Taller' : 'Análisis de Fallas · Terreno' }}</h2>
         <p class="text-slate-500">Lee <b>causa</b>, <b>causa detallada</b>, <b>descripción</b> y <b>horas</b> del Historial y agrupa por sistema: qué falla más, qué se repite y en qué equipos.</p>
       </div>
       <button v-if="$adminGeneral" @click="exportarFallasExcel" :disabled="exportandoFallas || !a.total" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl shadow flex items-center gap-2 disabled:opacity-60"><i :class="['fa-solid', exportandoFallas ? 'fa-spinner fa-spin' : 'fa-file-excel']"></i> Exportar Excel</button>
@@ -96,7 +103,7 @@ export default /* html */ `
 
   <!-- Hallazgos -->
   <div class="bg-white rounded-2xl border shadow-sm p-4 space-y-2">
-    <h3 class="font-extrabold text-slate-800 uppercase"><i class="fa-solid fa-wand-magic-sparkles text-violet-500 mr-1"></i> Hallazgos</h3>
+    <h3 data-sec="hallazgos" class="scroll-mt-24 font-extrabold text-slate-800 uppercase"><i class="fa-solid fa-wand-magic-sparkles text-violet-500 mr-1"></i> Hallazgos</h3>
     <div class="grid md:grid-cols-2 gap-2">
       <div v-for="(h, i) in a.hallazgos" :key="i" :class="['rounded-lg border p-2.5 flex gap-2 items-start', claseNivel(h.nivel)]">
         <i :class="['fa-solid mt-0.5', h.icon || 'fa-circle-info']"></i><span v-html="htmlHallazgo(h.texto)"></span>
@@ -107,7 +114,7 @@ export default /* html */ `
   <!-- Recomendaciones: equipos en riesgo (2026-11-25) -->
   <div class="bg-white rounded-2xl border shadow-sm p-4 space-y-3">
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <h3 class="font-extrabold text-slate-800 uppercase"><i class="fa-solid fa-user-doctor text-emerald-600 mr-1"></i> Recomendaciones · equipos a vigilar
+      <h3 data-sec="recomendaciones" class="scroll-mt-24 font-extrabold text-slate-800 uppercase"><i class="fa-solid fa-user-doctor text-emerald-600 mr-1"></i> Recomendaciones · equipos a vigilar
         <span class="font-normal normal-case text-slate-400">· {{ recomendaciones.length }} equipo(s)</span></h3>
       <div class="flex gap-1.5 text-[10px] font-bold">
         <span class="px-2 py-0.5 rounded bg-rose-600 text-white">{{ recomendaciones.filter(r => r.nivel === 'ALTO').length }} riesgo alto</span>
@@ -150,11 +157,11 @@ export default /* html */ `
   <!-- Gráficos -->
   <div class="grid lg:grid-cols-2 gap-4">
     <div class="bg-white rounded-2xl border shadow-sm p-4">
-      <h3 class="font-extrabold text-slate-800 uppercase mb-2"><i class="fa-solid fa-chart-bar text-rose-500 mr-1"></i> Fallas por sistema</h3>
+      <h3 data-sec="sistema" class="scroll-mt-24 font-extrabold text-slate-800 uppercase mb-2"><i class="fa-solid fa-chart-bar text-rose-500 mr-1"></i> Fallas por sistema</h3>
       <div class="h-72 relative"><canvas ref="cvCategorias"></canvas></div>
     </div>
     <div class="bg-white rounded-2xl border shadow-sm p-4">
-      <h3 class="font-extrabold text-slate-800 uppercase mb-2"><i class="fa-solid fa-chart-line text-blue-500 mr-1"></i> Evolución mensual (5 sistemas principales)</h3>
+      <h3 data-sec="evolucion" class="scroll-mt-24 font-extrabold text-slate-800 uppercase mb-2"><i class="fa-solid fa-chart-line text-blue-500 mr-1"></i> Evolución mensual (5 sistemas principales)</h3>
       <div class="h-72 relative"><canvas ref="cvMeses"></canvas></div>
     </div>
   </div>
@@ -162,7 +169,7 @@ export default /* html */ `
   <!-- Piezas y motivos -->
   <div class="grid lg:grid-cols-3 gap-4">
     <div class="bg-white rounded-2xl border shadow-sm overflow-hidden lg:col-span-2">
-      <h3 class="font-extrabold text-slate-800 uppercase px-4 py-3 border-b"><i class="fa-solid fa-gear text-slate-600 mr-1"></i> Piezas que más fallan y por qué <span class="font-normal normal-case text-slate-400">· {{ a.conPieza }} de {{ a.total }} registros indican la pieza · clic para filtrar</span></h3>
+      <h3 data-sec="piezas" class="scroll-mt-24 font-extrabold text-slate-800 uppercase px-4 py-3 border-b"><i class="fa-solid fa-gear text-slate-600 mr-1"></i> Piezas que más fallan y por qué <span class="font-normal normal-case text-slate-400">· {{ a.conPieza }} de {{ a.total }} registros indican la pieza · clic para filtrar</span></h3>
       <div class="max-h-96 overflow-y-auto">
         <table class="w-full text-left">
           <thead class="bg-slate-50 text-slate-500 sticky top-0"><tr><th class="p-2">Pieza</th><th class="p-2 text-center">Veces</th><th class="p-2">Por qué falló</th><th class="p-2">Equipos</th><th class="p-2 w-20"></th></tr></thead>
@@ -183,7 +190,7 @@ export default /* html */ `
       </div>
     </div>
     <div class="bg-white rounded-2xl border shadow-sm p-4">
-      <h3 class="font-extrabold text-slate-800 uppercase mb-3"><i class="fa-solid fa-circle-question text-rose-500 mr-1"></i> Motivos de falla</h3>
+      <h3 data-sec="motivos" class="scroll-mt-24 font-extrabold text-slate-800 uppercase mb-3"><i class="fa-solid fa-circle-question text-rose-500 mr-1"></i> Motivos de falla</h3>
       <div v-for="m in a.motivos" :key="m.key" @click="filtroFallas.motivo = m.key" class="mb-2 cursor-pointer" title="Filtrar por este motivo">
         <div class="flex justify-between font-semibold"><span :class="m.key === 'SIN_MOTIVO' ? 'text-slate-400' : ''">{{ m.label }}</span><span>{{ m.n }} · {{ m.pct }}%</span></div>
         <div class="h-2 bg-slate-100 rounded-full overflow-hidden"><div :class="['h-full rounded-full', m.key === 'SIN_MOTIVO' ? 'bg-slate-300' : 'bg-rose-500']" :style="{ width: m.pct + '%' }"></div></div>
@@ -194,7 +201,7 @@ export default /* html */ `
   <div class="grid lg:grid-cols-3 gap-4">
     <!-- Problemas repetidos -->
     <div class="bg-white rounded-2xl border shadow-sm overflow-hidden lg:col-span-2">
-      <h3 class="font-extrabold text-slate-800 uppercase px-4 py-3 border-b"><i class="fa-solid fa-repeat text-amber-500 mr-1"></i> Problemas que más se repiten</h3>
+      <h3 data-sec="problemas" class="scroll-mt-24 font-extrabold text-slate-800 uppercase px-4 py-3 border-b"><i class="fa-solid fa-repeat text-amber-500 mr-1"></i> Problemas que más se repiten</h3>
       <div class="max-h-80 overflow-y-auto">
         <table class="w-full text-left">
           <thead class="bg-slate-50 text-slate-500 sticky top-0"><tr><th class="p-2">Problema (causa detallada)</th><th class="p-2 text-center">Veces</th><th class="p-2">Equipos</th></tr></thead>
@@ -211,7 +218,7 @@ export default /* html */ `
     </div>
     <!-- Palabras más usadas -->
     <div class="bg-white rounded-2xl border shadow-sm p-4">
-      <h3 class="font-extrabold text-slate-800 uppercase mb-1"><i class="fa-solid fa-triangle-exclamation text-rose-500 mr-1"></i> Señales de alerta</h3>
+      <h3 data-sec="alertas" class="scroll-mt-24 font-extrabold text-slate-800 uppercase mb-1"><i class="fa-solid fa-triangle-exclamation text-rose-500 mr-1"></i> Señales de alerta</h3>
       <p class="text-[10px] text-slate-400 mb-2">Palabras de peligro encontradas en las fallas (no cuenta inspecciones ni revisiones).</p>
       <div class="flex flex-wrap gap-1.5">
         <span v-for="([w, n], i) in a.palabras" :key="w" :style="{ fontSize: (10 + Math.round(8 * n / (a.palabras[0]?.[1] || 1))) + 'px' }" class="px-1.5 py-0.5 rounded bg-rose-50 border border-rose-200 text-rose-800 font-semibold" :title="n + ' veces'">{{ w }} <b>{{ n }}</b></span>
@@ -222,7 +229,7 @@ export default /* html */ `
 
   <!-- Por tipo de equipo -->
   <div class="bg-white rounded-2xl border shadow-sm overflow-hidden">
-    <h3 class="font-extrabold text-slate-800 uppercase px-4 py-3 border-b"><i class="fa-solid fa-layer-group text-indigo-500 mr-1"></i> Por tipo de equipo</h3>
+    <h3 data-sec="tipos" class="scroll-mt-24 font-extrabold text-slate-800 uppercase px-4 py-3 border-b"><i class="fa-solid fa-layer-group text-indigo-500 mr-1"></i> Por tipo de equipo</h3>
     <div class="overflow-x-auto">
       <table class="w-full text-left">
         <thead class="bg-slate-50 text-slate-500"><tr><th class="p-2">Tipo</th><th class="p-2 text-center">Intervenciones</th><th class="p-2 text-center">Equipos</th><th class="p-2 text-center">Por equipo</th><th class="p-2">Lo que más falla</th></tr></thead>
@@ -240,7 +247,7 @@ export default /* html */ `
   <!-- 2026-11-30: UBICACIONES · qué lugares dañan más a los equipos -->
   <div class="bg-white rounded-2xl border shadow-sm overflow-hidden" data-fallas="ubicaciones">
     <div class="px-4 py-3 border-b flex flex-wrap items-center justify-between gap-2">
-      <h3 class="font-extrabold text-slate-800 uppercase"><i class="fa-solid fa-location-dot text-sky-600 mr-1"></i> Fallas por ubicación · lugares más agresivos para los equipos</h3>
+      <h3 data-sec="ubicaciones" class="scroll-mt-24 font-extrabold text-slate-800 uppercase"><i class="fa-solid fa-location-dot text-sky-600 mr-1"></i> Fallas por ubicación · lugares más agresivos para los equipos</h3>
       <span class="text-slate-500">Promedio: <b>{{ String(statsUbicaciones.promedio).replace('.', ',') }}</b> fallas por equipo-mes</span>
     </div>
     <div v-if="statsUbicaciones.recs.length" class="p-3 space-y-1.5 bg-amber-50/60 border-b">
@@ -256,8 +263,9 @@ export default /* html */ `
           <th class="p-2 text-center" title="Fallas por polvo, barro, suciedad, contaminación o sobrecalentamiento, y de refrigeración, filtros o combustible">% suciedad / temperatura</th>
           <th class="p-2">Lo que más falla</th><th class="p-2">Motivo principal</th></tr></thead>
         <tbody>
-          <tr v-for="f in statsUbicaciones.filas" :key="f.lugar" class="border-t">
-            <td class="p-2"><b class="text-slate-800">{{ f.lugar }}</b><span v-if="f.empresa && f.empresa !== f.lugar" class="block text-[10px] text-slate-500">{{ f.empresa }}</span></td>
+          <template v-for="f in statsUbicaciones.filas" :key="f.lugar">
+          <tr @click="ubicAbierta = ubicAbierta === f.lugar ? '' : f.lugar" :class="['border-t cursor-pointer', ubicAbierta === f.lugar ? 'bg-sky-50' : 'hover:bg-slate-50']" :data-ubic="f.lugar">
+            <td class="p-2"><i :class="['fa-solid mr-1.5 text-slate-400', ubicAbierta === f.lugar ? 'fa-chevron-down' : 'fa-chevron-right']"></i><b class="text-slate-800">{{ f.lugar }}</b><span v-if="f.empresa && f.empresa !== f.lugar" class="block text-[10px] text-slate-500">{{ f.empresa }}</span></td>
             <td class="p-2 text-center"><span :class="['text-[10px] font-black px-2 py-0.5 rounded-full whitespace-nowrap', NIVEL_UBIC[f.nivel].c]">{{ NIVEL_UBIC[f.nivel].t }}</span></td>
             <td class="p-2 text-center font-extrabold">{{ f.n }}</td>
             <td class="p-2 text-center">{{ f.equipos }}</td>
@@ -267,6 +275,28 @@ export default /* html */ `
             <td class="p-2"><template v-if="f.catTop"><span class="inline-block w-2.5 h-2.5 rounded-full mr-1" :style="{ background: f.catTop.color }"></span>{{ f.catTop.label }} <span class="text-slate-400">({{ f.catTop.n }})</span></template></td>
             <td class="p-2">{{ f.motivoTop ? f.motivoTop.label + ' (' + f.motivoTop.n + ')' : '—' }}</td>
           </tr>
+          <!-- 2026-11-30: resumen de los reports de ese lugar (qué le pasó a cada equipo) -->
+          <tr v-if="ubicAbierta === f.lugar" class="bg-sky-50/60"><td colspan="9" class="p-2">
+            <div class="bg-white rounded-xl border border-sky-200 divide-y max-h-[420px] overflow-y-auto">
+              <div v-for="x in [...f.xs].sort((a, b) => b.fecha.localeCompare(a.fecha))" :key="x.r.id" class="px-3 py-2 flex flex-wrap items-start gap-x-3 gap-y-1">
+                <span class="font-mono text-slate-500 w-20 shrink-0">{{ formatDateForDisplay(x.fecha) }}</span>
+                <button @click.stop="verDetallePorAfiString(x.afi)" class="font-mono font-extrabold text-amber-700 hover:underline w-20 shrink-0 text-left">AFI {{ x.afi }}</button>
+                <span class="flex-1 min-w-[260px]">
+                  <b class="text-slate-800">{{ x.r.causa || 'SIN CAUSA' }}</b><span v-if="x.r.causaDetallada" class="text-slate-700"> · {{ x.r.causaDetallada }}</span>
+                  <span v-if="x.r.descripcion" class="block text-slate-500 whitespace-pre-line line-clamp-3">{{ x.r.descripcion }}</span>
+                  <span class="flex flex-wrap gap-1 mt-1">
+                    <span class="text-[10px] px-1.5 py-0.5 rounded border" :style="{ borderColor: x.cat.color, color: '#334155' }"><span class="inline-block w-2 h-2 rounded-full mr-1" :style="{ background: x.cat.color }"></span>{{ x.cat.label }}</span>
+                    <span v-if="x.motivo && x.motivo !== 'SIN_MOTIVO'" class="text-[10px] px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200">{{ motivoPorKey(x.motivo).label }}</span>
+                    <span v-for="pz in x.piezas" :key="pz" class="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">{{ piezaPorKey(pz)?.label }}</span>
+                    <span v-if="x.min" class="text-[10px] px-1.5 py-0.5 rounded bg-sky-50 text-sky-800">{{ fmtMin(x.min) }}</span>
+                    <span v-if="x.r.numeroOT" class="text-[10px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-800">OT {{ x.r.numeroOT }}</span>
+                  </span>
+                </span>
+                <a v-if="x.r.linkDrive" @click.stop.prevent="abrirDocumento(x.r.linkDrive)" :href="x.r.linkDrive" target="_blank" rel="noopener" class="shrink-0 px-2 py-1 rounded-lg bg-rose-50 text-rose-700 font-bold border border-rose-200"><i class="fa-solid fa-file-pdf mr-1"></i>Ver report</a>
+              </div>
+            </div>
+          </td></tr>
+          </template>
           <tr v-if="!statsUbicaciones.filas.length"><td colspan="9" class="p-6 text-center text-slate-400">Sin datos.</td></tr>
         </tbody>
       </table>
@@ -276,7 +306,7 @@ export default /* html */ `
 
   <!-- Ranking de equipos -->
   <div class="bg-white rounded-2xl border shadow-sm overflow-hidden">
-    <h3 class="font-extrabold text-slate-800 uppercase px-4 py-3 border-b"><i class="fa-solid fa-ranking-star text-rose-500 mr-1"></i> Equipos con más fallas <span class="font-normal normal-case text-slate-400">· clic en la fila para ver sus registros</span></h3>
+    <h3 data-sec="equipos" class="scroll-mt-24 font-extrabold text-slate-800 uppercase px-4 py-3 border-b"><i class="fa-solid fa-ranking-star text-rose-500 mr-1"></i> Equipos con más fallas <span class="font-normal normal-case text-slate-400">· clic en la fila para ver sus registros</span></h3>
     <div class="max-h-[520px] overflow-y-auto">
       <table class="w-full text-left">
         <thead class="bg-slate-50 text-slate-500 sticky top-0 z-10"><tr>
