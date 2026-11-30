@@ -2,6 +2,8 @@
 // COMPITE · Vista (Resumen · Compromisos · Indicadores) · lógica en compite.service.js
 // =====================================================================
 import * as S from './compite.service.js';
+import * as V from './vida-util.js';
+import * as F from '../finanzas/compras.service.js';
 import { isAdmin, puedeEditar, esAdminGeneral } from '../../core/store.js';
 
 const { onMounted, onBeforeUnmount } = Vue;
@@ -182,6 +184,49 @@ const template = `
     </div>
   </template>
 
+  <!-- ===================== VIDA ÚTIL DE LA FLOTA ===================== -->
+  <template v-else-if="vista === 'vida'">
+    <div class="bg-white rounded-2xl border border-slate-200 p-3 flex flex-wrap gap-2 items-center">
+      <input v-model="V.filtroVida.value.texto" placeholder="Buscar AFI, tipo, marca…" class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm flex-1 min-w-[180px]">
+      <select v-model="V.filtroVida.value.cat" class="border border-slate-300 rounded-lg px-2 py-1.5 text-sm"><option value="">Todos los tipos</option><option v-for="(l, k) in V.LIMITES" :key="k" :value="k">{{ l.label }}</option></select>
+      <select v-model="V.filtroVida.value.orden" class="border border-slate-300 rounded-lg px-2 py-1.5 text-sm"><option value="usado">Más vida usada primero</option><option value="afi">Por AFI</option><option value="costo">Mayor costo de mantención</option><option value="valor">Mayor valor estimado</option></select>
+      <label class="text-xs text-slate-600">Mantención anual = servicio de <select v-model="V.tipoAnual.value" class="border border-slate-300 rounded px-1 py-0.5"><option>250</option><option>500</option><option>1000</option></select> h</label>
+    </div>
+    <div class="grid grid-cols-2 md:grid-cols-6 gap-3">
+      <div class="bg-white rounded-2xl border border-slate-200 p-3 text-center"><div class="text-[11px] font-bold uppercase text-slate-500">Equipos</div><div class="text-2xl font-black">{{ RV.n }}</div></div>
+      <div class="bg-rose-50 rounded-2xl border border-rose-200 p-3 text-center"><div class="text-[11px] font-bold uppercase text-rose-700">Cumplieron vida útil</div><div class="text-2xl font-black text-rose-700">{{ RV.cumplidos }}</div></div>
+      <div class="bg-amber-50 rounded-2xl border border-amber-200 p-3 text-center"><div class="text-[11px] font-bold uppercase text-amber-700">80–99% usada</div><div class="text-2xl font-black text-amber-700">{{ RV.proximos }}</div></div>
+      <div class="bg-white rounded-2xl border border-slate-200 p-3 text-center"><div class="text-[11px] font-bold uppercase text-slate-500">Mant. hasta límite horas</div><div class="text-lg font-black">{{ RV.nMantHoras }} · {{ F.pesos(RV.mantHoras) }}</div></div>
+      <div class="bg-white rounded-2xl border border-slate-200 p-3 text-center"><div class="text-[11px] font-bold uppercase text-slate-500">Mant. vida restante (uso real + anuales)</div><div class="text-lg font-black">{{ RV.nMantVida }} · {{ F.pesos(RV.mantVida) }}</div></div>
+      <div class="bg-white rounded-2xl border border-slate-200 p-3 text-center"><div class="text-[11px] font-bold uppercase text-slate-500">Valor estimado flota</div><div class="text-lg font-black">{{ V.veCompras.value ? F.pesos(RV.libro) : '—' }}</div><div v-if="V.veCompras.value" class="text-[10px] text-slate-400">compra {{ F.pesos(RV.compra) }}</div></div>
+    </div>
+    <p class="text-[11px] text-slate-500 px-1">Límites: generadores y torres 15.000 h o 5 años · compresores 10.000 h o 5 años · demás equipos 10.000 h o 7 años · camiones sin límite. Manda lo que se cumpla primero. Mantenciones cada 250 h con el costo del módulo <b>Costos de Mantención</b> (250 / 500 / 1000 por modelo); si un año no alcanza 250 h se cuenta 1 mantención anual. Valor estimado = compra depreciada según % de vida usada (mín. {{ Math.round(V.RESIDUAL * 100) }}%).<span v-if="!V.veCompras.value"> <b>Valor de compra solo visible con acceso a Finanzas.</b></span><span v-if="RV.sinCosto"> · {{ RV.sinCosto }} equipos sin filtros cargados (costo $0).</span></p>
+    <div v-if="V.cargandoVida.value" class="text-center text-slate-500 py-6"><i class="fa-solid fa-spinner fa-spin mr-2"></i>Cargando costos…</div>
+    <div class="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
+      <table class="w-full text-xs min-w-[1250px]">
+        <thead class="bg-indigo-900 text-white"><tr><th class="p-2">AFI</th><th class="p-2 text-left">Equipo</th><th class="p-2">Año</th><th class="p-2">Horómetro</th><th class="p-2">Límite</th><th class="p-2 w-36">Vida usada</th><th class="p-2">Restan</th><th class="p-2">$ mant. 250 / 500 / 1000</th><th class="p-2">Hasta límite horas</th><th class="p-2">Vida restante (anual)</th><th v-if="V.veCompras.value" class="p-2">Compra</th><th v-if="V.veCompras.value" class="p-2">Valor estimado hoy</th><th class="p-2"></th></tr></thead>
+        <tbody>
+          <tr v-for="r in V.vidaFiltrada.value" :key="r.afi" class="border-t border-slate-100 hover:bg-slate-50">
+            <td class="p-2 text-center font-black text-sm">{{ r.afi }}</td>
+            <td class="p-2"><b>{{ r.e.tipo }}</b><div class="text-slate-500">{{ r.e.marca }} {{ r.e.modelo }}</div></td>
+            <td class="p-2 text-center">{{ r.anio || '—' }}<div v-if="r.edad != null" class="text-slate-400">{{ r.edad }} años</div></td>
+            <td class="p-2 text-center font-mono font-bold">{{ V.fmtN(r.h) }}</td>
+            <td class="p-2 text-center">{{ r.L.h ? V.fmtN(r.L.h) + ' h' : '—' }}<div class="text-slate-400">{{ r.L.anios ? r.L.anios + ' años' : 'sin límite' }}</div></td>
+            <td class="p-2"><template v-if="r.pctUsado != null"><div class="h-2.5 bg-slate-100 rounded-full overflow-hidden"><div :class="r.pctUsado >= 1 ? 'bg-rose-600' : r.pctUsado >= 0.8 ? 'bg-amber-500' : 'bg-emerald-500'" class="h-full" :style="{ width: Math.min(100, r.pctUsado * 100) + '%' }"></div></div><div class="text-center mt-0.5"><b>{{ V.pct(r.pctUsado) }}</b> <span class="text-slate-400">por {{ r.manda }}</span></div></template><span v-else class="text-slate-300">—</span></td>
+            <td class="p-2 text-center">{{ r.hRest != null ? V.fmtN(r.hRest) + ' h' : '—' }}<div class="text-slate-400">{{ r.aniosRest != null ? r.aniosRest + ' años' : '' }}</div></td>
+            <td class="p-2 text-center whitespace-nowrap">{{ F.pesos(r.valor250) || '$0' }} / {{ F.pesos(r.valor500) || '$0' }} / {{ F.pesos(r.valor1000) || '$0' }}</td>
+            <td class="p-2 text-center">{{ r.mantHoras ? r.mantHoras.n + ' mant.' : '—' }}<div v-if="r.mantHoras" class="font-bold">{{ F.pesos(r.mantHoras.total) }}</div></td>
+            <td class="p-2 text-center">{{ r.mantVida ? r.mantVida.n + ' mant.' : '—' }}<span v-if="r.mantVida && r.mantVida.anuales" class="text-slate-400"> ({{ r.mantVida.anuales }} anual)</span><div v-if="r.mantVida" class="font-bold">{{ F.pesos(r.mantVida.total) }}</div></td>
+            <td v-if="V.veCompras.value" class="p-2 text-center">{{ r.compra ? F.pesos(r.compra) : '—' }}<div v-if="r.fechaCompra" class="text-slate-400">{{ F.fechaCorta(r.fechaCompra) }}</div></td>
+            <td v-if="V.veCompras.value" class="p-2 text-center"><b>{{ r.valorLibro ? F.pesos(r.valorLibro) : '—' }}</b><div v-if="r.depreciacion" class="text-rose-600">−{{ F.pesos(r.depreciacion) }}</div></td>
+            <td class="p-2 text-center"><a :href="r.buscarUsado" target="_blank" rel="noopener" class="text-indigo-600 hover:underline whitespace-nowrap" title="Buscar precios de usados en MercadoLibre"><i class="fa-solid fa-magnifying-glass-dollar"></i> Usados</a></td>
+          </tr>
+          <tr v-if="!V.vidaFiltrada.value.length"><td colspan="13" class="p-6 text-center text-slate-400">Sin equipos</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </template>
+
   <!-- Formulario compromiso -->
   <div v-if="form" class="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-3" @click.self="form = null">
     <div class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[92vh] overflow-y-auto">
@@ -229,7 +274,7 @@ export default {
   template,
   setup() {
     const { computed } = Vue;
-    const TABS = [{ k: 'resumen', l: 'Resumen', i: 'fa-gauge' }, { k: 'compromisos', l: 'Compromisos', i: 'fa-handshake' }, { k: 'indicadores', l: 'Indicadores', i: 'fa-chart-line' }, { k: 'programas', l: 'Programas', i: 'fa-calendar-days' }];
+    const TABS = [{ k: 'resumen', l: 'Resumen', i: 'fa-gauge' }, { k: 'compromisos', l: 'Compromisos', i: 'fa-handshake' }, { k: 'indicadores', l: 'Indicadores', i: 'fa-chart-line' }, { k: 'programas', l: 'Programas', i: 'fa-calendar-days' }, { k: 'vida', l: 'Vida útil', i: 'fa-hourglass-half' }];
     const pct = (v) => (v === null || v === undefined ? '—' : `${Math.round(v * 100)}%`);
     const kpis = computed(() => {
       const k = S.resumen.value;
@@ -268,8 +313,9 @@ export default {
     // EN VIVO: se recalcula cada 60 s y al volver a la pestaña
     let timer = null;
     const alVolver = () => { if (document.visibilityState === 'visible') S.cargarEnVivo(); };
-    onMounted(() => { S.cargar(); timer = setInterval(S.cargarEnVivo, 60000); document.addEventListener('visibilitychange', alVolver); });
+    const RV = computed(() => V.resumenVida.value);
+    onMounted(() => { S.cargar(); V.cargarVida(); timer = setInterval(S.cargarEnVivo, 60000); document.addEventListener('visibilitychange', alVolver); });
     onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visibilitychange', alVolver); });
-    return { ...S, isAdmin, puedeEditar, esAdminGeneral, celdaAuto, TABS, pct, kpis, bloques, etiquetaPeriodo, valorTxt, futura, claseCelda };
+    return { ...S, V, F, RV, isAdmin, puedeEditar, esAdminGeneral, celdaAuto, TABS, pct, kpis, bloques, etiquetaPeriodo, valorTxt, futura, claseCelda };
   }
 };

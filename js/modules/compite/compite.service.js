@@ -12,6 +12,7 @@ import { supabaseClient, sb, errMsg } from '../../core/supabase.js';
 import { usuarioActivo, soloEditor, soloAdmin, dbEquipos, dbProgramasCalendarios, dbProgramasItems, cargarDatosDesdeSupabase } from '../../core/store.js';
 import { esVehiculo, esEquipoOtros } from '../inventario/inventario.mapper.js';
 import { nuevoLibro, hojaTabla, descargarLibro, fill, borde, COLOR, EMPRESA, fechaExcel } from '../../core/excel.js';
+import * as V from './vida-util.js';
 
 const { ref, computed } = Vue;
 
@@ -136,10 +137,10 @@ const f10 = (v) => { const s = String(v || '').slice(0, 10); return /^\d{4}-\d{2
 const carpetaProg = (p) => String(p.tipo || p.carpeta || '').toUpperCase();
 const esRealizado = (i) => i.realizado === true || ['true', 't', '1', 'si'].includes(String(i.realizado).toLowerCase());
 /** Programas del tipo elegido vigentes en el mes elegido (su inicio–término toca el mes). */
-export const programasMes = computed(() => {
-  const ini = `${mesDetalle.value}-01`, [y, m] = mesDetalle.value.split('-').map(Number), fin = iso(new Date(y, m, 0)), h = iso(hoy());
+export const programasDe = (tipo, mes) => {
+  const ini = `${mes}-01`, [y, m] = mes.split('-').map(Number), fin = iso(new Date(y, m, 0)), h = iso(hoy());
   return dbProgramasCalendarios.value
-    .filter(p => carpetaProg(p) === tipoDetalle.value)
+    .filter(p => carpetaProg(p) === tipo)
     .filter(p => { const a = f10(p.fecha_inicio_programa), b = f10(p.fecha_termino_programa); return a && a <= fin && (!b || b >= ini); })
     .map(p => {
       const items = dbProgramasItems.value.filter(i => String(i.programa_id) === String(p.id) && afiEntra(i.afi)).map(i => {
@@ -152,7 +153,8 @@ export const programasMes = computed(() => {
         items, total: items.length, realizados: r, atrasados: items.filter(i => i.atrasado).length, pct: items.length ? Math.round(1000 * r / items.length) / 10 : null };
     })
     .sort((a, b) => a.nombre.localeCompare(b.nombre));
-});
+};
+export const programasMes = computed(() => programasDe(tipoDetalle.value, mesDetalle.value));
 export const promedioMes = computed(() => { const P = programasMes.value.filter(p => p.total); return P.length ? Math.round(10 * P.reduce((s, p) => s + p.pct, 0) / P.length) / 10 : null; });
 export const recargarProgramas = async () => { try { await cargarDatosDesdeSupabase(['programas']); } catch (e) { console.warn(e); } cargarEnVivo(); };
 
@@ -412,6 +414,35 @@ export const exportarExcel = async () => {
       if (ok === null) return;
       const c = ws.getCell(7 + i, 4 + j); c.fill = fill(ok ? COLOR.verde : COLOR.rojo); c.font = { size: 9, bold: true, color: { argb: ok ? COLOR.verdeTxt : COLOR.rojoTxt } };
     }));
+    // Indicadores EN VIVO (hoy) con el detalle del cálculo
+    const vivos = indicadores.value.filter(i => i.auto);
+    if (vivos.length) hojaTabla(wb, logo, {
+      nombre: 'Indicadores en vivo', titulo: 'COMPITE · Indicadores automáticos en vivo', subtitulo: `Calculados hoy ${fechaCorta(iso(hoy()))} · se congelan cada viernes`, apaisado: false,
+      columnas: [{ t: 'INDICADOR', w: 38, al: 'left', bold: true }, { t: 'META', w: 10 }, { t: 'VALOR HOY', w: 12, fmt: '0.0%' }, { t: '¿CUMPLE?', w: 10 }, { t: 'DETALLE DEL CÁLCULO', w: 70, al: 'left' }],
+      filas: vivos.map(ind => { const w = vivoDe(ind); const ok = w ? cumple(ind, w.valor) : null; return [ind.nombre, ind.meta, w && w.valor != null ? Number(w.valor) / 100 : '', ok == null ? '' : ok ? 'SÍ' : 'NO', textoDetalle(ind, w).replace(/\n/g, ' · ')]; }),
+      estiloFila: (v) => (v[3] === 'NO' ? { fill: COLOR.rojo, font: { color: { argb: COLOR.rojoTxt } } } : v[3] === 'SÍ' ? { fill: COLOR.verde, font: { color: { argb: COLOR.verdeTxt } } } : null)
+    });
+    // Programas del mes (mantención y reparación)
+    const mesTxt = (mesesDetalle.value.find(m => m.key === mesDetalle.value) || {}).label || mesDetalle.value;
+    const filasProg = [];
+    ['MANTENCION', 'REPARACION'].forEach(tp => programasDe(tp, mesDetalle.value).forEach(p => filasProg.push([tp === 'MANTENCION' ? 'Mantención' : 'Reparación', p.nombre, p.sub, fechaExcel(p.ini), fechaExcel(p.fin), p.total, p.realizados, p.total - p.realizados, p.atrasados, p.pct == null ? '' : p.pct / 100])));
+    if (filasProg.length) hojaTabla(wb, logo, {
+      nombre: 'Programas', titulo: 'COMPITE · Programas del mes', subtitulo: `${mesTxt} · sin camionetas · % = realizados ÷ programados`,
+      columnas: [{ t: 'TIPO', w: 13, bold: true }, { t: 'PROGRAMA', w: 30, al: 'left' }, { t: 'SUBCARPETA', w: 16 }, { t: 'INICIO', w: 11, fmt: 'dd-mm-yyyy' }, { t: 'TÉRMINO', w: 11, fmt: 'dd-mm-yyyy' }, { t: 'EQUIPOS', w: 9 }, { t: 'REALIZADOS', w: 11 }, { t: 'PENDIENTES', w: 11 }, { t: 'ATRASADOS', w: 11 }, { t: '% CUMPLIMIENTO', w: 13, fmt: '0.0%', bold: true }],
+      filas: filasProg,
+      estiloFila: (v) => (v[9] !== '' && v[9] < 0.85 ? { fill: COLOR.rojo, font: { color: { argb: COLOR.rojoTxt } } } : v[9] !== '' ? { fill: COLOR.verde, font: { color: { argb: COLOR.verdeTxt } } } : null)
+    });
+    // Vida útil de la flota
+    await V.cargarVida();
+    const VU = V.vidaFiltrada.value, RV = V.resumenVida.value, conCompra = V.veCompras.value;
+    const din = '"$"#,##0';
+    hojaTabla(wb, logo, {
+      nombre: 'Vida útil', titulo: 'COMPITE · Vida útil, mantenciones y valor de la flota', subtitulo: `${VU.length} equipos (sin camionetas) · Generadores y torres 15.000 h / 5 años · Compresores 10.000 h / 5 años · Otros 10.000 h / 7 años · camiones sin límite`,
+      columnas: [{ t: 'AFI', w: 9, bold: true }, { t: 'TIPO', w: 20, al: 'left' }, { t: 'MARCA / MODELO', w: 24, al: 'left' }, { t: 'AÑO', w: 7 }, { t: 'EDAD (AÑOS)', w: 8 }, { t: 'HORÓMETRO', w: 11, fmt: '#,##0' }, { t: 'LÍMITE HORAS', w: 10, fmt: '#,##0' }, { t: 'LÍMITE AÑOS', w: 8 }, { t: 'HORAS RESTANTES', w: 11, fmt: '#,##0' }, { t: 'AÑOS RESTANTES', w: 9 }, { t: '% VIDA USADA', w: 9, fmt: '0%', bold: true }, { t: 'MANDA', w: 8 }, { t: 'MANT. 250', w: 11, fmt: din }, { t: 'MANT. 500', w: 11, fmt: din }, { t: 'MANT. 1000', w: 11, fmt: din }, { t: 'N° MANT. HASTA LÍMITE H', w: 11 }, { t: '$ MANT. HASTA LÍMITE H', w: 14, fmt: din }, { t: 'N° MANT. VIDA RESTANTE', w: 11 }, { t: 'DE ELLAS ANUALES', w: 9 }, { t: '$ MANT. VIDA RESTANTE', w: 14, fmt: din }, ...(conCompra ? [{ t: 'VALOR COMPRA', w: 14, fmt: din }, { t: 'DEPRECIACIÓN', w: 14, fmt: din }, { t: 'VALOR VENTA ESTIMADO', w: 14, fmt: din, bold: true }] : [])],
+      filas: VU.map(r => [r.afi, r.e.tipo, `${r.e.marca || ''} ${r.e.modelo || ''}`.trim(), r.anio || '', r.edad ?? '', Math.round(r.h), r.L.h || '', r.L.anios || '', r.hRest ?? '', r.aniosRest ?? '', r.pctUsado ?? '', r.L.h ? r.manda : '', r.valor250 || '', r.valor500 || '', r.valor1000 || '', r.mantHoras ? r.mantHoras.n : '', r.mantHoras ? r.mantHoras.total : '', r.mantVida ? r.mantVida.n : '', r.mantVida ? r.mantVida.anuales : '', r.mantVida ? r.mantVida.total : '', ...(conCompra ? [r.compra || '', r.depreciacion || '', r.valorLibro || ''] : [])]),
+      estiloFila: (v) => (v[10] !== '' && v[10] >= 1 ? { fill: COLOR.rojo, font: { color: { argb: COLOR.rojoTxt } } } : v[10] !== '' && v[10] >= 0.8 ? { fill: COLOR.ambar, font: { color: { argb: COLOR.ambarTxt } } } : null),
+      totales: ['TOTAL', `${RV.n} equipos`, `${RV.cumplidos} cumplieron vida útil`, '', '', '', '', '', '', '', '', '', '', '', '', RV.nMantHoras, RV.mantHoras, RV.nMantVida, '', RV.mantVida, ...(conCompra ? [RV.compra, RV.compra - RV.libro, RV.libro] : [])]
+    });
     await descargarLibro(wb, `COMPITE_Seguimiento_Operaciones_${iso(hoy())}.xlsx`);
   } catch (e) { console.error(e); alert('No se pudo exportar: ' + errMsg(e)); } finally { exportando.value = false; }
 };
