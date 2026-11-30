@@ -95,13 +95,14 @@ export const cargarEnVivo = async () => {
   try { enVivo.value = await sb(supabaseClient.rpc('frc_compite_calcular', {})); vivoHora.value = new Date().toTimeString().slice(0, 5); }
   catch (e) { console.warn('[COMPITE] cálculo en vivo', e); enVivo.value = null; errorVivo.value = errMsg(e); }
 };
-export const AUTOS = { DISPONIBILIDAD: 'Disponibilidad de flota', MANTENCION: 'Plan de mantención (promedio programas)', REPARACION: 'Programa de reparación' };
+export const AUTOS = { DISP_OPERACIONAL: 'Disponibilidad operacional (operativos ÷ activos)', DISPONIBILIDAD: 'Disponibilidad comercial · Ready to Rent (disponibles ÷ activos)', MANTENCION: 'Plan de mantención (promedio programas)', REPARACION: 'Programa de reparación' };
 /** Valor en vivo de un indicador automático (semana actual, aún sin congelar). */
 export const vivoDe = (ind) => (ind.auto && enVivo.value && enVivo.value[ind.auto] ? enVivo.value[ind.auto] : null);
 /** Texto con el detalle de un cálculo (programas usados, equipos). */
 export const textoDetalle = (ind, det) => {
   if (!det) return '';
-  if (ind.auto === 'DISPONIBILIDAD') return `${det.disponibles ?? '?'} disponibles de ${det.total ?? '?'} equipos (sin ${det.venta ?? 0} en venta ni camionetas)`;
+  if (ind.auto === 'DISPONIBILIDAD') return `${det.disponibles ?? '?'} disponibles para arriendo de ${det.total ?? '?'} equipos activos (no cuentan los trabajando; sin ${det.venta ?? 0} en venta ni camionetas)`;
+  if (ind.auto === 'DISP_OPERACIONAL') return `${det.operativos ?? '?'} operativos (trabajando + disponibles + en traslado) de ${det.total ?? '?'} equipos activos · ${det.mantencion ?? 0} en mantención · ${det.fuera ?? 0} fuera de servicio (sin ${det.venta ?? 0} en venta ni camionetas)`;
   const P = det.programas || [];
   return P.length ? P.map(p => `${p.programa}: ${p.realizados}/${p.total} = ${formatoPct(p.pct)}`).join('\n') + (P.length > 1 ? `\nPromedio: ${formatoPct(det.valor)}` : '') : 'Sin programas vigentes';
 };

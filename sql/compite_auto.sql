@@ -88,7 +88,7 @@ end $$;
 -- Valores de los 3 indicadores a una fecha (sin guardar)
 create or replace function public.frc_compite_calcular(p_fecha date default null)
 returns jsonb language plpgsql stable security definer set search_path = public as $$
-declare d date := coalesce(p_fecha, (now() at time zone 'America/Santiago')::date); v_disp jsonb;
+declare d date := coalesce(p_fecha, (now() at time zone 'America/Santiago')::date); v_disp jsonb; v_oper jsonb;
 begin
   if auth.uid() is not null and not public.frc_compite_ve() then raise exception 'Sin acceso a COMPITE'; end if;
   select jsonb_build_object(
@@ -99,7 +99,18 @@ begin
            'venta', count(*) filter (where est = 'Venta'))
   into v_disp
   from (select public.frc_estado_disp(e.disponibilidad::text) as est from public."BD_INVENTARIO" e where public.frc_kpi_entra(e.afi::text, e.tipo::text)) q;
-  return jsonb_build_object('fecha', d, 'DISPONIBILIDAD', v_disp,
+  -- Disponibilidad OPERACIONAL: técnicamente operativos (Operativo + Disponible + En Traslado) ÷ activos (sin Venta)
+  select jsonb_build_object(
+           'valor', case when count(*) filter (where est <> 'Venta') = 0 then null
+                         else round(100.0 * count(*) filter (where est in ('Operativo', 'Disponible', 'En Traslado')) / count(*) filter (where est <> 'Venta'), 1) end,
+           'operativos', count(*) filter (where est in ('Operativo', 'Disponible', 'En Traslado')),
+           'mantencion', count(*) filter (where est = 'En Mantencion'),
+           'fuera', count(*) filter (where est = 'Fuera de Servicio'),
+           'total', count(*) filter (where est <> 'Venta'),
+           'venta', count(*) filter (where est = 'Venta'))
+  into v_oper
+  from (select public.frc_estado_disp(e.disponibilidad::text) as est from public."BD_INVENTARIO" e where public.frc_kpi_entra(e.afi::text, e.tipo::text)) q;
+  return jsonb_build_object('fecha', d, 'DISPONIBILIDAD', v_disp, 'DISP_OPERACIONAL', v_oper,
     'MANTENCION', public.frc_compite_programas('MANTENCION', d),
     'REPARACION', public.frc_compite_programas('REPARACION', d));
 end $$;
@@ -113,7 +124,7 @@ declare d date := coalesce(p_fecha, (now() at time zone 'America/Santiago')::dat
 begin
   if auth.uid() is not null and not public.frc_es_admin_general() then raise exception 'Solo el Admin general puede congelar la semana'; end if;
   calc := public.frc_compite_calcular(d);
-  for r in select id, auto from public.bd_compite_indicadores where auto in ('DISPONIBILIDAD', 'MANTENCION', 'REPARACION') and activo loop
+  for r in select id, auto from public.bd_compite_indicadores where auto in ('DISPONIBILIDAD', 'DISP_OPERACIONAL', 'MANTENCION', 'REPARACION') and activo loop
     insert into public.bd_compite_valores (indicador_id, semana, valor, auto, detalle, usuario, updated_at)
     values (r.id, lunes, (calc -> r.auto ->> 'valor')::numeric, true, calc -> r.auto || jsonb_build_object('congelado', now(), 'fecha_calculo', d), 'AUTOMÁTICO', now())
     on conflict (indicador_id, semana) do update

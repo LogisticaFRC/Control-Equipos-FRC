@@ -24,6 +24,7 @@ const template = `
 
   <div v-if="errorCarga" class="bg-rose-50 border border-rose-200 text-rose-800 rounded-xl p-3 text-sm"><i class="fa-solid fa-triangle-exclamation mr-1"></i>{{ errorCarga }}</div>
   <div v-if="!cargando && !errorCarga && indicadores.length && !indicadores.some(i => i.auto)" class="bg-amber-50 border border-amber-300 text-amber-900 rounded-xl p-3 text-sm"><i class="fa-solid fa-robot mr-1"></i>Los indicadores todavía no son automáticos: falta ejecutar <b>sql/compite_auto.sql</b> en Supabase (SQL Editor → Run).</div>
+  <div v-if="!cargando && indicadores.some(i => i.auto === 'DISPONIBILIDAD') && !indicadores.some(i => i.auto === 'DISP_OPERACIONAL')" class="bg-amber-50 border border-amber-300 text-amber-900 rounded-xl p-3 text-sm"><i class="fa-solid fa-robot mr-1"></i>Para separar la disponibilidad en operacional y comercial falta ejecutar <b>sql/compite_disponibilidad.sql</b> en Supabase.</div>
   <div v-if="errorVivo" class="bg-rose-50 border border-rose-200 text-rose-800 rounded-xl p-3 text-sm"><i class="fa-solid fa-triangle-exclamation mr-1"></i>No se pudo calcular en vivo: {{ errorVivo }}</div>
   <div v-if="cargando" class="text-center text-slate-500 py-10"><i class="fa-solid fa-spinner fa-spin mr-2"></i>Cargando…</div>
 
