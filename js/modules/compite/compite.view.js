@@ -23,6 +23,8 @@ const template = `
   </div>
 
   <div v-if="errorCarga" class="bg-rose-50 border border-rose-200 text-rose-800 rounded-xl p-3 text-sm"><i class="fa-solid fa-triangle-exclamation mr-1"></i>{{ errorCarga }}</div>
+  <div v-if="!cargando && !errorCarga && indicadores.length && !indicadores.some(i => i.auto)" class="bg-amber-50 border border-amber-300 text-amber-900 rounded-xl p-3 text-sm"><i class="fa-solid fa-robot mr-1"></i>Los indicadores todavía no son automáticos: falta ejecutar <b>sql/compite_auto.sql</b> en Supabase (SQL Editor → Run).</div>
+  <div v-if="errorVivo" class="bg-rose-50 border border-rose-200 text-rose-800 rounded-xl p-3 text-sm"><i class="fa-solid fa-triangle-exclamation mr-1"></i>No se pudo calcular en vivo: {{ errorVivo }}</div>
   <div v-if="cargando" class="text-center text-slate-500 py-10"><i class="fa-solid fa-spinner fa-spin mr-2"></i>Cargando…</div>
 
   <!-- ===================== RESUMEN ===================== -->
@@ -143,6 +145,42 @@ const template = `
     </div>
   </template>
 
+  <!-- ===================== DETALLE PROGRAMAS POR MES ===================== -->
+  <template v-else-if="vista === 'programas'">
+    <div class="bg-white rounded-2xl border border-slate-200 p-3 flex flex-wrap gap-2 items-center">
+      <div class="flex bg-slate-100 rounded-lg p-1 text-sm font-bold">
+        <button v-for="t in [['MANTENCION', 'Mantención'], ['REPARACION', 'Reparación']]" :key="t[0]" @click="tipoDetalle = t[0]; progAbierto = null" :class="tipoDetalle === t[0] ? 'bg-indigo-900 text-white' : 'text-slate-600'" class="px-3 py-1 rounded-md">{{ t[1] }}</button>
+      </div>
+      <label class="text-sm font-bold text-slate-600 ml-2">Mes</label>
+      <select v-model="mesDetalle" @change="progAbierto = null" class="border border-slate-300 rounded-lg px-2 py-1.5 text-sm"><option v-for="m in mesesDetalle" :key="m.key" :value="m.key">{{ m.label }}</option></select>
+      <button @click="recargarProgramas" class="text-indigo-700 hover:bg-indigo-50 rounded-lg px-2 py-1.5 text-sm font-bold" title="Traer los datos más recientes"><i class="fa-solid fa-rotate mr-1"></i>Actualizar</button>
+      <div class="ml-auto text-right">
+        <div class="text-[11px] uppercase font-bold text-slate-500">{{ tipoDetalle === 'MANTENCION' ? 'Promedio plan de mantención' : 'Avance reparación' }} · {{ programasMes.length }} programa(s)</div>
+        <div class="text-2xl font-black" :class="promedioMes == null ? 'text-slate-300' : (promedioMes >= 85 ? 'text-emerald-600' : 'text-rose-600')">{{ promedioMes == null ? '—' : formatoPct(promedioMes) }}</div>
+      </div>
+    </div>
+    <p class="text-xs text-slate-500 px-1">Programas vigentes en el mes (su inicio–término toca el mes) · sin camionetas · % = realizados ÷ programados. Clic en un programa para ver sus equipos.</p>
+    <div v-if="!programasMes.length" class="bg-white rounded-2xl border border-slate-200 p-8 text-center text-slate-400">No hay programas de {{ tipoDetalle === 'MANTENCION' ? 'mantención' : 'reparación' }} en ese mes.</div>
+    <div class="grid md:grid-cols-2 xl:grid-cols-3 gap-3">
+      <div v-for="p in programasMes" :key="p.id" @click="progAbierto = progAbierto === p.id ? null : p.id" :class="progAbierto === p.id ? 'ring-2 ring-indigo-500' : ''" class="bg-white rounded-2xl border border-slate-200 p-4 cursor-pointer hover:shadow">
+        <div class="flex items-start gap-2"><div class="font-black text-slate-800 flex-1">{{ p.nombre }}<div class="text-[11px] font-normal text-slate-500">{{ p.sub ? p.sub + ' · ' : '' }}{{ fechaCorta(p.ini) }} → {{ fechaCorta(p.fin) || 'sin término' }}</div></div>
+          <div class="text-2xl font-black" :class="p.pct == null ? 'text-slate-300' : (p.pct >= 85 ? 'text-emerald-600' : 'text-rose-600')">{{ p.pct == null ? '—' : formatoPct(p.pct) }}</div></div>
+        <div class="h-2 bg-slate-100 rounded-full mt-2 overflow-hidden"><div class="h-full bg-emerald-500" :style="{ width: (p.pct || 0) + '%' }"></div></div>
+        <div class="flex gap-3 text-xs mt-2 text-slate-600"><span><b class="text-emerald-700">{{ p.realizados }}</b> realizados</span><span><b>{{ p.total - p.realizados }}</b> pendientes</span><span v-if="p.atrasados" class="text-rose-700"><b>{{ p.atrasados }}</b> atrasados</span><span class="ml-auto">{{ p.total }} equipos</span></div>
+      </div>
+    </div>
+    <div v-for="p in programasMes.filter(x => x.id === progAbierto)" :key="'d' + p.id" class="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
+      <div class="px-4 py-2 bg-indigo-900 text-white font-bold text-sm">{{ p.nombre }} · equipos</div>
+      <table class="w-full text-sm">
+        <thead class="bg-indigo-50 text-xs text-slate-600"><tr><th class="p-2">AFI</th><th class="p-2 text-left">Tipo</th><th class="p-2">Fecha programada</th><th class="p-2">Estado</th><th class="p-2">Fecha realizada</th></tr></thead>
+        <tbody><tr v-for="i in p.items" :key="i.id" class="border-t border-slate-100">
+          <td class="p-2 text-center font-black">{{ i.afi }}</td><td class="p-2 text-xs">{{ i.tipo }}</td><td class="p-2 text-center">{{ fechaCorta(i.prog) }}</td>
+          <td class="p-2 text-center"><span :class="i.hecho ? 'bg-emerald-100 text-emerald-800' : (i.atrasado ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800')" class="px-2 py-0.5 rounded-full text-xs font-bold">{{ i.hecho ? 'Realizado' : (i.atrasado ? 'Atrasado' : 'Pendiente') }}</span></td>
+          <td class="p-2 text-center">{{ fechaCorta(i.real) }}</td></tr></tbody>
+      </table>
+    </div>
+  </template>
+
   <!-- Formulario compromiso -->
   <div v-if="form" class="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-3" @click.self="form = null">
     <div class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[92vh] overflow-y-auto">
@@ -190,7 +228,7 @@ export default {
   template,
   setup() {
     const { computed } = Vue;
-    const TABS = [{ k: 'resumen', l: 'Resumen', i: 'fa-gauge' }, { k: 'compromisos', l: 'Compromisos', i: 'fa-handshake' }, { k: 'indicadores', l: 'Indicadores', i: 'fa-chart-line' }];
+    const TABS = [{ k: 'resumen', l: 'Resumen', i: 'fa-gauge' }, { k: 'compromisos', l: 'Compromisos', i: 'fa-handshake' }, { k: 'indicadores', l: 'Indicadores', i: 'fa-chart-line' }, { k: 'programas', l: 'Programas', i: 'fa-calendar-days' }];
     const pct = (v) => (v === null || v === undefined ? '—' : `${Math.round(v * 100)}%`);
     const kpis = computed(() => {
       const k = S.resumen.value;

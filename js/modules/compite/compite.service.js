@@ -9,7 +9,8 @@
 // Solo lo ven usuarios de Operaciones (menu.js → soloMiembros / veModuloRestringido).
 // =====================================================================
 import { supabaseClient, sb, errMsg } from '../../core/supabase.js';
-import { usuarioActivo, soloEditor, soloAdmin } from '../../core/store.js';
+import { usuarioActivo, soloEditor, soloAdmin, dbEquipos, dbProgramasCalendarios, dbProgramasItems, cargarDatosDesdeSupabase } from '../../core/store.js';
+import { esVehiculo, esEquipoOtros } from '../inventario/inventario.mapper.js';
 import { nuevoLibro, hojaTabla, descargarLibro, fill, borde, COLOR, EMPRESA, fechaExcel } from '../../core/excel.js';
 
 const { ref, computed } = Vue;
@@ -27,7 +28,8 @@ export const vista = ref('resumen');
 /** Cálculo EN VIVO de los indicadores automáticos (rpc frc_compite_calcular · sql/compite_auto.sql). */
 export const enVivo = ref(null);
 export const congelando = ref(false);
-export const vivoHora = ref('');   // hora de la última actualización en vivo          // resumen | compromisos | indicadores
+export const vivoHora = ref('');
+export const errorVivo = ref('');   // error del cálculo en vivo (ej. falta sql/compite_auto.sql)   // hora de la última actualización en vivo          // resumen | compromisos | indicadores
 export const filtro = ref({ texto: '', situacion: '', directorio: '' });
 
 // ---------- Fechas ----------
@@ -89,8 +91,9 @@ export const cargar = async () => {
 
 export const cargarEnVivo = async () => {
   if (!indicadores.value.some(i => i.auto)) return;
+  errorVivo.value = '';
   try { enVivo.value = await sb(supabaseClient.rpc('frc_compite_calcular', {})); vivoHora.value = new Date().toTimeString().slice(0, 5); }
-  catch (e) { console.warn('[COMPITE] cálculo en vivo', e); enVivo.value = null; }
+  catch (e) { console.warn('[COMPITE] cálculo en vivo', e); enVivo.value = null; errorVivo.value = errMsg(e); }
 };
 export const AUTOS = { DISPONIBILIDAD: 'Disponibilidad de flota', MANTENCION: 'Plan de mantención (promedio programas)', REPARACION: 'Programa de reparación' };
 /** Valor en vivo de un indicador automático (semana actual, aún sin congelar). */
@@ -111,6 +114,46 @@ export const congelarAhora = async () => {
     valores.value = await sb(supabaseClient.from(T.val).select('*'));
   } catch (e) { alert('No se pudo congelar: ' + errMsg(e)); } finally { congelando.value = false; }
 };
+
+// ---------- Detalle de PROGRAMAS por mes (mantención / reparación) · mismas reglas que el cálculo automático ----------
+export const mesDetalle = ref(iso(hoy()).slice(0, 7));
+export const tipoDetalle = ref('MANTENCION');
+export const progAbierto = ref(null);
+export const mesesDetalle = computed(() => {
+  const out = [], d = hoy();
+  for (let i = 2; i >= -12; i--) { const x = new Date(d.getFullYear(), d.getMonth() + i, 1); out.push({ key: iso(x).slice(0, 7), label: `${MESES[x.getMonth()]} ${x.getFullYear()}` }); }
+  return out;
+});
+const esCamionKPI = (t) => { const s = String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase(); return (/CAMION/.test(s) && !/CAMIONETA/.test(s)) || /RAMPLA/.test(s) || /CAMA\s*BAJA/.test(s); };
+const claveAfi = (a) => String(a || '').trim().toUpperCase();
+/** ¿El AFI cuenta? (sin camionetas: vehículos solo si son camión / rampla / cama baja; nunca OTROS) */
+const afiEntra = (afi) => {
+  const e = dbEquipos.value.find(x => claveAfi(x.afi) === claveAfi(afi)) || { afi, tipo: '' };
+  return !esEquipoOtros(e) && (!esVehiculo(e) || esCamionKPI(e.tipo));
+};
+const f10 = (v) => { const s = String(v || '').slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : ''; };
+const carpetaProg = (p) => String(p.tipo || p.carpeta || '').toUpperCase();
+const esRealizado = (i) => i.realizado === true || ['true', 't', '1', 'si'].includes(String(i.realizado).toLowerCase());
+/** Programas del tipo elegido vigentes en el mes elegido (su inicio–término toca el mes). */
+export const programasMes = computed(() => {
+  const ini = `${mesDetalle.value}-01`, [y, m] = mesDetalle.value.split('-').map(Number), fin = iso(new Date(y, m, 0)), h = iso(hoy());
+  return dbProgramasCalendarios.value
+    .filter(p => carpetaProg(p) === tipoDetalle.value)
+    .filter(p => { const a = f10(p.fecha_inicio_programa), b = f10(p.fecha_termino_programa); return a && a <= fin && (!b || b >= ini); })
+    .map(p => {
+      const items = dbProgramasItems.value.filter(i => String(i.programa_id) === String(p.id) && afiEntra(i.afi)).map(i => {
+        const e = dbEquipos.value.find(x => claveAfi(x.afi) === claveAfi(i.afi)) || {};
+        const prog = f10(i.fecha_programada || i.fecha_inicio), hecho = esRealizado(i);
+        return { id: i.id, afi: i.afi, tipo: e.tipo || '', prog, real: hecho ? f10(i.fecha_fin) : '', hecho, atrasado: !hecho && prog && prog < h, nave: i.nave || '' };
+      }).sort((a, b) => (a.prog || '9').localeCompare(b.prog || '9') || String(a.afi).localeCompare(String(b.afi)));
+      const r = items.filter(i => i.hecho).length;
+      return { id: p.id, nombre: p.nombre_programa || `Programa ${p.id}`, sub: p.subcarpeta || '', ini: f10(p.fecha_inicio_programa), fin: f10(p.fecha_termino_programa),
+        items, total: items.length, realizados: r, atrasados: items.filter(i => i.atrasado).length, pct: items.length ? Math.round(1000 * r / items.length) / 10 : null };
+    })
+    .sort((a, b) => a.nombre.localeCompare(b.nombre));
+});
+export const promedioMes = computed(() => { const P = programasMes.value.filter(p => p.total); return P.length ? Math.round(10 * P.reduce((s, p) => s + p.pct, 0) / P.length) / 10 : null; });
+export const recargarProgramas = async () => { try { await cargarDatosDesdeSupabase(['programas']); } catch (e) { console.warn(e); } cargarEnVivo(); };
 
 // ---------- Compromisos ----------
 export const lista = computed(() => compromisos.value.map(c => ({ ...c, _lim: fechaLimite(c), _sit: situacion(c) })));
