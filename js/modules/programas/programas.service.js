@@ -381,7 +381,7 @@ export const insertarItemPrograma = async ({ programa_id, afi, tipo, tipoMant = 
     condicion: esMant ? 'Arriendo' : condicion,
     fecha_programada: fechaInicio,
     fecha_inicio: fechaInicio,
-    fecha_fin: esMant ? fechaInicio : (fechaFin || fechaInicio),
+    fecha_fin: esMant ? null : (fechaFin || fechaInicio),   // 2026-11-30: MANTENCIÓN → la fecha realizada queda vacía hasta que se haga
     realizado: false
     // (no se envía `horometro`: la columna no existe en bd_programas_items — ver LEEME)
   };
@@ -438,8 +438,11 @@ export const abrirEditarItemPrograma = (item) => {
 
 /** Guarda los cambios de un equipo ya asignado. */
 const actualizarItemPrograma = async (f) => {
-  const fechaFin = f.fecha_fin || f.fecha_programada;
-  if (fechaFin < f.fecha_programada) throw new Error('La fecha fin no puede ser anterior a la fecha inicio.');
+  const orig = dbProgramasItems.value.find(i => i.id === f.editandoId);
+  const esMantF = esProgramaMantencion(obtenerProgObj(f.programa_id));
+  // 2026-11-30: en MANTENCIÓN la fecha realizada solo existe si está realizado
+  const fechaFin = esMantF ? (orig && orig.realizado ? (f.fecha_fin || orig.fecha_fin || null) : null) : (f.fecha_fin || f.fecha_programada);
+  if (!esMantF && fechaFin < f.fecha_programada) throw new Error('La fecha fin no puede ser anterior a la fecha inicio.');
   const cambios = {
     programa_id: f.programa_id,
     afi: limpiarAfi(f.afi),
@@ -515,9 +518,16 @@ export const cambiarEstadoRealizadoItem = async (item) => {
     }
   }
 
+  // 2026-11-30: MANTENCIÓN → al marcar Realizado la fecha realizada es la de HOY (se puede corregir después);
+  //             al desmarcar queda vacía. (Desde el Historial se pone la fecha de la mantención registrada.)
+  const finAntes = item.fecha_fin;
+  const cambios = { realizado: item.realizado };
+  if (esMant) { cambios.fecha_fin = item.realizado ? hoyISO() : null; }
   try {
-    await sb(supabaseClient.from(TABLA_PROGRAMAS_ITEMS).update({ realizado: item.realizado }).eq('id', item.id));
+    await sb(supabaseClient.from(TABLA_PROGRAMAS_ITEMS).update(cambios).eq('id', item.id));
+    if (esMant) item.fecha_fin = cambios.fecha_fin;
   } catch (err) {
+    item.fecha_fin = finAntes;
     item.realizado = !item.realizado; // revierte el switch
     return alert("No se pudo actualizar el estado: " + errMsg(err));
   }
@@ -795,7 +805,7 @@ export const exportarProgramaGanttExcel = async (prog) => {
           i + 1, `AFI ${item.afi}`, det(item.afi, 'tipo'), `${det(item.afi, 'marca')} ${det(item.afi, 'modelo')}`, etiquetaTipoMant(item).toUpperCase(),
           ubicacionActualAfi(item.afi), empresaActualAfi(item.afi) || '-',
           u ? fechaExcel(normalizarFecha(u.fecha)) : 'NO HAY MANTENCIONES ANTERIORES', u ? (u.tipoMant || 'MANTENCION') : '-', u && u.horometro ? Number(u.horometro) : '-',
-          fechaExcel(normalizarFecha(item.fecha_programada)) || '-', fechaExcel(normalizarFecha(item.fecha_fin)) || '-',
+          fechaExcel(normalizarFecha(item.fecha_programada)) || '-', (item.realizado && fechaExcel(normalizarFecha(item.fecha_fin))) || '-',
           item.horometro ? Number(item.horometro) : '-',
           filtrosRequeridosAfi(item.afi).total || '-', kitsEnBodegaAfi(item.afi).total, kitConsumidoItem(item) || '-',
           item.realizado ? 'REALIZADO' : 'PENDIENTE'

@@ -292,7 +292,7 @@ export default /* html */ `
 
                 <!-- Fecha Realizada -->
                 <td class="p-2.5 font-mono font-bold text-emerald-800 bg-emerald-50/50">
-                  <input type="date" :value="fechaVisible(item, 'fecha_fin')" @input="cambiarFechaBorrador(item, 'fecha_fin', $event)" :disabled="!isAdmin" :title="errorFecha(item, 'fecha_fin') || (fechaPendiente(item, 'fecha_fin') ? 'Sin guardar: presiona Guardar fechas' : '')" :class="['p-1 border rounded text-xs font-mono font-bold', claseFechaBorrador(item, 'fecha_fin')]">
+                  <input type="date" :value="item.realizado || fechaPendiente(item, 'fecha_fin') ? fechaVisible(item, 'fecha_fin') : ''" @input="cambiarFechaBorrador(item, 'fecha_fin', $event)" :disabled="!isAdmin || !item.realizado" :title="!item.realizado ? 'Aún no se realiza: al marcar Realizado (switch) o registrar la mantención en el Historial se pone la fecha' : (errorFecha(item, 'fecha_fin') || (fechaPendiente(item, 'fecha_fin') ? 'Sin guardar: presiona Guardar fechas' : ''))" :class="['p-1 border rounded text-xs font-mono font-bold', claseFechaBorrador(item, 'fecha_fin')]">
                   <span v-if="errorFecha(item, 'fecha_fin')" class="block mt-0.5 text-[9px] font-bold text-rose-600 whitespace-normal">{{ errorFecha(item, 'fecha_fin') }}</span>
                   <span v-if="mantencionDeItem(item)" class="block mt-1 text-[9px] font-bold text-indigo-700" :title="'Mantención del Historial: ' + (mantencionDeItem(item).tipoMant || '') + ' ' + (mantencionDeItem(item).descripcion || '')">
                     <i class="fa-solid fa-link"></i> Historial {{ formatDateForDisplay(mantencionDeItem(item).fecha) }}<template v-if="mantencionDeItem(item).numeroOT"> · OT {{ mantencionDeItem(item).numeroOT }}</template>
