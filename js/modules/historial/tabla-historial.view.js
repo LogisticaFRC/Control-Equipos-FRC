@@ -56,7 +56,7 @@ const template = /* html */ `
           <td class="p-2 text-center"><a v-if="i.linkDrive" @click.stop.prevent="abrirDocumento(i.linkDrive)" :href="i.linkDrive" target="_blank" rel="noopener" class="inline-flex items-center gap-1 bg-rose-100 hover:bg-rose-200 text-rose-800 px-1.5 py-0.5 rounded font-bold text-[10px]" :title="idDocApp(i.linkDrive) ? 'Report de la app: el PDF se arma al momento' : 'Abrir documento'"><i class="fa-solid fa-file-pdf"></i> Ver</a><span v-else class="text-slate-300">—</span></td>
           <td class="p-2 text-center whitespace-nowrap">
             <button v-if="puedeEditar" @click.stop="editarMantencion(i)" class="text-amber-700 hover:text-amber-900 px-1" title="Editar"><i class="fa-solid fa-pen-to-square"></i></button>
-            <button v-if="isAdmin" @click.stop="eliminarMantencion(i.id)" class="text-rose-500 hover:text-rose-700 px-1" title="Eliminar"><i class="fa-solid fa-trash"></i></button>
+            <!-- 2026-11-30: sin botón Eliminar (Historial y Perfil). Borrar solo en emergencia, desde Supabase. -->
             <i :class="['fa-solid fa-chevron-down text-slate-400 transition-transform ml-0.5', abierto === i.id ? 'rotate-180' : '']"></i>
           </td>
         </tr>
