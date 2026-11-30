@@ -26,7 +26,8 @@ export const errorCarga = ref('');
 export const vista = ref('resumen');
 /** Cálculo EN VIVO de los indicadores automáticos (rpc frc_compite_calcular · sql/compite_auto.sql). */
 export const enVivo = ref(null);
-export const congelando = ref(false);          // resumen | compromisos | indicadores
+export const congelando = ref(false);
+export const vivoHora = ref('');   // hora de la última actualización en vivo          // resumen | compromisos | indicadores
 export const filtro = ref({ texto: '', situacion: '', directorio: '' });
 
 // ---------- Fechas ----------
@@ -88,7 +89,7 @@ export const cargar = async () => {
 
 export const cargarEnVivo = async () => {
   if (!indicadores.value.some(i => i.auto)) return;
-  try { enVivo.value = await sb(supabaseClient.rpc('frc_compite_calcular', {})); }
+  try { enVivo.value = await sb(supabaseClient.rpc('frc_compite_calcular', {})); vivoHora.value = new Date().toTimeString().slice(0, 5); }
   catch (e) { console.warn('[COMPITE] cálculo en vivo', e); enVivo.value = null; }
 };
 export const AUTOS = { DISPONIBILIDAD: 'Disponibilidad de flota', MANTENCION: 'Plan de mantención (promedio programas)', REPARACION: 'Programa de reparación' };
@@ -237,7 +238,8 @@ export const resumenIndicadores = computed(() => indicadores.value.map(ind => {
   return {
     ind, ultimo: ult ? Number(ult.v.valor) : null, semana: ult ? ult.s.label : '',
     reportadas: con.length, transcurridas: S.filter(s => deISO(s.fecha) <= hoy()).length,
-    cumple: ult ? cumple(ind, ult.v.valor) : null
+    cumple: ult ? cumple(ind, ult.v.valor) : null,
+    vivo: vivoDe(ind), vivoCumple: vivoDe(ind) ? cumple(ind, vivoDe(ind).valor) : null
   };
 }));
 
@@ -301,10 +303,10 @@ const fechaXL = (s) => fechaExcel(s);   // fecha UTC (sin corrimiento por zona h
 
 const hojaResumen = (wb, logo) => {
   const ws = wb.addWorksheet('Resumen', { views: [{ showGridLines: false }], pageSetup: { orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0, horizontalCentered: true } });
-  [7, 56, 22, 14, 16, 14, 16].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
+  [7, 56, 22, 14, 16, 14, 16, 14].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
   if (logo) ws.addImage(wb.addImage({ base64: logo.url, extension: 'png' }), { tl: { col: 0.1, row: 0.1 }, ext: { width: Math.round(Math.min(44 * (logo.ratio || 1), 110)), height: 44 }, editAs: 'oneCell' });
   ws.getRow(1).height = 26; ws.getRow(2).height = 18;
-  ws.mergeCells('B1:G1'); Object.assign(ws.getCell('B1'), { value: `${EMPRESA} · COMPITE · Pauta de seguimiento semanal – Área de Operaciones` });
+  ws.mergeCells('B1:H1'); Object.assign(ws.getCell('B1'), { value: `${EMPRESA} · COMPITE · Pauta de seguimiento semanal – Área de Operaciones` });
   ws.getCell('B1').font = { bold: true, size: 14, color: { argb: COLOR.oscuro } }; ws.getCell('B1').alignment = { vertical: 'middle', horizontal: 'center' };
   ws.getCell('F2').value = 'Fecha de corte:'; ws.getCell('F2').font = { bold: true, size: 9 }; ws.getCell('F2').alignment = { horizontal: 'right' };
   ws.getCell('G2').value = fechaExcel(iso(hoy())); ws.getCell('G2').numFmt = 'dd-mm-yyyy'; ws.getCell('G2').font = { bold: true, size: 9 };
@@ -325,9 +327,10 @@ const hojaResumen = (wb, logo) => {
   });
   r++;
   titulo('2. Indicadores de la semana');
-  enc(['Indicador', 'Meta', 'Último dato', 'Semana del dato', 'Semanas reportadas', 'Semanas transcurridas']);
+  enc(['Indicador', 'Meta', 'Último dato', 'Semana del dato', 'Semanas reportadas', 'Semanas transcurridas', 'En vivo (hoy)']);
   resumenIndicadores.value.forEach(x => {
-    fila([x.ind.nombre, x.ind.meta, x.ultimo === null ? 'Sin dato' : x.ultimo / 100, x.semana, x.reportadas, x.transcurridas], 2, { izq: 0, fmt: [null, null, '0.0%'] });
+    fila([x.ind.nombre, x.ind.meta, x.ultimo === null ? 'Sin dato' : x.ultimo / 100, x.semana, x.reportadas, x.transcurridas, x.vivo && x.vivo.valor != null ? Number(x.vivo.valor) / 100 : ''], 2, { izq: 0, fmt: [null, null, '0.0%', null, null, null, '0.0%'] });
+    if (x.vivoCumple !== null) { const c = ws.getCell(r - 1, 8); c.fill = fill(x.vivoCumple ? COLOR.verde : COLOR.rojo); c.font = { bold: true, size: 9, color: { argb: x.vivoCumple ? COLOR.verdeTxt : COLOR.rojoTxt } }; }
     if (x.cumple !== null) { const c = ws.getCell(r - 1, 4); c.fill = fill(x.cumple ? COLOR.verde : COLOR.rojo); c.font = { bold: true, size: 9, color: { argb: x.cumple ? COLOR.verdeTxt : COLOR.rojoTxt } }; }
   });
   r++;

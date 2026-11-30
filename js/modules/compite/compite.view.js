@@ -4,7 +4,7 @@
 import * as S from './compite.service.js';
 import { isAdmin, puedeEditar, esAdminGeneral } from '../../core/store.js';
 
-const { onMounted } = Vue;
+const { onMounted, onBeforeUnmount } = Vue;
 
 const template = `
 <div class="space-y-4">
@@ -40,9 +40,9 @@ const template = `
     </div>
 
     <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-      <div class="px-4 py-2 bg-indigo-900 text-white font-bold text-sm flex items-center gap-2"><i class="fa-solid fa-chart-line"></i>Indicadores de la semana <span class="ml-auto text-xs font-semibold opacity-80">{{ etiquetaPeriodo }}</span></div>
+      <div class="px-4 py-2 bg-indigo-900 text-white font-bold text-sm flex items-center gap-2"><i class="fa-solid fa-chart-line"></i>Indicadores de la semana <span class="ml-auto text-xs font-semibold opacity-80">{{ etiquetaPeriodo }}<span v-if="vivoHora"> · en vivo {{ vivoHora }}</span></span><button @click="cargarEnVivo" class="text-xs bg-white/15 hover:bg-white/25 rounded px-2 py-0.5" title="Actualizar en vivo"><i class="fa-solid fa-rotate"></i></button></div>
       <div class="overflow-x-auto"><table class="w-full text-sm">
-        <thead class="bg-indigo-50 text-slate-600 text-xs"><tr><th class="p-2 text-left">Indicador</th><th class="p-2">Meta</th><th class="p-2">Último dato</th><th class="p-2">Semana del dato</th><th class="p-2">Semanas reportadas</th><th class="p-2">Semanas transcurridas</th></tr></thead>
+        <thead class="bg-indigo-50 text-slate-600 text-xs"><tr><th class="p-2 text-left">Indicador</th><th class="p-2">Meta</th><th class="p-2">Último dato</th><th class="p-2">Semana del dato</th><th class="p-2">Semanas reportadas</th><th class="p-2">Semanas transcurridas</th><th class="p-2 bg-indigo-100 text-indigo-800"><i class="fa-solid fa-circle text-[7px] text-emerald-500 animate-pulse mr-1"></i>En vivo (hoy)</th></tr></thead>
         <tbody>
           <tr v-for="x in resumenIndicadores" :key="x.ind.id" class="border-t border-slate-100">
             <td class="p-2 font-semibold text-slate-700">{{ x.ind.nombre }}</td>
@@ -51,8 +51,9 @@ const template = `
             <td class="p-2 text-center">{{ x.semana }}</td>
             <td class="p-2 text-center font-bold" :class="x.reportadas < x.transcurridas ? 'text-amber-700' : 'text-slate-700'">{{ x.reportadas }}</td>
             <td class="p-2 text-center">{{ x.transcurridas }}</td>
+            <td class="p-2 text-center bg-indigo-50/60" :title="textoDetalle(x.ind, x.vivo)"><span v-if="!x.ind.auto" class="text-slate-400 text-xs">Manual</span><span v-else-if="!x.vivo || x.vivo.valor == null" class="text-slate-400 italic text-xs">…</span><span v-else :class="x.vivoCumple === false ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'" class="px-2 py-0.5 rounded-full font-black italic cursor-help">{{ formatoPct(x.vivo.valor) }}</span></td>
           </tr>
-          <tr v-if="!indicadores.length"><td colspan="6" class="p-4 text-center text-slate-400">Sin indicadores</td></tr>
+          <tr v-if="!indicadores.length"><td colspan="7" class="p-4 text-center text-slate-400">Sin indicadores</td></tr>
         </tbody>
       </table></div>
     </div>
@@ -109,7 +110,7 @@ const template = `
     <div class="bg-white rounded-2xl border border-slate-200 p-3 flex flex-wrap gap-2 items-center">
       <label class="text-sm font-bold text-slate-600">Período</label>
       <select v-model="periodo" class="border border-slate-300 rounded-lg px-2 py-1.5 text-sm"><option v-for="p in periodos" :key="p.key" :value="p.key">{{ p.label }}</option></select>
-      <span class="text-xs text-slate-500">{{ etiquetaPeriodo }} · datos en % · <i class="fa-solid fa-robot text-indigo-600"></i> automático: se congela cada viernes <i class="fa-solid fa-lock text-[10px]"></i> · <span class="text-emerald-700 font-bold">verde</span> cumple la meta, <span class="text-rose-700 font-bold">rojo</span> no cumple</span>
+      <span class="text-xs text-slate-500">{{ etiquetaPeriodo }} · datos en % · <i class="fa-solid fa-robot text-indigo-600"></i> automático: en vivo<span v-if="vivoHora"> ({{ vivoHora }})</span> y se congela cada viernes <i class="fa-solid fa-lock text-[10px]"></i> · <span class="text-emerald-700 font-bold">verde</span> cumple la meta, <span class="text-rose-700 font-bold">rojo</span> no cumple</span>
       <button v-if="esAdminGeneral && indicadores.some(i => i.auto)" @click="congelarAhora" :disabled="congelando" class="ml-auto bg-amber-500 hover:bg-amber-600 text-slate-900 font-bold px-3 py-1.5 rounded-lg text-sm disabled:opacity-50" title="El viernes se congela solo; esto lo hace ahora"><i class="fa-solid mr-1" :class="congelando ? 'fa-spinner fa-spin' : 'fa-snowflake'"></i>Congelar semana ahora</button>
       <button v-if="isAdmin" @click="nuevoIndicador" :class="esAdminGeneral && indicadores.some(i => i.auto) ? '' : 'ml-auto'" class=" bg-indigo-900 hover:bg-indigo-800 text-white font-bold px-3 py-1.5 rounded-lg text-sm"><i class="fa-solid fa-plus mr-1"></i>Indicador</button>
     </div>
@@ -124,12 +125,13 @@ const template = `
             <td class="p-2 sticky left-0 bg-white">
               <div class="font-bold text-slate-800 flex items-start gap-1">{{ ind.nombre }}<button v-if="isAdmin" @click="editarIndicador(ind)" class="text-indigo-600 ml-auto px-1"><i class="fa-solid fa-pen text-xs"></i></button></div>
               <div class="text-[11px] text-slate-500">{{ ind.calculo }}</div>
-              <div v-if="ind.auto" class="mt-1 inline-flex items-center gap-1 text-[10px] font-bold bg-indigo-100 text-indigo-800 px-2 py-0.5 rounded-full"><i class="fa-solid fa-robot"></i>Automático<span v-if="vivoDe(ind)" class="font-normal">· hoy {{ formatoPct(vivoDe(ind).valor) }}</span></div>
+              <div v-if="ind.auto" class="mt-1 inline-flex items-center gap-1 text-[10px] font-bold bg-indigo-100 text-indigo-800 px-2 py-0.5 rounded-full"><i class="fa-solid fa-robot"></i>Automático<span v-if="vivoDe(ind)" class="font-normal">· en vivo {{ formatoPct(vivoDe(ind).valor) }}</span></div>
             </td>
             <td class="p-2 text-center font-black text-slate-700 whitespace-nowrap">{{ ind.meta }}</td>
             <td v-for="s in semanas" :key="s.fecha" class="p-1 text-center">
               <span v-if="celdaAuto(ind, s)" :title="celdaAuto(ind, s).tip" :class="celdaAuto(ind, s).cls" class="inline-flex items-center justify-center gap-1 w-16 rounded-md border px-1 py-1 text-sm font-bold cursor-help">
                 <i class="fa-solid text-[9px] opacity-70" :class="celdaAuto(ind, s).icon"></i>{{ celdaAuto(ind, s).txt }}</span>
+              <div v-if="ind.auto && s.fecha === semanaActual && valorDe(ind.id, s.fecha) && vivoDe(ind)" class="text-[10px] italic text-indigo-600 font-bold" :title="textoDetalle(ind, vivoDe(ind))">vivo {{ formatoPct(vivoDe(ind).valor) }}</div>
               <input v-else-if="puedeEditar" :value="valorTxt(ind, s)" @change="guardarValor(ind, s.fecha, $event.target.value)" inputmode="decimal" :placeholder="futura(s) ? '' : '—'"
                 :class="claseCelda(ind, s)" class="w-16 text-center rounded-md border px-1 py-1 text-sm font-bold focus:ring-2 focus:ring-indigo-400 outline-none">
               <span v-else :class="claseCelda(ind, s)" class="inline-block w-16 rounded-md border px-1 py-1 font-bold">{{ valorTxt(ind, s) ? formatoPct(valorTxt(ind, s).replace(',', '.')) : '' }}</span>
@@ -224,7 +226,11 @@ export default {
       if (futura(s)) return { txt: '', icon: 'fa-robot', tip: 'Se calcula y congela el viernes', cls: 'bg-slate-50 border-slate-200 text-slate-300' };
       return null;
     };
-    onMounted(S.cargar);
+    // EN VIVO: se recalcula cada 60 s y al volver a la pestaña
+    let timer = null;
+    const alVolver = () => { if (document.visibilityState === 'visible') S.cargarEnVivo(); };
+    onMounted(() => { S.cargar(); timer = setInterval(S.cargarEnVivo, 60000); document.addEventListener('visibilitychange', alVolver); });
+    onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visibilitychange', alVolver); });
     return { ...S, isAdmin, puedeEditar, esAdminGeneral, celdaAuto, TABS, pct, kpis, bloques, etiquetaPeriodo, valorTxt, futura, claseCelda };
   }
 };
