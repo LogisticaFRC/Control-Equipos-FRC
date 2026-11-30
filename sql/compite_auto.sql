@@ -92,10 +92,11 @@ declare d date := coalesce(p_fecha, (now() at time zone 'America/Santiago')::dat
 begin
   if auth.uid() is not null and not public.frc_compite_ve() then raise exception 'Sin acceso a COMPITE'; end if;
   select jsonb_build_object(
-           'valor', case when count(*) filter (where est <> 'Venta') = 0 then null
-                         else round(100.0 * count(*) filter (where est = 'Disponible') / count(*) filter (where est <> 'Venta'), 1) end,
+           'valor', case when count(*) filter (where est not in ('Venta', 'Operativo')) = 0 then null
+                         else round(100.0 * count(*) filter (where est = 'Disponible') / count(*) filter (where est not in ('Venta', 'Operativo')), 1) end,
            'disponibles', count(*) filter (where est = 'Disponible'),
-           'total', count(*) filter (where est <> 'Venta'),
+           'total', count(*) filter (where est not in ('Venta', 'Operativo')),
+           'trabajando', count(*) filter (where est = 'Operativo'),
            'venta', count(*) filter (where est = 'Venta'))
   into v_disp
   from (select public.frc_estado_disp(e.disponibilidad::text) as est from public."BD_INVENTARIO" e where public.frc_kpi_entra(e.afi::text, e.tipo::text)) q;
