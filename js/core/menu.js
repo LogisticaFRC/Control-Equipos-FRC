@@ -9,6 +9,7 @@
 import { hallazgosSinOT, lugaresNuevos, pedidosPendientes } from './avisos-taller.js';   // + lugares nuevos de choferes → alerta en Áreas (2026-11-17)   // inspecciones del taller esperando OT (2026-11-16)
 import { dbEquipos, dbMovimientos, dbIntervenciones, dbOC, dbLocaciones, dbFormatos, usuarioActivo, permisosDe, modulosDe } from './store.js';
 import { esVehiculo, esEquipoOtros } from '../modules/inventario/inventario.mapper.js';
+import { cambiosPendientes } from '../modules/estados/cambios-estado.view.js';   // cambios de estado hechos por técnicos sin revisar (2026-11-30)
 
 const { ref } = Vue;
 
@@ -44,6 +45,7 @@ export const AREAS = [
       { key: 'inventario', grupo: 'equipos', label: 'Inventario AFI', icon: 'fa-boxes-stacked', count: () => dbEquipos.value.filter(e => !esVehiculo(e) && !esEquipoOtros(e)).length },
       { key: 'vehiculos', grupo: 'equipos', label: 'Vehículos', icon: 'fa-car-side', count: () => dbEquipos.value.filter(esVehiculo).length },   // AFI = patente XXXX-XX
       { key: 'areas', grupo: 'equipos', label: 'Áreas y Locaciones', icon: 'fa-sitemap', count: () => dbLocaciones.value.filter(n => n.tipo === 'LOCACION').length, alerta: () => lugaresNuevos.value.length },   // alerta = lugares nuevos escritos por choferes
+      { key: 'cambiosEstado', grupo: 'equipos', label: 'Cambios de estado (técnicos)', icon: 'fa-power-off', alerta: () => cambiosPendientes.value },   // switch Trabajando ↔ Fuera de servicio de la app (2026-11-30)
       { key: 'sigemaRestantes', grupo: 'equipos', label: 'Equipos restantes de SIGEMA', icon: 'fa-box-archive' },   // no coinciden con la web · NO cuentan en el inventario (2026-11-30)
       { key: 'movimientos', grupo: 'equipos', label: 'Movimientos', icon: 'fa-truck-ramp-box', count: () => dbMovimientos.value.length },
 

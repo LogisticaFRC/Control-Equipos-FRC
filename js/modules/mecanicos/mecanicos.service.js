@@ -618,8 +618,8 @@ const procesarIntervencion = async (f, { ui = true, alInsertar = null } = {}) =>
       await sb(supabaseClient.from(TABLA_MEC).update({ fallas: conId }).eq('id', reg.id));
       reg.fallas = conId;
       avisoFallas = ` ${conId.length} falla(s) quedaron abiertas en el equipo.`;
-      // el equipo queda FUERA DE SERVICIO hasta reparar todas las fallas del levantamiento
-      try { const d = await sb(supabaseClient.rpc('frc_levantamiento_fs', { p_id: reg.id })); if (d) { reg.disp_anterior = reg.disp_anterior || 'SI'; dispLocal(reg.afi, d); avisoFallas += ' El equipo quedó FUERA DE SERVICIO.'; } }
+      // 2026-11-30: la OT Terreno YA NO deja el equipo fuera de servicio (queda como estaba). Para volver a activarlo: OT_TERRENO_FUERA_SERVICIO = true
+      if (OT_TERRENO_FUERA_SERVICIO) try { const d = await sb(supabaseClient.rpc('frc_levantamiento_fs', { p_id: reg.id })); if (d) { reg.disp_anterior = reg.disp_anterior || 'SI'; dispLocal(reg.afi, d); avisoFallas += ' El equipo quedó FUERA DE SERVICIO.'; } }
       catch (err) { console.warn('[Mecánicos] No se pudo dejar fuera de servicio:', errMsg(err)); }
     } catch (err) { avisar((/intervencion_id|tipo_intervencion|reparacion_id|null value|column|schema cache/i.test(errMsg(err)) ? SQL_FALLAS + '\n\n' : '') + 'El report se envió, pero las fallas no quedaron en el equipo: ' + errMsg(err)); }
   }
@@ -1002,6 +1002,8 @@ export const avanceLevantamiento = (r) => { const l = fallasDeLevantamiento(r); 
 
 // ---------- DISPONIBILIDAD Y BORRADO DE LEVANTAMIENTOS (2026-11-18) ----------
 /** Cambia la disponibilidad del equipo en memoria (la base ya la cambió la función del servidor). */
+/** 2026-11-30: false = la OT Terreno no cambia la disponibilidad del equipo (el técnico usa el switch Trabajando / Fuera de servicio). */
+export const OT_TERRENO_FUERA_SERVICIO = false;
 export const dispLocal = (afi, disp) => { const e = dbEquipos.value.find(x => mismoAfi(x.afi, afi)); if (e && disp) e.disponibilidad = disp; if (equipoSel.value && mismoAfi(equipoSel.value.afi, afi) && disp) equipoSel.value.disponibilidad = disp; };
 /** Admin: borra un levantamiento sin reparaciones (y sus fallas); devuelve la disponibilidad si lo había dejado fuera de servicio. */
 export const borrarLevantamiento = async (r) => {
