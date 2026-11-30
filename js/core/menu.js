@@ -9,7 +9,7 @@
 import { hallazgosSinOT, lugaresNuevos, pedidosPendientes } from './avisos-taller.js';   // + lugares nuevos de choferes → alerta en Áreas (2026-11-17)   // inspecciones del taller esperando OT (2026-11-16)
 import { dbEquipos, dbMovimientos, dbIntervenciones, dbOC, dbLocaciones, dbFormatos, usuarioActivo, permisosDe, modulosDe } from './store.js';
 import { esVehiculo, esEquipoOtros } from '../modules/inventario/inventario.mapper.js';
-import { cambiosPendientes } from '../modules/estados/cambios-estado.view.js';   // cambios de estado hechos por técnicos sin revisar (2026-11-30)
+import { cambiosPendientes } from '../modules/estados/avisos-estado.js';   // cambios de estado hechos por técnicos sin revisar (2026-11-30)
 
 const { ref } = Vue;
 

@@ -6,17 +6,18 @@
 // =====================================================================
 import { supabaseClient, sb, errMsg } from '../../core/supabase.js';
 import { usuarioActivo, puedeEditar } from '../../core/store.js';
-import { textoEstado } from '../../core/comunes.js';
+import { cambiosPendientes } from './avisos-estado.js';
+/** "En Mantencion" → "En Reparación" (igual que core/comunes.js, sin importarlo para no formar un ciclo con menu.js). */
+const textoEstado = (d) => (d === 'En Mantencion' ? 'En Reparación' : (d || ''));
 
 const { ref, computed, onMounted } = Vue;
 const TABLA = 'bd_cambios_estado_tecnico';
 
 export const cambiosEstado = ref([]);
-/** Cambios sin revisar (aviso en el menú). */
-export const cambiosPendientes = computed(() => cambiosEstado.value.filter(c => !c.revisado).length);
+const contar = () => { cambiosPendientes.value = cambiosEstado.value.filter(c => !c.revisado).length; };
 export const cargarCambiosEstado = async () => {
-  try { cambiosEstado.value = await sb(supabaseClient.from(TABLA).select('*').order('created_at', { ascending: false }).limit(500)) || []; return ''; }
-  catch (e) { cambiosEstado.value = []; return /does not exist|schema cache|relation/i.test(errMsg(e)) ? 'Falta ejecutar sql/estado_tecnico.sql en Supabase.' : errMsg(e); }
+  try { cambiosEstado.value = await sb(supabaseClient.from(TABLA).select('*').order('created_at', { ascending: false }).limit(500)) || []; contar(); return ''; }
+  catch (e) { cambiosEstado.value = []; contar(); return /does not exist|schema cache|relation/i.test(errMsg(e)) ? 'Falta ejecutar sql/estado_tecnico.sql en Supabase.' : errMsg(e); }
 };
 
 export default {
@@ -65,7 +66,7 @@ export default {
     const quien = () => (usuarioActivo.value && (usuarioActivo.value.nombre || usuarioActivo.value.usuario)) || '';
     const marcar = async (ids) => {
       const cambio = { revisado: true, revisado_por: quien(), revisado_at: new Date().toISOString() };
-      try { await sb(supabaseClient.from(TABLA).update(cambio).in('id', ids)); cambiosEstado.value = cambiosEstado.value.map(c => (ids.includes(c.id) ? { ...c, ...cambio } : c)); }
+      try { await sb(supabaseClient.from(TABLA).update(cambio).in('id', ids)); cambiosEstado.value = cambiosEstado.value.map(c => (ids.includes(c.id) ? { ...c, ...cambio } : c)); contar(); }
       catch (e) { alert('No se pudo marcar: ' + errMsg(e)); }
     };
     const revisar = (c) => marcar([c.id]);
