@@ -5,7 +5,7 @@
 import { dbIntervenciones, dbEquipos, dbMovimientos, currentTab } from '../../core/store.js';
 import { empresaDe } from '../inventario/inventario.mapper.js';
 import { normalizarFecha, sumarDiasISO, hoyISO, mismoAfi } from '../../core/utils.js';
-import { analizarFallas, categoriaPorKey, CATEGORIAS_FALLA, CATEGORIA_OTROS, fmtMin, htmlHallazgo, claseNivel, categorizar, PIEZAS, MOTIVOS, MOTIVO_NO_INDICADO, piezaPorKey, motivoPorKey, detectarPiezas, detectarMotivo } from '../../core/analisis-fallas.js';
+import { analizarFallas, categoriaPorKey, CATEGORIAS_FALLA, CATEGORIA_OTROS, fmtMin, htmlHallazgo, claseNivel, categorizar, PIEZAS, MOTIVOS, MOTIVO_NO_INDICADO, piezaPorKey, motivoPorKey, detectarPiezas, detectarMotivo, esNoFalla, sinTildes, descripcionSinRutina, minutosTrabajo } from '../../core/analisis-fallas.js';
 import { nuevoLibro, hojaTabla, descargarLibro, fechaExcel } from '../../core/excel.js';
 import { errMsg } from '../../core/supabase.js';
 import { esEquipoOtros } from '../inventario/inventario.mapper.js';
@@ -31,7 +31,7 @@ export const PIEZAS_LISTA = [...PIEZAS].sort((a, b) => a.label.localeCompare(b.l
 export const MOTIVOS_LISTA = [...MOTIVOS, MOTIVO_NO_INDICADO];
 export const CATEGORIAS = [...CATEGORIAS_FALLA, CATEGORIA_OTROS];
 
-const FILTRO_DEFAULT = () => ({ periodo: '365', desde: '', hasta: '', tipo: 'ALL', afi: '', categoria: 'ALL', pieza: 'ALL', motivo: 'ALL', incluirMant: false });
+const FILTRO_DEFAULT = () => ({ periodo: '365', desde: '', hasta: '', tipo: 'ALL', afi: '', categoria: 'ALL', pieza: 'ALL', motivo: 'ALL', incluirMant: false, unir: true, diasUnir: 3 });
 export const filtroFallas = ref(FILTRO_DEFAULT());
 export const limpiarFiltroFallas = () => { filtroFallas.value = FILTRO_DEFAULT(); busquedaFallas.value = ''; busquedaAplicada.value = ''; };
 
@@ -90,7 +90,9 @@ const registrosBase = computed(() => {
 const registrosFiltrados = computed(() => registrosBase.value.filter(i => (ambitoFallas.value === 'TALLER') === esReparacionTaller(i)));
 /** Cuántos registros hay en cada análisis (con los mismos filtros). */
 export const conteoAmbitos = computed(() => { const n = registrosBase.value.filter(esReparacionTaller).length; return { TALLER: n, TERRENO: registrosBase.value.length - n }; });
-export const analisisFallas = computed(() => analizarFallas(registrosFiltrados.value, dbEquipos.value, { incluirMantenciones: filtroFallas.value.incluirMant }));
+/** Registros que entran al análisis: con "Unir reports del mismo problema" activo, los reports seguidos de la misma falla cuentan 1. */
+export const eventosFallas = computed(() => (filtroFallas.value.unir ? agruparEventos(registrosFiltrados.value, Number(filtroFallas.value.diasUnir) || 3) : { regs: registrosFiltrados.value, grupos: [] }));
+export const analisisFallas = computed(() => analizarFallas(eventosFallas.value.regs, dbEquipos.value, { incluirMantenciones: filtroFallas.value.incluirMant }));
 
 /** Resultado del buscador agrupado por equipo: [{ afi, tipo, marca, modelo, n, ultima, regs }] (más fallas primero). */
 export const resultadosBusqueda = computed(() => {
@@ -342,6 +344,7 @@ export const ATAJOS_FALLAS = [
   { k: 'motivos', t: 'Motivos', i: 'fa-circle-question' },
   { k: 'problemas', t: 'Repetidos', i: 'fa-repeat' },
   { k: 'alertas', t: 'Alertas', i: 'fa-triangle-exclamation' },
+  { k: 'unidos', t: 'Unidos', i: 'fa-link' },
   { k: 'tipos', t: 'Tipo de equipo', i: 'fa-layer-group' },
   { k: 'ubicaciones', t: 'Ubicaciones', i: 'fa-location-dot' },
   { k: 'equipos', t: 'Equipos', i: 'fa-ranking-star' }
@@ -358,3 +361,87 @@ export const irSeccion = (k) => {
   const y = el.getBoundingClientRect().top + window.scrollY - topAtajos.value - (nav ? nav.offsetHeight : 0) - 10;
   window.scrollTo({ top: k === 'arriba' ? 0 : Math.max(0, y), behavior: 'smooth' });
 };
+
+// =====================================================================
+// UNIR REPORTS DEL MISMO PROBLEMA (2026-11-30)
+// En los datos antiguos (antes de la OT Terreno) una misma falla a veces quedó en 2 o más reports de días seguidos
+// (diagnóstico un día, reparación al otro). Se cuentan como UNA falla si:
+//   · mismo AFI, separados por ≤ N días (por defecto 3) del report anterior del grupo, ambos son fallas (no mantención), y
+//   · los DETALLES dicen que es lo mismo: misma pieza, o mismo sistema con palabras en común en causa detallada / descripción,
+//     o el segundo dice que continúa / termina el trabajo ("continúa", "se termina", "pendiente", "se completa"…).
+//   · NO se unen si nombran piezas distintas, si los motivos indicados son distintos (salvo "continúa…"),
+//     o si el segundo dice que volvió a fallar ("nuevamente", "vuelve a fallar", "otra vez").
+// No cambia el Historial: solo el conteo del análisis. Se puede apagar con el interruptor.
+// =====================================================================
+const RE_CONTINUA = /CONTINUA|CONTINUACION|SE TERMIN|TERMINO DE|TERMINA DE|FINALIZ|SE COMPLETA|COMPLETA(R)? (EL|LA|LOS|LAS) (TRABAJO|REPARACION)|PENDIENTE|SEGUIMIENTO|SE RETOMA|RETOMA|MISMA FALLA|MISMO PROBLEMA|DIA ANTERIOR|AYER|SE INSTALA (EL|LA) REPUESTO|LLEGA(DA)? (DEL|DE) REPUESTO|CON REPUESTO|CAMBIO DE .* DIAGNOSTICAD/;
+const RE_REPITE = /NUEVAMENTE|VUELVE A FALLAR|VOLVIO A FALLAR|OTRA VEZ|DE NUEVO|NUEVA FALLA|REINCIDEN/;
+const VACIAS = new Set(['PARA', 'CON', 'POR', 'DEL', 'LOS', 'LAS', 'UNA', 'UNO', 'QUE', 'SE', 'EN', 'EL', 'LA', 'DE', 'AL', 'SIN', 'MAS', 'MUY', 'ESTA', 'ESTE', 'ESTO', 'SON', 'FUE', 'HAY', 'TIENE', 'EQUIPO', 'EQUIPOS', 'REALIZA', 'REALIZAN', 'REALIZO', 'SOLICITA', 'CLIENTE', 'FAENA', 'TERRENO', 'TALLER', 'TRABAJO', 'TRABAJOS', 'REPARACION', 'REPARA', 'REVISION', 'REVISA', 'FALLA', 'FALLAS', 'MECANICA', 'ELECTRICA', 'GENERADOR', 'TORRE', 'COMPRESOR', 'DESPUES', 'LUEGO', 'QUEDA', 'QUEDANDO', 'OPERATIVO', 'FUNCIONANDO', 'DIAGNOSTICO', 'CAMBIO', 'CAMBIA', 'SISTEMA', 'PARTE', 'NUEVA', 'NUEVO', 'INSTALA', 'SEGUN', 'PRESENTA', 'GENERAL']);
+const piezasDe = (r) => detectarPiezas({ causaDetallada: `${r.causaDetallada || ''} ${r.descripcion || ''}`, descripcion: '' });   // texto completo (incluye lo que se revisó)
+const palabrasClave = (r) => new Set(sinTildes(`${r.causaDetallada || ''} ${r.descripcion || ''}`).replace(/[^A-Z0-9 ]+/g, ' ').split(/\s+/)
+  .filter(w => w.length > 3 && !VACIAS.has(w) && !/^\d+$/.test(w)).map(w => w.slice(0, 7)));   // raíz de 7 letras: "BATERIA"/"BATERIAS"
+const comun = (a, b) => { if (!a.size || !b.size) return 0; let n = 0; a.forEach(w => { if (b.has(w)) n++; }); return n / Math.min(a.size, b.size); };
+const diasDif = (a, b) => Math.abs(Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 86400000));
+/** ¿El report b es el mismo problema que el grupo g? Devuelve el motivo (texto) o '' si no. */
+const mismoProblema = (g, b) => {
+  const tb = sinTildes(`${b.causaDetallada || ''} ${b.descripcion || ''}`);
+  if (RE_REPITE.test(tb)) return '';
+  const pb = piezasDe(b), cb = categorizar(b).key, mb = detectarMotivo(b), wb = palabrasClave(b);
+  const continua = RE_CONTINUA.test(tb), diag = /DIAGNOSTIC/.test(tb);
+  if (g.piezas.size && pb.length && !pb.some(k => g.piezas.has(k))) return '';            // piezas distintas
+  if (!continua && g.motivo && mb !== 'SIN_MOTIVO' && mb !== g.motivo) return '';         // motivos distintos
+  if (pb.some(k => g.piezas.has(k))) return 'misma pieza';
+  const genericoA = g.cats.has('OTROS') || g.cats.has('SERVICIO'), genericoB = cb === 'OTROS' || cb === 'SERVICIO';
+  const mismoSist = g.cats.has(cb) || genericoA || genericoB;
+  const c0 = comun(g.palabras, wb);
+  // diagnóstico o continuación al día siguiente que nombra lo mismo (ej. "alza de temperatura hidráulico" → "diagnóstico… enfriamiento hidráulico")
+  if (!mismoSist && (continua || diag) && c0 > 0) return continua ? 'continúa el trabajo' : 'diagnóstico del mismo problema';
+  if (!mismoSist) return '';
+  if (continua) return 'continúa el trabajo';
+  const c = comun(g.palabras, wb);
+  if (c >= 0.34 && (g.cats.has(cb) || c >= 0.5)) return 'mismo sistema y detalle parecido';
+  return '';
+};
+export const agruparEventos = (regs, dias = 3) => {
+  const porAfi = new Map();
+  [...regs].sort((a, b) => String(normalizarFecha(a.fecha)).localeCompare(String(normalizarFecha(b.fecha))) || (a.id - b.id)).forEach(r => {
+    const k = up(r.afi); if (!porAfi.has(k)) porAfi.set(k, []); porAfi.get(k).push(r);
+  });
+  const out = [], grupos = [];
+  porAfi.forEach(lista => {
+    const abiertos = [];
+    lista.forEach(r => {
+      const f = normalizarFecha(r.fecha);
+      if (!f || esNoFalla(r)) { out.push(r); return; }
+      let g = null, porque = '';
+      for (let i = abiertos.length - 1; i >= 0; i--) {
+        const x = abiertos[i];
+        if (diasDif(x.ultima, f) > dias) continue;
+        porque = mismoProblema(x, r); if (porque) { g = x; break; }
+      }
+      if (g) {
+        g.regs.push(r); g.ultima = f; g.razones.push(porque);
+        piezasDe(r).forEach(k => g.piezas.add(k)); g.cats.add(categorizar(r).key);
+        if (g.motivo == null || g.motivo === 'SIN_MOTIVO') g.motivo = detectarMotivo(r);
+        palabrasClave(r).forEach(w => g.palabras.add(w));
+      } else {
+        abiertos.push({ regs: [r], ultima: f, razones: [], piezas: new Set(piezasDe(r)), cats: new Set([categorizar(r).key]), motivo: detectarMotivo(r), palabras: palabrasClave(r) });
+      }
+    });
+    abiertos.forEach(g => {
+      if (g.regs.length === 1) { out.push(g.regs[0]); return; }
+      const [p, ...resto] = g.regs;
+      const uniq = (xs) => [...new Set(xs.map(x => String(x || '').trim()).filter(Boolean))];
+      const min = g.regs.reduce((s, x) => s + (minutosTrabajo(x) || 0), 0);
+      const unido = { ...p,
+        causaDetallada: uniq(g.regs.map(x => x.causaDetallada)).join(' + '),
+        descripcion: g.regs.map(x => `[${normalizarFecha(x.fecha)}] ${String(x.descripcion || '').trim()}`).join('\n'),
+        costo: g.regs.reduce((s, x) => s + (Number(x.costo) || 0), 0) || p.costo,
+        _minGrupo: min || null, _grupo: g.regs, _razones: g.razones };
+      out.push(unido); grupos.push({ afi: p.afi, regs: g.regs, razones: g.razones, unido });
+    });
+  });
+  return { regs: out, grupos: grupos.sort((a, b) => String(normalizarFecha(b.regs[0].fecha)).localeCompare(String(normalizarFecha(a.regs[0].fecha)))) };
+};
+/** Para mostrar: cuántos reports quedaron unidos. */
+export const resumenUnion = computed(() => { const g = eventosFallas.value.grupos; const unidos = g.reduce((s, x) => s + x.regs.length, 0); return { grupos: g.length, reports: unidos, ahorro: unidos - g.length }; });
+export const grupoAbierto = ref(null);

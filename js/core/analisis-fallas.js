@@ -238,6 +238,7 @@ export const categorizar = (r) => {
 
 /** Minutos de trabajo: "3:45", "3h 45m", "3.5", o inicio/término. null si no hay datos. */
 export const minutosTrabajo = (r) => {
+  if (r && r._minGrupo != null) return r._minGrupo;   // 2026-11-30: reports unidos (misma falla en días seguidos) → suma de sus horas
   const t = String(r.horaTotal || '').trim();
   const MAX = 16 * 60;   // más de 16 h en un registro = dato mal ingresado → no se cuenta
   const ok = (v) => (v > 0 && v <= MAX ? v : null);

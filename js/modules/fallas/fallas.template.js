@@ -54,6 +54,8 @@ export default /* html */ `
         <select v-model="filtroFallas.motivo" class="p-2 border rounded-lg font-bold"><option value="ALL">Todos</option><option v-for="m in MOTIVOS_LISTA" :key="m.key" :value="m.key">{{ m.label }}</option></select></div>
       <div><label class="block text-[10px] font-bold text-slate-500">AFI</label><input v-model="filtroFallas.afi" type="text" placeholder="Ej: 510" class="p-2 border rounded-lg w-24 font-mono font-bold"></div>
       <label class="flex items-center gap-1.5 pb-2 font-semibold"><input type="checkbox" v-model="filtroFallas.incluirMant"> Incluir mantenciones</label>
+      <label class="flex items-center gap-1.5 pb-2 font-semibold text-indigo-800" title="Reports seguidos del mismo equipo y el mismo problema (diagnóstico un día, reparación al otro) cuentan como 1 falla"><input type="checkbox" v-model="filtroFallas.unir"> Unir reports del mismo problema
+        <span class="font-normal">(≤ <input v-model.number="filtroFallas.diasUnir" type="number" min="1" max="15" class="w-10 p-0.5 border rounded text-center" :disabled="!filtroFallas.unir"> días)</span></label>
       <button @click="limpiarFiltroFallas" class="text-slate-500 hover:text-slate-800 underline pb-2">Limpiar</button>
     </div>
   </div>
@@ -92,6 +94,11 @@ export default /* html */ `
   </div>
 
   <!-- KPI -->
+  <!-- 2026-11-30: reports unidos -->
+  <div v-if="filtroFallas.unir && resumenUnion.grupos" class="bg-indigo-50 border border-indigo-200 rounded-2xl px-4 py-2.5 flex flex-wrap items-center gap-2 text-indigo-900">
+    <i class="fa-solid fa-link"></i><span><b>{{ resumenUnion.reports }}</b> reports de días seguidos se unieron en <b>{{ resumenUnion.grupos }}</b> falla(s) (mismo equipo y mismo problema, ≤ {{ filtroFallas.diasUnir }} días): se cuentan <b>{{ resumenUnion.ahorro }}</b> fallas menos.</span>
+    <button @click="irSeccion('unidos')" class="ml-auto px-3 py-1 rounded-lg bg-indigo-600 text-white font-bold">Revisar cuáles</button>
+  </div>
   <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
     <div class="rounded-xl border p-3 bg-white"><p class="text-[10px] font-bold text-slate-500 uppercase">Intervenciones</p><p class="text-2xl font-extrabold text-slate-800">{{ a.total }}</p><p class="text-[10px] text-slate-400">{{ filtroFallas.incluirMant ? 'incluye mantenciones' : 'sin mantenciones' }}</p></div>
     <div class="rounded-xl border p-3 bg-white"><p class="text-[10px] font-bold text-slate-500 uppercase">Equipos afectados</p><p class="text-2xl font-extrabold text-slate-800">{{ a.equiposAfectados }}</p></div>
@@ -244,6 +251,33 @@ export default /* html */ `
     </div>
   </div>
 
+  <!-- 2026-11-30: REPORTS UNIDOS (para revisar que de verdad sean la misma falla) -->
+  <div v-if="filtroFallas.unir" class="bg-white rounded-2xl border shadow-sm overflow-hidden">
+    <h3 data-sec="unidos" class="scroll-mt-24 font-extrabold text-slate-800 uppercase px-4 py-3 border-b"><i class="fa-solid fa-link text-indigo-500 mr-1"></i> Reports unidos como una sola falla <span class="font-normal normal-case text-slate-400">· {{ resumenUnion.grupos }} grupo(s) · clic para ver el detalle</span></h3>
+    <p v-if="!resumenUnion.grupos" class="p-4 text-slate-400 italic">No hay reports seguidos del mismo problema en este período.</p>
+    <div v-else class="max-h-[460px] overflow-y-auto divide-y">
+      <div v-for="(g, gi) in eventosFallas.grupos" :key="gi">
+        <div @click="grupoAbierto = grupoAbierto === gi ? null : gi" :class="['px-4 py-2 flex flex-wrap items-center gap-3 cursor-pointer', grupoAbierto === gi ? 'bg-indigo-50' : 'hover:bg-slate-50']">
+          <i :class="['fa-solid text-slate-400', grupoAbierto === gi ? 'fa-chevron-down' : 'fa-chevron-right']"></i>
+          <button @click.stop="verDetallePorAfiString(g.afi)" class="font-mono font-extrabold text-amber-700 hover:underline">AFI {{ g.afi }}</button>
+          <span class="font-mono text-slate-500">{{ g.regs.map(x => formatDateForDisplay(x.fecha)).join(' → ') }}</span>
+          <span class="font-extrabold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800">{{ g.regs.length }} reports = 1 falla</span>
+          <span class="flex-1 min-w-[200px] truncate text-slate-700">{{ g.unido.causaDetallada }}</span>
+          <span class="text-[10px] text-indigo-700">{{ [...new Set(g.razones)].join(' · ') }}</span>
+        </div>
+        <div v-if="grupoAbierto === gi" class="bg-indigo-50/40 px-4 py-2 space-y-1.5">
+          <div v-for="x in g.regs" :key="x.id" class="bg-white border border-indigo-100 rounded-lg px-3 py-2 flex flex-wrap gap-x-3">
+            <span class="font-mono text-slate-500 w-20 shrink-0">{{ formatDateForDisplay(x.fecha) }}</span>
+            <span class="flex-1 min-w-[240px]"><b>{{ x.causa }}</b><span v-if="x.causaDetallada"> · {{ x.causaDetallada }}</span>
+              <span v-if="x.descripcion" class="block text-slate-500 whitespace-pre-line">{{ x.descripcion }}</span></span>
+            <a v-if="x.linkDrive" @click.stop.prevent="abrirDocumento(x.linkDrive)" :href="x.linkDrive" target="_blank" rel="noopener" class="shrink-0 self-start px-2 py-1 rounded-lg bg-rose-50 text-rose-700 font-bold border border-rose-200"><i class="fa-solid fa-file-pdf mr-1"></i>Ver report</a>
+          </div>
+          <p class="text-[10px] text-slate-500">Si NO son la misma falla, baja los días o apaga "Unir reports del mismo problema" arriba. (Próximamente: separar a mano.)</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- 2026-11-30: UBICACIONES · qué lugares dañan más a los equipos -->
   <div class="bg-white rounded-2xl border shadow-sm overflow-hidden" data-fallas="ubicaciones">
     <div class="px-4 py-3 border-b flex flex-wrap items-center justify-between gap-2">
@@ -289,6 +323,7 @@ export default /* html */ `
                     <span v-if="x.motivo && x.motivo !== 'SIN_MOTIVO'" class="text-[10px] px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200">{{ motivoPorKey(x.motivo).label }}</span>
                     <span v-for="pz in x.piezas" :key="pz" class="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">{{ piezaPorKey(pz)?.label }}</span>
                     <span v-if="x.min" class="text-[10px] px-1.5 py-0.5 rounded bg-sky-50 text-sky-800">{{ fmtMin(x.min) }}</span>
+                    <span v-if="x.r._grupo" class="text-[10px] px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 font-bold"><i class="fa-solid fa-link mr-0.5"></i>{{ x.r._grupo.length }} reports unidos</span>
                     <span v-if="x.r.numeroOT" class="text-[10px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-800">OT {{ x.r.numeroOT }}</span>
                   </span>
                 </span>
