@@ -7,7 +7,7 @@
 //   placeholder: true → muestra la pantalla "En construcción" del área.
 // =====================================================================
 import { hallazgosSinOT, lugaresNuevos, pedidosPendientes } from './avisos-taller.js';   // + lugares nuevos de choferes → alerta en Áreas (2026-11-17)   // inspecciones del taller esperando OT (2026-11-16)
-import { dbEquipos, dbMovimientos, dbIntervenciones, dbOC, dbLocaciones, dbFormatos } from './store.js';
+import { dbEquipos, dbMovimientos, dbIntervenciones, dbOC, dbLocaciones, dbFormatos, usuarioActivo, permisosDe, modulosDe } from './store.js';
 import { esVehiculo, esEquipoOtros } from '../modules/inventario/inventario.mapper.js';
 
 const { ref } = Vue;
@@ -39,6 +39,7 @@ export const AREAS = [
       { key: 'progReparacion', grupo: 'gestion', label: 'Programas Reparación', icon: 'fa-warehouse', alerta: () => hallazgosSinOT.value },   // alerta = fallas de inspección esperando OT   // Taller (naves) + programas/Gantt
       { key: 'progMotores', grupo: 'gestion', label: 'Programa Reparación Motores', icon: 'fa-gear' },     // motores a proveedores externos (modules/motores)
       { key: 'minutas', grupo: 'gestion', label: 'Minutas', icon: 'fa-clipboard-list' },
+      { key: 'compite', grupo: 'gestion', label: 'COMPITE', icon: 'fa-list-check', soloMiembros: true },   // pauta de seguimiento semanal (compromisos + indicadores) · SOLO usuarios de Operaciones · 2026-11-30
 
       { key: 'inventario', grupo: 'equipos', label: 'Inventario AFI', icon: 'fa-boxes-stacked', count: () => dbEquipos.value.filter(e => !esVehiculo(e) && !esEquipoOtros(e)).length },
       { key: 'vehiculos', grupo: 'equipos', label: 'Vehículos', icon: 'fa-car-side', count: () => dbEquipos.value.filter(esVehiculo).length },   // AFI = patente XXXX-XX
@@ -133,3 +134,19 @@ export const areaDeTab = (tab) => AREAS.find(a => a.modulos.some(m => m.key === 
 
 /** Módulo (objeto del menú) de una pantalla. */
 export const moduloDeTab = (tab) => AREAS.flatMap(a => a.modulos).find(m => m.key === tab) || AREAS[0].modulos[0];
+
+/**
+ * Módulos con soloMiembros: true (ej. COMPITE) → solo los ven los usuarios QUE SON del área
+ * (no basta el "Solo lectura" que todos tienen por defecto). Misma regla que public.frc_compite_ve() (sql/compite.sql):
+ *   Admin general · perfil por módulos con ese módulo visible · permiso puesto en el área · Subadmin antiguo sin permisos (= Operaciones).
+ */
+export const veModuloRestringido = (tab, u = usuarioActivo.value) => {
+  const m = AREAS.flatMap(a => a.modulos).find(x => x.key === tab);
+  if (!m || !m.soloMiembros) return true;
+  if (!u) return false;
+  if (u.rol === 'admin') return true;
+  const mods = modulosDe(u);
+  if (mods) return Boolean(mods[tab]) && mods[tab] !== 'oculto';
+  const area = areaDeTab(tab).key;
+  return ['admin', 'subadmin', 'lectura'].includes(permisosDe(u)[area]);
+};

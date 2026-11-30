@@ -22,6 +22,7 @@ import ConfiguracionView from './modules/configuracion/configuracion.view.js';
 import FormatosView from './modules/formatos/formatos.view.js';
 import DocumentosGeneralesView from './modules/formatos/documentos-generales.view.js';   // 2026-11-24
 import CalculadoraArriendoView from './modules/ventas/calculadora.view.js';
+import CompiteView from './modules/compite/compite.view.js';   // COMPITE: seguimiento semanal de Operaciones (2026-11-30)
 import PanelTv from './modules/pruebas/panel-tv.view.js';   // 2026-11-30 (prueba, solo Admin general)   // 2026-11-24 (prueba, solo Admin general)
 import FiltrosView from './modules/filtros/filtros.view.js';
 import BodegaView from './modules/bodega/bodega.view.js';
@@ -78,7 +79,7 @@ const { createApp, onMounted, onBeforeUnmount, watchEffect, ref, reactive, compu
 
 import EnConstruccionView from './modules/general/en-construccion.view.js';
 // Menú lateral agrupado por áreas (Operaciones, Ventas, Seguridad, RRHH, General) → ver core/menu.js
-import { AREAS, areaDeTab, moduloDeTab, menuAbierto, gruposDeArea } from './core/menu.js';
+import { AREAS, areaDeTab, moduloDeTab, menuAbierto, gruposDeArea, veModuloRestringido } from './core/menu.js';
 import InicioView from './modules/general/inicio.view.js';
 
 const template = /* html */ `
@@ -206,6 +207,7 @@ const template = /* html */ `
       <documentos-generales-view v-if="currentTab === 'docGenerales'"></documentos-generales-view>
       <calculadora-arriendo-view v-if="currentTab === 'calcArriendo' && esAdminGeneral"></calculadora-arriendo-view>
       <panel-tv v-if="currentTab === 'panelTv' && esAdminGeneral"></panel-tv>
+      <compite-view v-if="currentTab === 'compite' && veModuloRestringido('compite')"></compite-view>
       <configuracion-view v-if="currentTab === 'configuracion'"></configuracion-view>
       <en-construccion-view v-if="moduloActual.placeholder"></en-construccion-view>
     </main>
@@ -263,12 +265,12 @@ const app = createApp({
     const areasVisibles = computed(() => AREAS
       .filter(a => !a.soloSupervisor || esSupervisorMec.value)   // MECÁNICOS: solo Admin general / supervisores
       .filter(a => !a.soloAdminGeneral || esAdminGeneral.value)   // PRUEBAS: solo Admin general (2026-11-24)
-      .map(a => ({ ...a, modulos: a.modulos.filter(m => puedeVerModulo(m.key)) }))
+      .map(a => ({ ...a, modulos: a.modulos.filter(m => puedeVerModulo(m.key) && veModuloRestringido(m.key)) }))   // soloMiembros (COMPITE): solo usuarios del área
       .filter(a => a.modulos.length));
     // Si entra a un módulo que no puede ver (link, F5 o le quitaron el acceso) → Inicio
-    watch([currentTab, usuarioActivo], ([t, u]) => { if (u && (!puedeVerModulo(t) || (['mecPanel', 'choferPanel'].includes(t) && !esSupervisorMec.value) || (t === 'calcArriendo' && !esAdminGeneral.value))) currentTab.value = 'inicio'; }, { immediate: true });
+    watch([currentTab, usuarioActivo], ([t, u]) => { if (u && (!puedeVerModulo(t) || (['mecPanel', 'choferPanel'].includes(t) && !esSupervisorMec.value) || (t === 'calcArriendo' && !esAdminGeneral.value) || !veModuloRestringido(t))) currentTab.value = 'inicio'; }, { immediate: true });
     const cerrarVistaApp = () => { vistaAppForzada.value = false; };
-    const switchTab = (tab) => { if (!puedeVerModulo(tab)) return; currentTab.value = tab; menuAbierto.value = false; };
+    const switchTab = (tab) => { if (!puedeVerModulo(tab) || !veModuloRestringido(tab)) return; currentTab.value = tab; menuAbierto.value = false; };
     // "Salir" apretado a mano: deja de avisar las tareas en este navegador
     const salir = () => { borrarCacheAvisos(); logout(); };
     const esTotem = computed(() => esTotemDe(usuarioActivo.value));
@@ -299,7 +301,7 @@ const app = createApp({
     });
 
     return {
-      gruposDeArea, cargoDe, usuarioActivo, restaurandoSesion, isAdmin, isSubadmin, esAdminGeneral, puedeEditar, currentTab, config, areas: areasVisibles, switchTab,
+      gruposDeArea, veModuloRestringido, cargoDe, usuarioActivo, restaurandoSesion, isAdmin, isSubadmin, esAdminGeneral, puedeEditar, currentTab, config, areas: areasVisibles, switchTab,
       generandoDoc, menuAbierto, areaActual, moduloActual, enOperaciones, areasAbiertas, logout, salir, esTotem, headerStyle, esModoMecanico, esSupervisorMec, vistaAppForzada, cerrarVistaApp, logoSrc, onLogoError, abrirFormularioNuevaMantencion,
       abrirCambioClave, showPerfilEquipoModal, showModalNuevoEquipo, showFormMantencionModal, showModalMovimiento, showModalPrograma, showModalAsignarEquipo
     };
@@ -325,6 +327,7 @@ app.component('FormatosView', FormatosView);
 app.component('DocumentosGeneralesView', DocumentosGeneralesView);
 app.component('CalculadoraArriendoView', CalculadoraArriendoView);
 app.component('PanelTv', PanelTv);
+app.component('CompiteView', CompiteView);
 app.component('FiltrosView', FiltrosView);
 app.component('BodegaView', BodegaView);
 app.component('MinutasView', MinutasView);
