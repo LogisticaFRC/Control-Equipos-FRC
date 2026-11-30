@@ -60,7 +60,7 @@ export const AREAS = [
   {
     // PRUEBAS (2026-11-24): módulos en revisión, SOLO los ve el Admin general. La calculadora pasará a Ventas cuando se libere.
     key: 'pruebas', label: 'Pruebas (Admin)', icon: 'fa-flask', color: 'text-fuchsia-300', soloAdminGeneral: true,
-    modulos: [{ key: 'calcArriendo', label: 'Calculadora de arriendo', icon: 'fa-calculator' }]
+    modulos: [{ key: 'calcArriendo', label: 'Calculadora de arriendo', icon: 'fa-calculator' }, { key: 'panelTv', label: 'Panel TV taller', icon: 'fa-tv' }]
   },
   {
     key: 'ventas', label: 'Ventas', icon: 'fa-hand-holding-dollar', color: 'text-emerald-400',
