@@ -6,10 +6,19 @@ export default /* html */ `
   <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 space-y-3">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
-        <h2 class="text-lg font-extrabold text-slate-800 flex items-center gap-2"><i class="fa-solid fa-magnifying-glass-chart text-rose-500"></i> Análisis de Fallas</h2>
+        <h2 class="text-lg font-extrabold text-slate-800 flex items-center gap-2"><i class="fa-solid fa-magnifying-glass-chart text-rose-500"></i> {{ ambitoFallas === 'TALLER' ? 'Análisis de Reparación · Taller' : 'Análisis de Fallas · Terreno' }}</h2>
         <p class="text-slate-500">Lee <b>causa</b>, <b>causa detallada</b>, <b>descripción</b> y <b>horas</b> del Historial y agrupa por sistema: qué falla más, qué se repite y en qué equipos.</p>
       </div>
       <button v-if="$adminGeneral" @click="exportarFallasExcel" :disabled="exportandoFallas || !a.total" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl shadow flex items-center gap-2 disabled:opacity-60"><i :class="['fa-solid', exportandoFallas ? 'fa-spinner fa-spin' : 'fa-file-excel']"></i> Exportar Excel</button>
+    </div>
+    <!-- 2026-11-30: dos análisis separados (no es lo mismo lo planificado en taller que una falla en terreno) -->
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-2" data-fallas="ambito">
+      <button @click="ambitoFallas = 'TERRENO'" :class="['text-left rounded-xl border-2 px-4 py-3 transition', ambitoFallas === 'TERRENO' ? 'bg-rose-600 border-rose-700 text-white shadow' : 'bg-white border-slate-200 text-slate-700 hover:border-rose-300']">
+        <span class="flex items-center justify-between"><b class="text-sm"><i class="fa-solid fa-triangle-exclamation mr-1.5"></i>Fallas en terreno</b><span :class="['text-xs font-black px-2 py-0.5 rounded-full', ambitoFallas === 'TERRENO' ? 'bg-white/20' : 'bg-rose-50 text-rose-700']">{{ conteoAmbitos.TERRENO }}</span></span>
+        <span :class="['block text-[11px] mt-0.5', ambitoFallas === 'TERRENO' ? 'text-white/85' : 'text-slate-500']">Fallas reales, no planificadas (todo lo que no es del programa de reparación)</span></button>
+      <button @click="ambitoFallas = 'TALLER'" :class="['text-left rounded-xl border-2 px-4 py-3 transition', ambitoFallas === 'TALLER' ? 'bg-amber-500 border-amber-600 text-white shadow' : 'bg-white border-slate-200 text-slate-700 hover:border-amber-300']">
+        <span class="flex items-center justify-between"><b class="text-sm"><i class="fa-solid fa-warehouse mr-1.5"></i>Reparación en taller (programa)</b><span :class="['text-xs font-black px-2 py-0.5 rounded-full', ambitoFallas === 'TALLER' ? 'bg-white/20' : 'bg-amber-50 text-amber-700']">{{ conteoAmbitos.TALLER }}</span></span>
+        <span :class="['block text-[11px] mt-0.5', ambitoFallas === 'TALLER' ? 'text-white/85' : 'text-slate-500']">Planificado: reportes del programa de reparación y de las OT de reparación (OTR)</span></button>
     </div>
     <!-- Buscador (2026-11-25) -->
     <div class="relative">
@@ -55,6 +64,7 @@ export default /* html */ `
           <i :class="['fa-solid text-slate-400', busqAbierto === g.afi ? 'fa-chevron-down' : 'fa-chevron-right']"></i>
           <button @click.stop="verDetallePorAfiString(g.afi)" class="font-mono font-extrabold text-amber-700 hover:underline">AFI {{ g.afi }}</button>
           <span class="font-semibold">{{ g.tipo }}</span><span class="text-slate-400">{{ g.marca }} {{ g.modelo }}</span>
+          <span class="text-[11px] text-sky-700 font-semibold"><i class="fa-solid fa-location-dot mr-0.5"></i>{{ textoUbicacion(ubicacionActual(g.afi)) }}</span>
           <span class="font-extrabold px-2 py-0.5 rounded-full bg-rose-100 text-rose-800">{{ g.n }} vez/veces</span>
           <span class="text-slate-500">última: <b class="font-mono">{{ formatDateForDisplay(g.ultima) }}</b></span>
           <span class="flex-1 min-w-[200px] truncate text-slate-500" v-html="resaltar(g.regs[0].r.causaDetallada || g.regs[0].r.descripcion)"></span>
@@ -227,6 +237,43 @@ export default /* html */ `
     </div>
   </div>
 
+  <!-- 2026-11-30: UBICACIONES · qué lugares dañan más a los equipos -->
+  <div class="bg-white rounded-2xl border shadow-sm overflow-hidden" data-fallas="ubicaciones">
+    <div class="px-4 py-3 border-b flex flex-wrap items-center justify-between gap-2">
+      <h3 class="font-extrabold text-slate-800 uppercase"><i class="fa-solid fa-location-dot text-sky-600 mr-1"></i> Fallas por ubicación · lugares más agresivos para los equipos</h3>
+      <span class="text-slate-500">Promedio: <b>{{ String(statsUbicaciones.promedio).replace('.', ',') }}</b> fallas por equipo-mes</span>
+    </div>
+    <div v-if="statsUbicaciones.recs.length" class="p-3 space-y-1.5 bg-amber-50/60 border-b">
+      <p class="font-extrabold text-amber-900"><i class="fa-solid fa-lightbulb mr-1"></i>Para decidir</p>
+      <p v-for="r in statsUbicaciones.recs" :key="r.lugar" class="text-slate-800"><i class="fa-solid fa-caret-right text-amber-600 mr-1"></i>{{ r.texto }}</p>
+    </div>
+    <div class="max-h-[460px] overflow-y-auto">
+      <table class="w-full text-left">
+        <thead class="bg-slate-50 text-slate-500 sticky top-0 z-10"><tr>
+          <th class="p-2">Ubicación</th><th class="p-2 text-center">Nivel</th><th class="p-2 text-center">Fallas</th><th class="p-2 text-center">Equipos</th>
+          <th class="p-2 text-center" title="Suma de los meses que cada equipo estuvo en ese lugar (según los traslados)">Equipo-meses</th>
+          <th class="p-2 text-center" title="Fallas divididas por equipo-meses: compara lugares con distinta cantidad de equipos">Fallas / equipo-mes</th>
+          <th class="p-2 text-center" title="Fallas por polvo, barro, suciedad, contaminación o sobrecalentamiento, y de refrigeración, filtros o combustible">% suciedad / temperatura</th>
+          <th class="p-2">Lo que más falla</th><th class="p-2">Motivo principal</th></tr></thead>
+        <tbody>
+          <tr v-for="f in statsUbicaciones.filas" :key="f.lugar" class="border-t">
+            <td class="p-2"><b class="text-slate-800">{{ f.lugar }}</b><span v-if="f.empresa && f.empresa !== f.lugar" class="block text-[10px] text-slate-500">{{ f.empresa }}</span></td>
+            <td class="p-2 text-center"><span :class="['text-[10px] font-black px-2 py-0.5 rounded-full whitespace-nowrap', NIVEL_UBIC[f.nivel].c]">{{ NIVEL_UBIC[f.nivel].t }}</span></td>
+            <td class="p-2 text-center font-extrabold">{{ f.n }}</td>
+            <td class="p-2 text-center">{{ f.equipos }}</td>
+            <td class="p-2 text-center font-mono">{{ f.eqMeses ? String(f.eqMeses).replace('.', ',') : '—' }}</td>
+            <td class="p-2 text-center font-mono font-bold">{{ f.tasa != null ? String(f.tasa).replace('.', ',') : '—' }}</td>
+            <td class="p-2 text-center"><div class="flex items-center gap-1.5 justify-center"><div class="w-14 h-1.5 bg-slate-200 rounded-full overflow-hidden"><div class="h-full bg-amber-500" :style="{ width: f.pctAmb + '%' }"></div></div><b>{{ f.pctAmb }}%</b></div></td>
+            <td class="p-2"><template v-if="f.catTop"><span class="inline-block w-2.5 h-2.5 rounded-full mr-1" :style="{ background: f.catTop.color }"></span>{{ f.catTop.label }} <span class="text-slate-400">({{ f.catTop.n }})</span></template></td>
+            <td class="p-2">{{ f.motivoTop ? f.motivoTop.label + ' (' + f.motivoTop.n + ')' : '—' }}</td>
+          </tr>
+          <tr v-if="!statsUbicaciones.filas.length"><td colspan="9" class="p-6 text-center text-slate-400">Sin datos.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="px-4 py-2 border-t text-[10px] text-slate-400">El lugar de cada falla es donde estaba el equipo ese día según los <b>traslados</b> (Movimientos); si no hay traslados, el lugar del registro o la ubicación actual. "Pocos datos" = menos de 1 equipo-mes en ese lugar. El nivel compara las fallas por equipo-mes con el promedio y pesa las de suciedad / temperatura.</p>
+  </div>
+
   <!-- Ranking de equipos -->
   <div class="bg-white rounded-2xl border shadow-sm overflow-hidden">
     <h3 class="font-extrabold text-slate-800 uppercase px-4 py-3 border-b"><i class="fa-solid fa-ranking-star text-rose-500 mr-1"></i> Equipos con más fallas <span class="font-normal normal-case text-slate-400">· clic en la fila para ver sus registros</span></h3>
@@ -241,7 +288,8 @@ export default /* html */ `
             <tr @click="verRegistrosDe(e.afi)" :class="['border-t cursor-pointer', afiDetalle === e.afi ? 'bg-amber-50' : 'hover:bg-slate-50']">
               <td class="p-2 text-slate-400">{{ k + 1 }}</td>
               <td class="p-2"><button @click.stop="verDetallePorAfiString(e.afi)" class="font-mono font-extrabold text-amber-700 hover:underline">{{ e.afi }}</button></td>
-              <td class="p-2"><span class="font-semibold">{{ e.tipo }}</span> <span class="text-slate-400">{{ e.marca }} {{ e.modelo }}</span></td>
+              <td class="p-2"><span class="font-semibold">{{ e.tipo }}</span> <span class="text-slate-400">{{ e.marca }} {{ e.modelo }}</span>
+                <span class="block text-[10px] text-sky-700 font-semibold"><i class="fa-solid fa-location-dot mr-0.5"></i>{{ textoUbicacion(ubicacionActual(e.afi)) }}</span></td>
               <td class="p-2 text-center"><span class="font-extrabold px-2 py-0.5 rounded-full bg-rose-100 text-rose-800">{{ e.n }}</span></td>
               <td class="p-2"><template v-if="e.catTop"><span class="inline-block w-2.5 h-2.5 rounded-full mr-1" :style="{ background: e.catTop.color }"></span>{{ e.catTop.label }} <span class="text-slate-400">{{ e.catTop.pct }}%</span></template></td>
               <td class="p-2 max-w-[260px] truncate capitalize" :title="e.probTop?.problema">{{ e.probTop ? e.probTop.problema.toLowerCase() + (e.probTop.n > 1 ? ' (' + e.probTop.n + ')' : '') : '-' }}</td>

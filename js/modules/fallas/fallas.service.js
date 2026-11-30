@@ -2,15 +2,29 @@
 // ANÁLISIS DE FALLAS · Estado y filtros del módulo (Operaciones → Mantenimiento)
 // El cálculo está en core/analisis-fallas.js (también lo usa el Perfil de Equipo).
 // =====================================================================
-import { dbIntervenciones, dbEquipos, currentTab } from '../../core/store.js';
+import { dbIntervenciones, dbEquipos, dbMovimientos, currentTab } from '../../core/store.js';
+import { empresaDe } from '../inventario/inventario.mapper.js';
 import { normalizarFecha, sumarDiasISO, hoyISO, mismoAfi } from '../../core/utils.js';
 import { analizarFallas, categoriaPorKey, CATEGORIAS_FALLA, CATEGORIA_OTROS, fmtMin, htmlHallazgo, claseNivel, categorizar, PIEZAS, MOTIVOS, MOTIVO_NO_INDICADO, piezaPorKey, motivoPorKey, detectarPiezas, detectarMotivo } from '../../core/analisis-fallas.js';
 import { nuevoLibro, hojaTabla, descargarLibro, fechaExcel } from '../../core/excel.js';
 import { errMsg } from '../../core/supabase.js';
 import { esEquipoOtros } from '../inventario/inventario.mapper.js';
 import { esAnualVencida } from '../../core/horometros.js';
+import { programaEsReparacion } from '../programas/programas.service.js';
+import { tipoNumeroOT } from '../ot/ot.service.js';
 
 const { ref, computed, watch } = Vue;
+
+// ---------- 2 ANÁLISIS (2026-11-30) ----------
+// TERRENO   = fallas reales, NO planificadas (todo lo que no es del programa de reparación del taller).
+// TALLER    = reparación PLANIFICADA: reportes enlazados a un programa de REPARACIÓN o a una OT de reparación (OTR).
+export const AMBITOS = { TERRENO: 'Fallas en terreno', TALLER: 'Reparación en taller (programa)' };
+export const ambitoFallas = ref('TERRENO');
+export const esReparacionTaller = (i) => {
+  try { if (i.programaCorrespondiente && programaEsReparacion(i.programaCorrespondiente)) return true; } catch (e) { /* */ }
+  const t = i.numeroOT ? tipoNumeroOT(i.numeroOT) : null;
+  return Boolean(t && t.tipo === 'OTR');
+};
 
 export { fmtMin, htmlHallazgo, claseNivel, categoriaPorKey, piezaPorKey, motivoPorKey };
 export const PIEZAS_LISTA = [...PIEZAS].sort((a, b) => a.label.localeCompare(b.label));
@@ -55,7 +69,7 @@ export const rangoFallas = computed(() => {
   return { desde: sumarDiasISO(hoyISO(), -Number(f.periodo)), hasta: '' };
 });
 
-const registrosFiltrados = computed(() => {
+const registrosBase = computed(() => {
   const f = filtroFallas.value, r = rangoFallas.value;
   const tipoDe = new Map(dbEquipos.value.map(e => [String(e.afi).trim().toUpperCase(), String(e.tipo || '').trim().toUpperCase()]));
   return dbIntervenciones.value.filter(i => {
@@ -73,6 +87,9 @@ const registrosFiltrados = computed(() => {
   });
 });
 
+const registrosFiltrados = computed(() => registrosBase.value.filter(i => (ambitoFallas.value === 'TALLER') === esReparacionTaller(i)));
+/** Cuántos registros hay en cada análisis (con los mismos filtros). */
+export const conteoAmbitos = computed(() => { const n = registrosBase.value.filter(esReparacionTaller).length; return { TALLER: n, TERRENO: registrosBase.value.length - n }; });
 export const analisisFallas = computed(() => analizarFallas(registrosFiltrados.value, dbEquipos.value, { incluirMantenciones: filtroFallas.value.incluirMant }));
 
 /** Resultado del buscador agrupado por equipo: [{ afi, tipo, marca, modelo, n, ultima, regs }] (más fallas primero). */
@@ -174,14 +191,19 @@ export const exportarFallasExcel = async () => {
   exportandoFallas.value = true;
   try {
     const { wb, logo } = await nuevoLibro();
-    const sub = `${a.total} intervenciones · ${a.equiposAfectados} equipos${filtroFallas.value.incluirMant ? ' (incluye mantenciones)' : ' (sin mantenciones)'}`;
+    const sub = `${AMBITOS[ambitoFallas.value]} · ${a.total} intervenciones · ${a.equiposAfectados} equipos${filtroFallas.value.incluirMant ? ' (incluye mantenciones)' : ' (sin mantenciones)'}`;
     hojaTabla(wb, logo, { nombre: 'Sistemas', titulo: 'ANÁLISIS DE FALLAS · POR SISTEMA', subtitulo: sub, apaisado: false,
       columnas: [{ t: 'SISTEMA', w: 30, al: 'left', bold: true }, { t: 'INTERVENCIONES', w: 14 }, { t: '%', w: 8, fmt: '0%' }, { t: 'HORAS DE TRABAJO', w: 16 }],
       filas: a.categorias.map(c => [c.label, c.n, c.pct / 100, Math.round(c.min / 6) / 10]) });
+    const su = statsUbicaciones.value;
+    hojaTabla(wb, logo, { nombre: 'Ubicaciones', titulo: 'ANÁLISIS POR UBICACIÓN · LUGARES MÁS AGRESIVOS PARA LOS EQUIPOS', subtitulo: sub + ` · promedio ${su.promedio} fallas por equipo-mes`,
+      columnas: [{ t: 'UBICACIÓN', w: 26, bold: true, al: 'left' }, { t: 'EMPRESA', w: 20, al: 'left' }, { t: 'NIVEL', w: 12 }, { t: 'FALLAS', w: 9 }, { t: 'EQUIPOS', w: 9 }, { t: 'EQUIPO-MESES', w: 12 },
+        { t: 'FALLAS POR EQUIPO-MES', w: 13 }, { t: '% SUCIEDAD / TEMPERATURA', w: 14, fmt: '0%' }, { t: 'SISTEMA MÁS AFECTADO', w: 24, al: 'left' }, { t: 'MOTIVO PRINCIPAL', w: 24, al: 'left' }],
+      filas: su.filas.map(f => [f.lugar, f.empresa || '', NIVEL_UBIC[f.nivel].t, f.n, f.equipos, f.eqMeses || '', f.tasa ?? '', f.pctAmb / 100, f.catTop?.label || '', f.motivoTop?.label || '']) });
     hojaTabla(wb, logo, { nombre: 'Equipos', titulo: 'ANÁLISIS DE FALLAS · EQUIPOS', subtitulo: sub,
-      columnas: [{ t: 'AFI', w: 10, bold: true }, { t: 'TIPO', w: 18 }, { t: 'MARCA / MODELO', w: 22 }, { t: 'INTERVENCIONES', w: 12 }, { t: 'SISTEMA MÁS COMÚN', w: 24 }, { t: '%', w: 7, fmt: '0%' },
+      columnas: [{ t: 'AFI', w: 10, bold: true }, { t: 'UBICACIÓN ACTUAL', w: 26, al: 'left' }, { t: 'TIPO', w: 18 }, { t: 'MARCA / MODELO', w: 22 }, { t: 'INTERVENCIONES', w: 12 }, { t: 'SISTEMA MÁS COMÚN', w: 24 }, { t: '%', w: 7, fmt: '0%' },
         { t: 'PROBLEMA MÁS REPETIDO', w: 34, al: 'left' }, { t: 'REPETIDAS < 30 DÍAS', w: 12 }, { t: 'DÍAS ENTRE FALLAS', w: 12 }, { t: 'HORAS TRABAJO', w: 12 }, { t: 'ÚLTIMA', w: 12, fmt: 'dd-mm-yyyy' }],
-      filas: a.equiposRank.map(e => [e.afi, e.tipo, `${e.marca} ${e.modelo}`.trim(), e.n, e.catTop?.label || '', e.catTop ? e.catTop.pct / 100 : '', e.probTop ? `${e.probTop.problema} (${e.probTop.n})` : '',
+      filas: a.equiposRank.map(e => [e.afi, textoUbicacion(ubicacionActual(e.afi)), e.tipo, `${e.marca} ${e.modelo}`.trim(), e.n, e.catTop?.label || '', e.catTop ? e.catTop.pct / 100 : '', e.probTop ? `${e.probTop.problema} (${e.probTop.n})` : '',
         e.repetidas, e.mtbf ?? '', Math.round(e.min / 6) / 10, fechaExcel(e.ultima)]) });
     hojaTabla(wb, logo, { nombre: 'Piezas', titulo: 'ANÁLISIS DE FALLAS · PIEZAS Y MOTIVOS', subtitulo: sub,
       columnas: [{ t: 'PIEZA', w: 28, al: 'left', bold: true }, { t: 'SISTEMA', w: 22 }, { t: 'VECES', w: 9 }, { t: 'MOTIVO MÁS COMÚN', w: 26 }, { t: 'TODOS LOS MOTIVOS', w: 50, al: 'left' }, { t: 'EQUIPOS', w: 40, al: 'left' }],
@@ -193,7 +215,119 @@ export const exportarFallasExcel = async () => {
       columnas: [{ t: 'FECHA', w: 12, fmt: 'dd-mm-yyyy' }, { t: 'AFI', w: 9, bold: true }, { t: 'TIPO EQUIPO', w: 16 }, { t: 'SISTEMA', w: 22 }, { t: 'CAUSA', w: 18 },
         { t: 'PIEZA', w: 22 }, { t: 'MOTIVO', w: 22 }, { t: 'CAUSA DETALLADA', w: 40, al: 'left' }, { t: 'DESCRIPCIÓN', w: 40, al: 'left' }, { t: 'HORAS', w: 9 }],
       filas: a.lista.slice().reverse().map(x => [fechaExcel(x.fecha), x.afi, x.tipoEquipo, x.cat.label, x.r.causa, x.piezas.map(k => piezaPorKey(k)?.label).join(', '), motivoPorKey(x.motivo).label, x.r.causaDetallada, x.r.descripcion, x.min ? Math.round(x.min / 6) / 10 : ''] ) });
-    await descargarLibro(wb, `Analisis_Fallas_${hoyISO()}.xlsx`);
+    await descargarLibro(wb, `Analisis_${ambitoFallas.value === 'TALLER' ? 'Reparacion_Taller' : 'Fallas_Terreno'}_${hoyISO()}.xlsx`);
   } catch (err) { alert('Error al exportar: ' + errMsg(err)); }
   finally { exportandoFallas.value = false; }
 };
+
+
+// =====================================================================
+// UBICACIONES (2026-11-30): dónde está cada equipo y qué lugares dañan más a los equipos
+//  · Lugar de cada falla = dónde estaba el equipo ESE día (último traslado del módulo Movimientos hasta esa fecha);
+//    si no hay traslados: el lugar escrito en el registro (si no es genérico) o la ubicación actual del equipo.
+//  · Exposición = días que cada equipo estuvo en ese lugar dentro del período (según los traslados).
+//  · Tasa = fallas por equipo-mes (30 días) → compara lugares con distinta cantidad de equipos.
+//  · "Suciedad / temperatura" = fallas cuyo motivo es Tapado-saturado-sucio (polvo, barro, contaminado, agua)
+//    o Sobrecalentamiento, o de Refrigeración / Lubricación-filtros / Combustible: señal de ambiente agresivo.
+// =====================================================================
+const up = (v) => String(v || '').trim().toUpperCase().replace(/\s+/g, ' ');
+const GENERICOS = /^(TERRENO|FAENA( CLIENTE)?|CLIENTE|OBRA|-|N\/A|SIN UBICACION|SIN UBICACIÓN)$/;
+const esTaller = (l) => /TALLER/.test(l);
+/** Traslados por equipo (más antiguo primero). */
+const movsPorAfi = computed(() => {
+  const m = new Map();
+  dbMovimientos.value.forEach(x => {
+    const f = normalizarFecha(x.fecha); const d = up(x.destino); if (!f || !d) return;
+    const k = up(x.afi); if (!m.has(k)) m.set(k, []);
+    m.get(k).push({ f, lugar: d, empresa: up(x.empresa_arriendo) });
+  });
+  m.forEach(l => l.sort((a, b) => a.f.localeCompare(b.f)));
+  return m;
+});
+const eqDe = (afi) => dbEquipos.value.find(e => mismoAfi(e.afi, afi)) || null;
+/** Ubicación ACTUAL del equipo (inventario): { lugar, empresa }. */
+export const ubicacionActual = (afi) => { const e = eqDe(afi); return { lugar: up(e?.ubicacion) || '', empresa: up(empresaDe(e)) || '' }; };
+export const textoUbicacion = (u) => [u.lugar, u.empresa && u.empresa !== u.lugar ? u.empresa : ''].filter(Boolean).join(' · ') || 'Sin ubicación';
+/** Dónde estaba el equipo en una fecha. */
+export const ubicacionEn = (afi, fecha, lugarReg = '') => {
+  const l = movsPorAfi.value.get(up(afi)) || [];
+  let u = null; for (const x of l) { if (x.f <= fecha) u = x; else break; }
+  if (u) return { lugar: u.lugar, empresa: u.empresa, fuente: 'traslado' };
+  const lr = up(lugarReg);
+  if (lr && !GENERICOS.test(lr)) return { lugar: lr, empresa: '', fuente: 'registro' };
+  const a = ubicacionActual(afi);
+  return { lugar: a.lugar || 'SIN UBICACIÓN', empresa: a.empresa, fuente: 'actual' };
+};
+const diasEntre = (a, b) => Math.max(0, Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 86400000));
+/** Días que cada equipo pasó en cada lugar dentro del período: Map(lugar → { dias, equipos:Set }). */
+const exposicion = (desde, hasta, afis) => {
+  const out = new Map(); const add = (lugar, afi, d) => { if (d <= 0) return; if (!out.has(lugar)) out.set(lugar, { dias: 0, equipos: new Set() }); const o = out.get(lugar); o.dias += d; o.equipos.add(afi); };
+  afis.forEach(afi => {
+    const l = movsPorAfi.value.get(up(afi)) || [];
+    if (!l.length) { const a = ubicacionActual(afi); add(a.lugar || 'SIN UBICACIÓN', afi, diasEntre(desde, hasta)); return; }
+    // tramo antes del primer traslado: no se sabe dónde estaba → origen del primer traslado o se omite
+    for (let i = 0; i < l.length; i++) {
+      const ini = l[i].f > desde ? l[i].f : desde, fin = i + 1 < l.length ? (l[i + 1].f < hasta ? l[i + 1].f : hasta) : hasta;
+      if (fin > ini) add(l[i].lugar, afi, diasEntre(ini, fin));
+    }
+  });
+  return out;
+};
+const CATS_AMBIENTE = ['REFRIGERACION', 'LUBRICACION', 'COMBUSTIBLE'];
+const esAmbiental = (x) => x.motivo === 'OBSTRUCCION' || x.motivo === 'TEMPERATURA' || CATS_AMBIENTE.includes(x.cat.key);
+const CONSEJO = {
+  OBSTRUCCION: 'acortar el cambio de filtros de aire/combustible y soplar radiadores con más frecuencia (polvo / barro / contaminación)',
+  TEMPERATURA: 'revisar y limpiar radiadores y enfriadores en cada visita; controlar nivel de refrigerante (calor / polvo)',
+  FUGA: 'inspección de mangueras y sellos en cada visita (vibración / terreno irregular)',
+  GOLPE: 'reforzar protección física e instrucción al operador del cliente (golpes / mal uso)',
+  ROBO: 'reforzar seguridad: candados, cierre de tapas y control del cliente',
+  DESCARGA: 'revisar baterías y carga; considerar mantenedor de batería si el equipo pasa detenido',
+  QUEMADO: 'revisar conexiones y protecciones eléctricas (humedad / sobrecarga del cliente)',
+  FALTA_MANT: 'cumplir la frecuencia de mantención y chequeo de niveles en ese lugar'
+};
+/** Estadística por lugar (análisis elegido y filtros actuales). */
+export const NIVEL_UBIC = { alto: { t: 'MUY AGRESIVO', c: 'bg-rose-600 text-white' }, medio: { t: 'AGRESIVO', c: 'bg-amber-500 text-white' }, bajo: { t: 'NORMAL', c: 'bg-emerald-100 text-emerald-800' }, pocos: { t: 'POCOS DATOS', c: 'bg-slate-100 text-slate-500' }, taller: { t: 'TALLER', c: 'bg-sky-100 text-sky-800' } };
+export const statsUbicaciones = computed(() => {
+  const lista = analisisFallas.value.lista || [];
+  const r = rangoFallas.value, hoy = hoyISO();
+  const desde = r.desde || (lista[0] && lista[0].fecha) || sumarDiasISO(hoy, -365), hasta = r.hasta && r.hasta < hoy ? r.hasta : hoy;
+  const porLugar = new Map();
+  lista.forEach(x => {
+    const u = ubicacionEn(x.afi, x.fecha, x.r.lugar); x.ubic = u;
+    const k = u.lugar; if (!porLugar.has(k)) porLugar.set(k, { lugar: k, empresas: new Map(), n: 0, amb: 0, equipos: new Set(), cats: new Map(), motivos: new Map(), min: 0, xs: [] });
+    const o = porLugar.get(k); o.n++; o.equipos.add(up(x.afi)); o.min += x.min || 0; o.xs.push(x);
+    if (u.empresa) o.empresas.set(u.empresa, (o.empresas.get(u.empresa) || 0) + 1);
+    if (esAmbiental(x)) o.amb++;
+    o.cats.set(x.cat.key, (o.cats.get(x.cat.key) || 0) + 1);
+    if (x.motivo && x.motivo !== 'SIN_MOTIVO') o.motivos.set(x.motivo, (o.motivos.get(x.motivo) || 0) + 1);
+  });
+  const afis = new Set([...lista.map(x => up(x.afi)), ...dbEquipos.value.map(e => up(e.afi))]);
+  const expo = exposicion(desde, hasta, afis);
+  const topK = (m) => [...m.entries()].sort((a, b) => b[1] - a[1])[0] || null;
+  const filas = [...porLugar.values()].map(o => {
+    const e = expo.get(o.lugar); const meses = e ? e.dias / 30 : 0;
+    const [ck, cn] = topK(o.cats) || []; const [mk, mn] = topK(o.motivos) || [];
+    const tasa = meses >= 1 ? o.n / meses : null;   // con menos de 1 equipo-mes no se calcula (poco dato)
+    return { lugar: o.lugar, empresa: (topK(o.empresas) || [''])[0], n: o.n, equipos: o.equipos.size, eqMeses: Math.round(meses * 10) / 10,
+      tasa: tasa == null ? null : Math.round(tasa * 100) / 100, amb: o.amb, pctAmb: Math.round(o.amb / o.n * 100),
+      catTop: ck ? { ...categoriaPorKey(ck), n: cn } : null, motivoTop: mk ? { ...motivoPorKey(mk), n: mn } : null, min: o.min, taller: esTaller(o.lugar), xs: o.xs };
+  });
+  const conTasa = filas.filter(f => f.tasa != null && !f.taller);
+  const prom = conTasa.length ? conTasa.reduce((s, f) => s + f.tasa, 0) / conTasa.length : 0;
+  filas.forEach(f => {
+    // nivel: compara la tasa con el promedio de los lugares y pesa la proporción "ambiental"
+    const rel = f.tasa != null && prom ? f.tasa / prom : 1;
+    const puntaje = rel * (0.6 + f.pctAmb / 100);
+    f.puntaje = Math.round(puntaje * 100) / 100;
+    f.nivel = f.taller ? 'taller' : f.tasa == null ? (f.n >= 3 && f.pctAmb >= 50 ? 'medio' : 'pocos') : puntaje >= 1.6 ? 'alto' : puntaje >= 1.05 ? 'medio' : 'bajo';
+  });
+  filas.sort((a, b) => (a.taller - b.taller) || ((b.puntaje || 0) - (a.puntaje || 0)) || (b.n - a.n));
+  // recomendaciones (los 3 lugares más agresivos)
+  const recs = filas.filter(f => f.nivel === 'alto' || f.nivel === 'medio').slice(0, 3).map(f => {
+    const m = f.motivoTop && CONSEJO[f.motivoTop.key] ? f.motivoTop.key : (f.pctAmb >= 40 ? 'OBSTRUCCION' : null);
+    return { lugar: f.lugar, texto: `${f.lugar}${f.empresa ? ' (' + f.empresa + ')' : ''}: ${f.n} falla(s) en ${f.equipos} equipo(s)` +
+      (f.tasa != null ? ` · ${String(f.tasa).replace('.', ',')} por equipo-mes (promedio ${String(Math.round(prom * 100) / 100).replace('.', ',')})` : '') +
+      ` · ${f.pctAmb}% por suciedad / temperatura${f.catTop ? ' · más afectado: ' + f.catTop.label : ''}.` + (m ? ` Sugerencia: ${CONSEJO[m]}.` : '') };
+  });
+  return { filas, promedio: Math.round(prom * 100) / 100, desde, hasta, recs };
+});
