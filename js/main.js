@@ -22,6 +22,7 @@ import ConfiguracionView from './modules/configuracion/configuracion.view.js';
 import FormatosView from './modules/formatos/formatos.view.js';
 import DocumentosGeneralesView from './modules/formatos/documentos-generales.view.js';   // 2026-11-24
 import CalculadoraArriendoView from './modules/ventas/calculadora.view.js';
+import SigemaRestantes from './modules/sigema/sigema-restantes.view.js';   // equipos de SIGEMA que no están en la web (2026-11-30)
 import CompiteView from './modules/compite/compite.view.js';   // COMPITE: seguimiento semanal de Operaciones (2026-11-30)
 import PanelTv from './modules/pruebas/panel-tv.view.js';   // 2026-11-30 (prueba, solo Admin general)   // 2026-11-24 (prueba, solo Admin general)
 import FiltrosView from './modules/filtros/filtros.view.js';
@@ -207,6 +208,7 @@ const template = /* html */ `
       <documentos-generales-view v-if="currentTab === 'docGenerales'"></documentos-generales-view>
       <calculadora-arriendo-view v-if="currentTab === 'calcArriendo' && esAdminGeneral"></calculadora-arriendo-view>
       <panel-tv v-if="currentTab === 'panelTv' && esAdminGeneral"></panel-tv>
+      <sigema-restantes v-if="currentTab === 'sigemaRestantes'"></sigema-restantes>
       <compite-view v-if="currentTab === 'compite' && veModuloRestringido('compite')"></compite-view>
       <configuracion-view v-if="currentTab === 'configuracion'"></configuracion-view>
       <en-construccion-view v-if="moduloActual.placeholder"></en-construccion-view>
@@ -328,6 +330,7 @@ app.component('DocumentosGeneralesView', DocumentosGeneralesView);
 app.component('CalculadoraArriendoView', CalculadoraArriendoView);
 app.component('PanelTv', PanelTv);
 app.component('CompiteView', CompiteView);
+app.component('SigemaRestantes', SigemaRestantes);
 app.component('FiltrosView', FiltrosView);
 app.component('BodegaView', BodegaView);
 app.component('MinutasView', MinutasView);

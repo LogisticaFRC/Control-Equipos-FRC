@@ -79,11 +79,13 @@ export const causaMasFrecuenteEquipo = (afi) => {
 
 // ---------- Abrir / guardar ----------
 let horoOriginal = { h: 0, f: '' };
+let sigemaOriginal = {};   // año / chasis / motor / AFI SIGEMA al abrir (solo se envían si cambian)
 export const abrirPerfilEquipo = (equipo) => {
   perfilEquipo.value = JSON.parse(JSON.stringify(equipo));
   perfilEquipo.value.fechaHorometroManual = normalizarFecha(equipo.fechaHorometroManual) || hoyISO();
   // Valores originales del horómetro manual: "Guardar perfil" solo los envía si el usuario los cambió
   horoOriginal = { h: Number(equipo.horometroActual) || 0, f: normalizarFecha(equipo.fechaHorometroManual) || '' };
+  sigemaOriginal = { anio: String(equipo.anioReg ?? '').trim() ? Math.round(Number(equipo.anioReg)) : null, chasis: String(equipo.chasis || '').trim().toUpperCase() || null, n_motor: String(equipo.nMotor || '').trim().toUpperCase() || null, afi_sigema: String(equipo.afiSigema || '').trim() || null };
   perfilEquipo.value.empresaArriendo = empresaDe(equipo);
   perfilEquipo.value.sel = selDesdeLocacion(equipo.locacionId);   // Empresa → Área → Sector → Locación (módulo Áreas)
   resetFiltrosPerfil();
@@ -119,6 +121,10 @@ export const guardarPerfilEquipo = async () => {
     empresa_arriendo: empresaTxt || null,   // 2026-11-18: Fuera de Servicio ya no fuerza TALLER FRC
     frecuencia_mantencion: Math.round(parseNum(p.frecuenciaMantencion)) || 250
   };
+  // Año, chasis, motor y AFI SIGEMA (2026-11-30 · columnas de sql/sigema_inventario.sql): solo si se cambiaron
+  const datosSigema = { anio: String(p.anioReg ?? '').trim() ? Math.round(parseNum(p.anioReg)) : null, chasis: String(p.chasis || '').trim().toUpperCase() || null, n_motor: String(p.nMotor || '').trim().toUpperCase() || null, afi_sigema: String(p.afiSigema || '').trim() || null };
+  const origSigema = sigemaOriginal || {};
+  Object.keys(datosSigema).forEach(k => { if (String(datosSigema[k] ?? '') !== String(origSigema[k] ?? '')) payload[k] = datosSigema[k]; });
   // Horómetro manual: solo si el usuario lo modificó (así guardar la ubicación u otros datos no lo pisa)
   const hNuevo = parseNum(p.horometroActual), fNueva = normalizarFecha(p.fechaHorometroManual) || '';
   if (hNuevo !== horoOriginal.h || (fNueva !== horoOriginal.f && hNuevo > 0)) {
@@ -132,6 +138,7 @@ export const guardarPerfilEquipo = async () => {
     await sb(supabaseClient.from(TABLA_INVENTARIO).update(payload).eq('id', p.id));
   } catch (err) {
     if (/locacion_id/i.test(errMsg(err))) return alert(AVISO_SQL);
+    if (/chasis|n_motor|afi_sigema/i.test(errMsg(err))) return alert("Faltan las columnas de chasis / motor en BD_INVENTARIO. Ejecuta en Supabase → SQL Editor el archivo sql/sigema_inventario.sql.");
     if (/empresa_arriendo/i.test(errMsg(err))) return alert("Falta la columna 'empresa_arriendo' en BD_INVENTARIO. Ejecuta en Supabase → SQL Editor el archivo sql/empresa_arriendo.sql:\n\nALTER TABLE public.\"BD_INVENTARIO\" ADD COLUMN IF NOT EXISTS empresa_arriendo text;\nNOTIFY pgrst, 'reload schema';");
     return alert("Error al guardar el perfil: " + errMsg(err));
   }

@@ -17,6 +17,10 @@ export const mapEquipo = (item) => ({
   empresaArriendo: String(item.empresa_arriendo || '').trim().toUpperCase(),
   disponibilidad: normalizarClave(item.disponibilidad),
   anio: item.anio || 2023,
+  anioReg: item.anio ?? '',                      // año tal cual está guardado (vacío si no tiene) · 2026-11-30
+  chasis: String(item.chasis || ''),             // N° de chasis (SIGEMA, sql/sigema_inventario.sql)
+  nMotor: String(item.n_motor || ''),            // N° de motor (SIGEMA)
+  afiSigema: String(item.afi_sigema || ''),      // AFI en SIGEMA (camiones: en la web están por patente)
   horometroActual: Number(item.horometroactual || 0),
   fechaHorometroManual: item.fecha_horometro_manual || '',
   frecuenciaMantencion: Number(item.frecuencia_mantencion) || 250,
