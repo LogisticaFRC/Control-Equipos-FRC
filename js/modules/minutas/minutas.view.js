@@ -7,7 +7,7 @@ import * as S from './minutas.service.js';
 import { exportarMinutaExcel, exportarTodasExcel, exportarGeneralExcel, exportando, cfgEstados, cfgPersonal, cfgEvolucion, cfgRealizadasMes, evolucionDe } from './minutas.export.js';
 import * as G from './minutas.general.js';
 
-const { onMounted, onBeforeUnmount, watch, nextTick } = Vue;
+const { ref, onMounted, onBeforeUnmount, watch, nextTick } = Vue;
 
 export default {
   name: 'MinutasView',
@@ -53,8 +53,21 @@ export default {
       try { await S.cargarMinutas(); } catch (e) { console.error(e); }
       renderCharts();
     });
-    onBeforeUnmount(destruir);
+    // Pantalla completa (2026-12-01): la minuta ocupa toda la pantalla (y el navegador también, si lo permite)
+    const pantallaMinuta = ref(false);
+    const alternarPantallaMinuta = () => {
+      pantallaMinuta.value = !pantallaMinuta.value;
+      try {
+        if (pantallaMinuta.value && document.documentElement.requestFullscreen && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+        if (!pantallaMinuta.value && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      } catch (e) { /* sin API de pantalla completa */ }
+      renderCharts();
+    };
+    const alTecla = (e) => { if (e.key === 'Escape' && pantallaMinuta.value) alternarPantallaMinuta(); };
+    const alSalirFS = () => { if (!document.fullscreenElement && pantallaMinuta.value) { pantallaMinuta.value = false; renderCharts(); } };
+    document.addEventListener('keydown', alTecla); document.addEventListener('fullscreenchange', alSalirFS);
+    onBeforeUnmount(() => { destruir(); document.removeEventListener('keydown', alTecla); document.removeEventListener('fullscreenchange', alSalirFS); if (pantallaMinuta.value && document.fullscreenElement) document.exitFullscreen().catch(() => {}); });
 
-    return { ...S, ...G, isAdmin, isSubadmin, puedeEditar, exportarMinutaExcel, exportarTodasExcel, exportarGeneralExcel, exportando };
+    return { ...S, ...G, pantallaMinuta, alternarPantallaMinuta, isAdmin, isSubadmin, puedeEditar, exportarMinutaExcel, exportarTodasExcel, exportarGeneralExcel, exportando };
   }
 };

@@ -74,7 +74,7 @@ export default /* html */ `
     </div>
 
     <!-- Panel principal -->
-    <div class="lg:col-span-3 bg-white p-5 rounded-xl shadow-sm border border-slate-200 lg:h-[720px] flex flex-col min-w-0">
+    <div :class="['lg:col-span-3 bg-white p-5 border border-slate-200 flex flex-col min-w-0', pantallaMinuta ? 'fixed inset-0 z-[70] h-screen' : 'rounded-xl shadow-sm lg:h-[720px]']">
       <!-- ===================== DASHBOARD GENERAL (todas las minutas) ===================== -->
       <template v-if="vistaMinuta === 'general'">
         <div class="border-b pb-3 mb-3 flex flex-wrap items-end justify-between gap-3">
@@ -192,6 +192,7 @@ export default /* html */ `
               <button @click="vistaMinuta = 'tabla'" :class="['px-3 py-1.5 rounded-md', vistaMinuta === 'tabla' ? 'bg-white shadow text-slate-900' : 'text-slate-500']"><i class="fa-solid fa-table mr-1"></i> Tabla</button>
               <button @click="vistaMinuta = 'dashboard'" :class="['px-3 py-1.5 rounded-md', vistaMinuta === 'dashboard' ? 'bg-white shadow text-slate-900' : 'text-slate-500']"><i class="fa-solid fa-chart-pie mr-1"></i> Dashboard</button>
             </div>
+            <button @click="alternarPantallaMinuta" :class="pantallaMinuta ? 'bg-rose-600 hover:bg-rose-700' : 'bg-slate-800 hover:bg-slate-700'" class="text-white text-xs font-bold px-3 py-2 rounded-lg" :title="pantallaMinuta ? 'Salir de pantalla completa (Esc)' : 'Ver solo la minuta en pantalla completa'"><i class="fa-solid mr-1" :class="pantallaMinuta ? 'fa-compress' : 'fa-expand'"></i>{{ pantallaMinuta ? 'Salir' : 'Pantalla completa' }}</button>
           </div>
         </div>
 
