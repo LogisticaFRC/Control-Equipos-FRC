@@ -35,7 +35,7 @@ export default {
   </div>
 
   <!-- Tarjetas principales -->
-  <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+  <div class="grid grid-cols-2 md:grid-cols-3 gap-3">
     <div v-for="t in tarjetas" :key="t.k" class="bg-white rounded-2xl shadow-sm border p-4" :data-tile="t.k">
       <div class="flex items-center gap-2 text-[11px] font-bold uppercase text-slate-500"><span :class="['w-7 h-7 rounded-lg flex items-center justify-center', t.c]"><i :class="['fa-solid', t.i]"></i></span>{{ t.l }}</div>
       <div class="mt-2 text-3xl font-black text-slate-800 leading-none">{{ t.v }}<span class="text-base font-bold text-slate-400 ml-0.5">{{ t.u }}</span></div>
@@ -149,7 +149,9 @@ export default {
     const hayHist = computed(() => K.dispHistorica.value.meses.some(m => m.disp != null && m.dias >= 1));
 
     const tarjetas = computed(() => [
-      { k: 'disp', l: 'Disponibilidad', i: 'fa-circle-check', c: 'bg-emerald-100 text-emerald-700', v: fmt(K.flota.value.disponibilidad), u: '%', n: 'Operativos + disponibles hoy' },
+      // 2026-12-01: disponibilidad igual que COMPITE (operacional y comercial / Ready to Rent), sin equipos a la venta
+      { k: 'dispOp', l: 'Disp. operacional', i: 'fa-circle-check', c: 'bg-emerald-100 text-emerald-700', v: fmt(K.flota.value.dispOperacional), u: '%', n: `${K.flota.value.operativos} de ${K.flota.value.activos} activos operativos (trabajando + disponibles + traslado)` },
+      { k: 'dispCom', l: 'Disp. comercial (Ready to Rent)', i: 'fa-key', c: 'bg-teal-100 text-teal-700', v: fmt(K.flota.value.dispComercial), u: '%', n: `${K.flota.value.cuenta.Disponible || 0} disponibles de ${K.flota.value.baseComercial} activos sin trabajando` },
       { k: 'util', l: 'Utilización', i: 'fa-person-digging', c: 'bg-sky-100 text-sky-700', v: fmt(K.flota.value.utilizacion), u: '%', n: `${K.flota.value.cuenta.Operativo || 0} de ${K.flota.value.total} trabajando` },
       { k: 'prev', l: 'Preventivo', i: 'fa-calendar-check', c: 'bg-emerald-100 text-emerald-700', v: fmt(K.mantencion.value.pctPrev), u: '%', n: `${K.mantencion.value.preventivas} de ${K.mantencion.value.total} intervenciones` },
       { k: 'mtbf', l: 'MTBF', i: 'fa-heart-pulse', c: 'bg-violet-100 text-violet-700', v: fmt(K.confiabilidad.value.mtbf), u: ' h', n: 'Horas promedio entre fallas' },

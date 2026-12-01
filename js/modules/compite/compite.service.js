@@ -107,6 +107,16 @@ export const textoDetalle = (ind, det) => {
   const P = det.programas || [];
   return P.length ? P.map(p => `${p.programa}: ${p.realizados}/${p.total} = ${formatoPct(p.pct)}`).join('\n') + (P.length > 1 ? `\nPromedio: ${formatoPct(det.valor)}` : '') : 'Sin programas vigentes';
 };
+/** Números cortos del cálculo (para mostrar al lado del %): "52 / 89 equipos", "24 / 34 · 3 programas". */
+export const numerosDe = (ind, det) => {
+  if (!det) return '';
+  if (ind.auto === 'DISPONIBILIDAD') return det.total != null ? `${det.disponibles} / ${det.total} equipos` : '';
+  if (ind.auto === 'DISP_OPERACIONAL') return det.total != null ? `${det.operativos} / ${det.total} equipos` : '';
+  const P = det.programas || [];
+  if (!P.length) return 'sin programas';
+  const r = P.reduce((s, p) => s + (p.realizados || 0), 0), t = P.reduce((s, p) => s + (p.total || 0), 0);
+  return `${r} / ${t} equipos · ${P.length} programa${P.length === 1 ? '' : 's'}`;
+};
 /** Admin general: congela AHORA la semana actual (el viernes se congela solo). */
 export const congelarAhora = async () => {
   if (!confirm('¿Congelar ahora los indicadores automáticos de esta semana?\n(El viernes se vuelven a congelar solos con el dato de ese día.)')) return;
@@ -282,10 +292,10 @@ export const resumenIndicadores = computed(() => indicadores.value.map(ind => {
   const con = S.map(s => ({ s, v: valorDe(ind.id, s.fecha) })).filter(x => x.v && x.v.valor !== null && x.v.valor !== '');
   const ult = con[con.length - 1];
   return {
-    ind, ultimo: ult ? Number(ult.v.valor) : null, semana: ult ? ult.s.label : '',
+    ind, ultimo: ult ? Number(ult.v.valor) : null, semana: ult ? ult.s.label : '', ultimoNum: ult && ult.v.auto ? numerosDe(ind, ult.v.detalle) : '',
     reportadas: con.length, transcurridas: S.filter(s => deISO(s.fecha) <= hoy()).length,
     cumple: ult ? cumple(ind, ult.v.valor) : null,
-    vivo: vivoDe(ind), vivoCumple: vivoDe(ind) ? cumple(ind, vivoDe(ind).valor) : null
+    vivo: vivoDe(ind), vivoNum: numerosDe(ind, vivoDe(ind)), vivoCumple: vivoDe(ind) ? cumple(ind, vivoDe(ind).valor) : null
   };
 }));
 

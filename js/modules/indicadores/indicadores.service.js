@@ -90,6 +90,12 @@ export const flota = computed(() => {
   return {
     total: n, cuenta,
     disponibilidad: pct(cuenta.Operativo + cuenta.Disponible, n),
+    // 2026-12-01: mismas definiciones que COMPITE (sql/compite_disponibilidad.sql), sin equipos a la venta
+    activos: n - (cuenta.Venta || 0),
+    operativos: (cuenta.Operativo || 0) + (cuenta.Disponible || 0) + (cuenta['En Traslado'] || 0),
+    dispOperacional: pct((cuenta.Operativo || 0) + (cuenta.Disponible || 0) + (cuenta['En Traslado'] || 0), n - (cuenta.Venta || 0)),   // operativos ÷ activos
+    baseComercial: n - (cuenta.Venta || 0) - (cuenta.Operativo || 0),
+    dispComercial: pct(cuenta.Disponible || 0, n - (cuenta.Venta || 0) - (cuenta.Operativo || 0)),   // Ready to Rent: disponibles ÷ activos sin los trabajando
     utilizacion: pct(cuenta.Operativo, n),
     gps: pct(conGps, n),
     porTipo: Object.values(porTipo).map(o => ({ ...o, util: pct(o.operativo, o.total), disp: pct(o.operativo + o.disponible, o.total) })).sort((a, b) => b.total - a.total)
@@ -274,7 +280,7 @@ export const exportarKPIExcel = () => {
   const f = flota.value, m = mantencion.value, c = confiabilidad.value, t = taller.value, r = repuestos.value, l = logistica.value, e = estandar.value;
   hoja('Resumen', [
     ['Período', `${filtro.value.desde} a ${filtro.value.hasta}`], ['Empresa', filtro.value.empresa || 'Todas'], ['Tipo de equipo', filtro.value.tipo || 'Todos'],
-    ['Equipos', f.total], ['Disponibilidad física (%)', f.disponibilidad], ['Utilización (%)', f.utilizacion], ['Equipos con GPS (%)', f.gps],
+    ['Equipos', f.total], ['Disponibilidad operacional (%) · operativos ÷ activos', f.dispOperacional], ['Disponibilidad comercial / Ready to Rent (%) · disponibles ÷ activos sin trabajando', f.dispComercial], ['Disponibilidad física (%)', f.disponibilidad], ['Utilización (%)', f.utilizacion], ['Equipos con GPS (%)', f.gps],
     ['Intervenciones del período', m.total], ['Preventivo (%)', m.pctPrev], ['Horas-hombre', m.totalHH],
     ['MTBF (horas)', c.mtbf], ['MTTR (horas por correctiva)', c.mttrHoras], ['Días promedio en taller', t.diasProm], ['Salidas con faltantes (%)', t.pctFaltantes],
     ['Repuestos abiertos', r.abiertos], ['Espera promedio repuestos (días)', r.esperaProm], ['Gasto OC del período', r.costoTotal],
