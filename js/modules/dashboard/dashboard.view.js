@@ -6,9 +6,10 @@ import { comunes } from '../../core/comunes.js';
 import { dbEquipos, dbIntervenciones, currentTab, datosVersion } from '../../core/store.js';
 import { esEquipoCritico, esAnualVencida, esAnualProxima, esAlertaRoja } from '../../core/horometros.js';
 import { countEstado, filtrarPorEstado } from '../inventario/inventario.service.js';
-import { esEquipoOtros } from '../inventario/inventario.mapper.js';   // AFI OTROS no cuenta (2026-11-24)
+import { esEquipoOtros } from '../inventario/inventario.mapper.js';
+import { rutaDe } from '../areas/areas.service.js';   // alertas por locación (2026-12-01)   // AFI OTROS no cuenta (2026-11-24)
 
-const { computed, onMounted, onBeforeUnmount, watch, nextTick } = Vue;
+const { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } = Vue;
 
 export default {
   name: 'DashboardView',
@@ -20,6 +21,24 @@ export default {
 
     const equiposCriticosDashboard = computed(() => dbEquipos.value.filter(esEquipoCritico)
       .sort((a, b) => Number(esAlertaRoja(b.horometros)) - Number(esAlertaRoja(a.horometros))));
+
+    // 2026-12-01: alertas separadas por LOCACIÓN (Áreas: empresa › área › sector › locación; si no tiene, la ubicación escrita)
+    const locAlerta = ref('');            // '' = todas
+    const gruposAbiertos = ref({});       // locación → abierto/cerrado
+    const alertasPorLocacion = computed(() => {
+      const m = new Map();
+      equiposCriticosDashboard.value.forEach(eq => {
+        const r = eq.locacionId != null ? rutaDe(eq.locacionId) : {};
+        const k = r.locacion ? 'L' + r.locacion.id : 'U' + (String(eq.ubicacion || '').trim().toUpperCase() || 'SIN UBICACIÓN');
+        if (!m.has(k)) m.set(k, { k, nombre: r.locacion ? r.locacion.nombre : (String(eq.ubicacion || '').trim() || 'Sin ubicación'), ruta: r.locacion ? [r.empresa?.nombre, r.area?.nombre, r.sector?.nombre].filter(Boolean).join(' › ') : (r.locacion === undefined && eq.empresaArriendo ? eq.empresaArriendo : ''), equipos: [] });
+        m.get(k).equipos.push(eq);
+      });
+      return [...m.values()].map(g => ({ ...g, pasadas: g.equipos.filter(e => esAlertaRoja(e.horometros)).length }))
+        .sort((a, b) => b.pasadas - a.pasadas || b.equipos.length - a.equipos.length || a.nombre.localeCompare(b.nombre));
+    });
+    const gruposVisibles = computed(() => alertasPorLocacion.value.filter(g => !locAlerta.value || g.k === locAlerta.value));
+    const grupoAbierto = (g) => gruposAbiertos.value[g.k] !== false;
+    const alternarGrupo = (g) => { gruposAbiertos.value = { ...gruposAbiertos.value, [g.k]: !grupoAbierto(g) }; };
 
     const resumenKPIs = computed(() => [
       { Metrica: "Total Flota", Valor: dbEquipos.value.filter(e => !esEquipoOtros(e)).length },
@@ -85,6 +104,6 @@ export default {
     onBeforeUnmount(destruir);
 
     const totalFlota = computed(() => dbEquipos.value.filter(e => !esEquipoOtros(e)).length);
-    return { ...comunes(), countEstado, totalFlota, equiposCriticosDashboard, resumenKPIs, filtrarYIrAInventario, renderCharts };
+    return { ...comunes(), countEstado, totalFlota, equiposCriticosDashboard, locAlerta, alertasPorLocacion, gruposVisibles, grupoAbierto, alternarGrupo, resumenKPIs, filtrarYIrAInventario, renderCharts };
   }
 };
