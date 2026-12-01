@@ -18,7 +18,9 @@ export default /* html */ `
       <button v-for="g in alertasPorLocacion" :key="g.k" @click="locAlerta = locAlerta === g.k ? '' : g.k" :class="['px-2.5 py-1 rounded-full text-[10px] font-bold border', locAlerta === g.k ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-600 border-slate-300']"><i class="fa-solid fa-location-dot mr-1"></i>{{ g.nombre }} <span :class="g.pasadas ? 'text-rose-500' : 'text-amber-500'">({{ g.equipos.length }})</span></button>
     </div>
     <div class="max-h-[32rem] overflow-y-auto pr-1 space-y-3">
-     <div v-for="g in gruposVisibles" :key="g.k" class="border border-slate-200 rounded-xl overflow-hidden">
+     <template v-for="(g, i) in gruposVisibles" :key="g.k">
+     <div v-if="g.frc && (i === 0 || !gruposVisibles[i - 1].frc)" class="text-[10px] font-bold uppercase text-slate-400 pt-1"><i class="fa-solid fa-house-flag mr-1"></i>FRC y sin ubicación</div>
+     <div class="border border-slate-200 rounded-xl overflow-hidden" :class="g.frc ? 'opacity-90' : ''">
       <button @click="alternarGrupo(g)" class="w-full flex flex-wrap items-center gap-2 px-3 py-2 bg-slate-50 hover:bg-slate-100 text-left">
         <i class="fa-solid fa-location-dot text-emerald-600"></i><b class="text-xs text-slate-800 uppercase">{{ g.nombre }}</b>
         <span v-if="g.ruta" class="text-[10px] text-slate-500">{{ g.ruta }}</span>
@@ -51,6 +53,7 @@ export default /* html */ `
       </div>
     </div>
      </div>
+     </template>
       <div v-if="equiposCriticosDashboard.length === 0" class="col-span-full text-center py-6 text-slate-400 text-xs font-bold">
         ¡Excelente! No hay equipos pasados ni próximos a mantención en este momento. Todos están al día.
       </div>

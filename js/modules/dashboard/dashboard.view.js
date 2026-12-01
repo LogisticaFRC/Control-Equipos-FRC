@@ -33,8 +33,10 @@ export default {
         if (!m.has(k)) m.set(k, { k, nombre: r.locacion ? r.locacion.nombre : (String(eq.ubicacion || '').trim() || 'Sin ubicación'), ruta: r.locacion ? [r.empresa?.nombre, r.area?.nombre, r.sector?.nombre].filter(Boolean).join(' › ') : (r.locacion === undefined && eq.empresaArriendo ? eq.empresaArriendo : ''), equipos: [] });
         m.get(k).equipos.push(eq);
       });
-      return [...m.values()].map(g => ({ ...g, pasadas: g.equipos.filter(e => esAlertaRoja(e.horometros)).length }))
-        .sort((a, b) => b.pasadas - a.pasadas || b.equipos.length - a.equipos.length || a.nombre.localeCompare(b.nombre));
+      // Abajo: lo de FRC (taller, bodega, empresa FRC) y lo que no tiene ubicación · arriba: Codelco y demás clientes
+      const esFRC = (g) => /\bFRC\b|FAST\s*RENTAL/i.test(`${g.nombre} ${g.ruta}`) || g.k === 'USIN UBICACIÓN';
+      return [...m.values()].map(g => ({ ...g, frc: esFRC(g), pasadas: g.equipos.filter(e => esAlertaRoja(e.horometros)).length }))
+        .sort((a, b) => Number(a.frc) - Number(b.frc) || b.pasadas - a.pasadas || b.equipos.length - a.equipos.length || a.nombre.localeCompare(b.nombre));
     });
     const gruposVisibles = computed(() => alertasPorLocacion.value.filter(g => !locAlerta.value || g.k === locAlerta.value));
     const grupoAbierto = (g) => gruposAbiertos.value[g.k] !== false;
