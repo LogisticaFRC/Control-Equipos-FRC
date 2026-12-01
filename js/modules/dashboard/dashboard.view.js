@@ -39,7 +39,7 @@ export default {
         .sort((a, b) => Number(a.frc) - Number(b.frc) || b.pasadas - a.pasadas || b.equipos.length - a.equipos.length || a.nombre.localeCompare(b.nombre));
     });
     const gruposVisibles = computed(() => alertasPorLocacion.value.filter(g => !locAlerta.value || g.k === locAlerta.value));
-    const grupoAbierto = (g) => gruposAbiertos.value[g.k] !== false;
+    const grupoAbierto = (g) => gruposAbiertos.value[g.k] === true;   // cerrados al entrar: se abren con un clic
     const alternarGrupo = (g) => { gruposAbiertos.value = { ...gruposAbiertos.value, [g.k]: !grupoAbierto(g) }; };
 
     const resumenKPIs = computed(() => [
