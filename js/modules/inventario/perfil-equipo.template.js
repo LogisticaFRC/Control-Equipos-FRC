@@ -31,6 +31,9 @@ export default /* html */ `
       <div class="bg-white px-3 py-2"><span class="block text-[9px] font-bold uppercase text-slate-500">Gastado en OC</span><b class="text-sm text-teal-800">{{ fmtCLP(totalOCEquipo(perfilEquipo.afi)) }}</b></div>
     </div>
 
+    <!-- Aviso OT abiertas (OT Terreno con fallas abiertas y OT del módulo) · 2026-12-01 -->
+    <ot-abiertas-equipo v-if="perfilEquipo.afi" :afi="perfilEquipo.afi"></ot-abiertas-equipo>
+
     <!-- Pestañas -->
     <div class="shrink-0 flex gap-1 px-4 pt-2 border-b border-slate-300 bg-slate-100 overflow-x-auto overflow-y-hidden">
       <button v-for="t in tabsPerfil" :key="t.k" @click="perfilTab = t.k"

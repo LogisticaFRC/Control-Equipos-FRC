@@ -21,7 +21,8 @@ import { costoModelo, proyeccionEquipo, horasProyeccion, cargarConfigCostos, con
 import MotorEquipo from './motor-equipo.view.js';
 import HorometroLog from './horometro-log.view.js';   // historial de horómetro, solo Admin general (2026-11-27)   // pestaña Motor y fabricante (2026-11-19)
 import EstandarEquipo from '../estandarizacion/estandar-perfil.view.js';   // pestaña Estandarización (2026-11-18)
-import OtsEquipo, { otsAbiertasDelEquipo } from './ots-equipo.view.js';   // pestaña OT asignadas (2026-11-17)
+import OtsEquipo, { otsAbiertasDelEquipo } from './ots-equipo.view.js';
+import OtAbiertasEquipo from './ot-abiertas-equipo.view.js';   // aviso de OT abiertas arriba del perfil (2026-12-01)   // pestaña OT asignadas (2026-11-17)
 import { fmtCLP, irAOC, ocsDelEquipo, totalOCEquipo, detalleOCsMantencion, totalOCMantencion, mantencionesDeOC } from '../oc/oc.service.js';
 import { TiemposEquipo } from '../indicadores/tiempos.view.js';   // tiempo promedio por actividad del equipo (2026-11-18)
 
@@ -29,7 +30,7 @@ const { onMounted, onBeforeUnmount, watch, nextTick, computed, ref } = Vue;
 
 export default {
   name: 'PerfilEquipo',
-  components: { OtsEquipo, EstandarEquipo, TiemposEquipo, MotorEquipo, HorometroLog },
+  components: { OtsEquipo, OtAbiertasEquipo, EstandarEquipo, TiemposEquipo, MotorEquipo, HorometroLog },
   template,
   setup() {
     let chartCausas = null, chartTipos = null;

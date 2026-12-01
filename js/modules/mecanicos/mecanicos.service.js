@@ -21,7 +21,7 @@ import { esVehiculo, empresaDe, EMPRESA_TALLER } from '../inventario/inventario.
 import { logoDataURL } from '../../core/excel.js';
 import { listaCausas } from '../historial/historial.service.js';
 import { ACEITES } from '../historial/historial.mapper.js';
-import { naveDeAfi } from '../taller/taller.service.js';   // TALLER: solo equipos en nave (2026-11-17)
+import { naveDeAfi, TABLA_PROBLEMAS } from '../taller/taller.service.js';   // TALLER: solo equipos en nave (2026-11-17)
 import { crearFallasDeInspeccion, marcarFallaReparada, fallaPorId, textoFalla, asegurarFallas, SQL_FALLAS, dbProblemasRef } from './fallas-equipo.js';   // 2026-11-18
 import * as OFF from '../../core/offline.js';   // SIN INTERNET (2026-11-19)
 import { pautaDeEquipo, pautaVacia, hojaPauta, resumenPauta } from './pautas.js';   // PAUTAS DE MANTENCIÓN (2026-11-26)
@@ -729,11 +729,51 @@ const imagenDataURL = (url) => new Promise((ok, mal) => {
   img.src = url;
 });
 /** Genera el PDF (hoja de intervención + registro de bloqueo si corresponde). Devuelve un Blob. */
+/** 2026-12-01: OT Terreno de origen de una PAUTA (r.modo REPARACION con falla) → HTML de la OT con aviso de cierre por mantención. */
+const paginaOTT = async (r, logo) => {
+  if (!(r.modo === 'REPARACION' && (r.levantamiento_id || r.falla_id))) return '';
+  try {
+    let lev = levantamientoDe(r);
+    if (!lev || lev.noCargado) {
+      const id = r.levantamiento_id || (lev && lev.id);
+      lev = id ? await sb(supabaseClient.from(TABLA_MEC).select('*').eq('id', id).maybeSingle()) : null;
+    }
+    if (!lev) return '';
+    let prob = [];
+    try { prob = await sb(supabaseClient.from(TABLA_PROBLEMAS).select('id,estado').eq('intervencion_id', lev.id)) || []; } catch (_) { /* sin estados */ }
+    const fallas = (lev.fallas || []).map(i => {
+      const p = prob.find(x => String(x.id) === String(i.id));
+      const est = i.id && String(i.id) === String(r.falla_id) ? 'MANTENCIÓN' : p && p.estado === 'REPARADO' ? 'REPARADA' : 'ABIERTA';
+      return { ...i, _estado: est };
+    });
+    const abiertas = fallas.filter(i => i._estado === 'ABIERTA').length;
+    const pa = r.pauta || {};
+    const tipoMant = pa.tipo_mant === 'PREVENTIVA' && pa.frecuencia ? `preventiva ${pa.frecuencia} hrs` : String(pa.tipo_mant || 'preventiva').toLowerCase();
+    const fz = (s) => { const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[3]}-${m[2]}-${m[1]}` : ''; };
+    const e = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const aviso = `<div style="width:${ANCHO_VERTICAL}px;box-sizing:border-box;padding:16px 30px 0;font-family:Arial,Helvetica,sans-serif;background:#fff">
+  <div style="border:2px solid #0f7a3d;border-radius:8px;background:#ecfdf5;padding:8px 14px 12px;color:#0f172a">
+    <div style="font-size:15px;font-weight:900;color:#0f7a3d">OT TERRENO OTT-${e(r.ot_fallas_folio || lev.folio_falla || lev.id)} · SE REALIZÓ UNA MANTENCIÓN</div>
+    <div style="font-size:11px;margin-top:3px">La falla <b>"${e(r.falla_texto || '')}"</b> de esta OT se atendió con una <b>pauta de mantención ${e(tipoMant)}</b> el <b>${fz(r.fecha)}</b> (report N° ${e(r.id || '')}${r.horometro ? ' · horómetro ' + Number(r.horometro).toLocaleString('es-CL') : ''}).</div>
+    <div style="font-size:10.5px;margin-top:3px;color:#334155">${abiertas ? `Quedan <b style="color:#b45309">${abiertas} falla(s) abierta(s)</b> en esta OT.` : 'Con esto la OT no tiene fallas abiertas.'} En la página siguiente va el report de la mantención.</div>
+  </div></div>`;
+    return `<div style="width:${ANCHO_VERTICAL}px;background:#fff">${aviso}${hojaIntervencion({ ...lev, fallas }, logo)}</div>`;   // un solo elemento (renderHTML toma el primero)
+  } catch (err) { console.warn('[Mecánicos] OT de la pauta no agregada al PDF', err); return ''; }
+};
 export const generarPDF = async (r) => {
   const { html2canvas, jsPDF } = await libsPDF();
   const logo = (await logoDataURL())?.url || '';
   const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   if (r.tipo === 'MANTENCION') {   // PAUTA DE MANTENCIÓN (2026-11-27): siempre UNA hoja A4, sin cortes (se achica si no cabe y se centra)
+    // 2026-12-01: pauta hecha desde una OT Terreno → primero la OT (con aviso "cerrada con mantención"), luego la pauta
+    const ott = await paginaOTT(r, logo);
+    if (ott) {
+      const co = await renderHTML(ott, ANCHO_VERTICAL, html2canvas);
+      let wo = 210, ho = co.height * 210 / co.width;
+      if (ho > 297) { wo = 210 * 297 / ho; ho = 297; }
+      pdf.addImage(co.toDataURL('image/jpeg', 0.92), 'JPEG', (210 - wo) / 2, 0, wo, ho);
+      pdf.addPage('a4', 'portrait');
+    }
     const c = await renderHTML(hojaPauta(r, logo, ANCHO_VERTICAL), ANCHO_VERTICAL, html2canvas);
     let w = 210, h = c.height * 210 / c.width;
     if (h > 297) { w = 210 * 297 / h; h = 297; }
