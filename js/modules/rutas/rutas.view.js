@@ -1,353 +1,352 @@
 // =====================================================================
-// OPERACIONES · CALCULADOR DE RUTA DE MECÁNICOS (2026-12-02)
-// Estima cuánto se demora una salida: base Fast Rental → locaciones (Áreas y Locaciones, bd_locaciones)
-// → actividades (tiempo promedio del Historial, igual que KPI "Tiempo promedio por actividad") → regreso.
-// Distancia por camino: OSRM (OpenStreetMap); si no responde, línea recta × factor de camino.
-// Tiempo de viaje = km ÷ velocidad (ajustable). Las coordenadas se toman de la locación; si no tiene,
-// del SECTOR (3er nivel, ej. "COLÓN"), luego del área y la empresa.
-// Pestaña "Referenciar": propone coordenadas para los sectores sin georreferencia (lista conocida +
-// búsqueda en OpenStreetMap) y se confirman con Google Maps antes de guardar.
+// OPERACIONES · RUTAS DE MECÁNICOS (2026-12-02)
+// Pestañas: SIMULADOR (prueba, no guarda) · REGISTRAR RUTA (por día: se eligen las camionetas y se
+// arma la ruta de cada una → bd_rutas) · RUTAS DEL DÍA (informe + mapa de todas, imprimible) ·
+// REFERENCIAR LUGARES (coordenadas por sector).
+// Núcleo: rutas.core.js · mapa con reproducción: rutas-mapa.view.js · editor: rutas-editor.view.js
+// Requiere sql/rutas.sql (Registrar / Rutas del día) y sql/areas_georef.sql (coordenadas).
 // =====================================================================
 import { supabaseClient, sb, errMsg } from '../../core/supabase.js';
-import { dbLocaciones, dbEquipos, dbIntervenciones } from '../../core/store.js';
-import { minutosTrabajo, fmtMin } from '../../core/analisis-fallas.js';
+import { dbLocaciones, usuarioActivo } from '../../core/store.js';
+import { fmtMin } from '../../core/analisis-fallas.js';
+import { hoyISO, formatDateForDisplay } from '../../core/utils.js';
 import { TABLA_LOCACIONES, TIPOS } from '../areas/areas.mapper.js';
-import { nodo, parseGeo, equiposBajo } from '../areas/areas.service.js';
-import { actividadDe } from '../indicadores/tiempos.view.js';
+import { parseGeo } from '../areas/areas.service.js';
+import * as C from './rutas.core.js';
+import RutasMapa from './rutas-mapa.view.js';
+import RutaEditor from './rutas-editor.view.js';
+import ComboLista from './combo.view.js';
 
-const { ref, reactive, computed, watch, onMounted } = Vue;
-const up = (s) => String(s || '').trim().toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-const LS_BASE = 'frc_ruta_base';
-const LS_CFG = 'frc_ruta_cfg';
+const { ref, reactive, computed, watch } = Vue;
+const quien = () => { const u = usuarioActivo.value; return (u && (u.nombre || u.usuario)) || ''; };
+const copia = (x) => JSON.parse(JSON.stringify(x));
 
-/** Lugares conocidos (aprox., confirmar en Google Maps antes de guardar). */
-export const LUGARES_CONOCIDOS = [
-  { k: ['COLON'], nombre: 'Colón (El Teniente)', lat: -34.0872, lng: -70.4533, fuente: 'Estación DMC Colón' },
-  { k: ['SEWELL'], nombre: 'Sewell', lat: -34.0833, lng: -70.3833, fuente: 'aprox.' },
-  { k: ['CALETONES'], nombre: 'Caletones', lat: -34.1080, lng: -70.4480, fuente: 'aprox.' },
-  { k: ['COYA'], nombre: 'Coya', lat: -34.2000, lng: -70.5500, fuente: 'aprox.' },
-  { k: ['MACHALI'], nombre: 'Machalí', lat: -34.1800, lng: -70.6500, fuente: 'aprox.' },
-  { k: ['RANCAGUA'], nombre: 'Rancagua', lat: -34.1700, lng: -70.7400, fuente: 'aprox.' }
-];
-
-// ---------- distancia ----------
-const R = 6371;
-const rad = (g) => (g * Math.PI) / 180;
-export const kmRecta = (a, b) => {
-  const dLat = rad(b.lat - a.lat), dLng = rad(b.lng - a.lng);
-  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
-  return 2 * R * Math.asin(Math.sqrt(h));
+// ---------- tarjeta de una ruta (resumen + itinerario) ----------
+const RutaResumen = {
+  name: 'RutaResumen',
+  props: { it: Object, cfg: Object, calculando: Boolean, porCamino: Boolean, tramos: Array, puntos: Array, mini: Boolean },
+  setup(props) {
+    const link = computed(() => (props.puntos ? 'https://www.google.com/maps/dir/' + props.puntos.map(p => `${p.lat},${p.lng}`).join('/') : ''));
+    const compara = computed(() => (props.it ? [30, 40, 50, 60, 70, 80, 90].map(v => ({ v, viaje: props.it.filas.filter(f => f.tipo === 'VIAJE').reduce((s, f) => s + Math.round(f.km / v * 60), 0) })) : []));
+    return { link, compara, fmtMin, reloj: C.reloj, minActs: C.minActs };
+  },
+  template: `
+  <div v-if="it" class="space-y-3 text-xs">
+    <div class="grid grid-cols-2 md:grid-cols-5 gap-2">
+      <div class="rounded-xl bg-slate-800 text-white p-3"><div class="text-[10px] uppercase opacity-70">Total salida</div><div class="text-2xl font-black">{{ fmtMin(it.total) }}</div></div>
+      <div class="rounded-xl bg-sky-50 border border-sky-200 p-3"><div class="text-[10px] uppercase text-sky-700">Viaje ida + vuelta</div><div class="text-xl font-black text-sky-900">{{ fmtMin(it.viaje) }}</div><div class="text-sky-700">{{ it.km }} km a {{ cfg.vel }} km/h</div></div>
+      <div class="rounded-xl bg-amber-50 border border-amber-200 p-3"><div class="text-[10px] uppercase text-amber-700">En terreno</div><div class="text-xl font-black text-amber-900">{{ fmtMin(it.trabajo) }}</div><div class="text-amber-700">{{ cfg.tecnicos }} técnico(s)</div></div>
+      <div class="rounded-xl bg-emerald-50 border border-emerald-200 p-3"><div class="text-[10px] uppercase text-emerald-700">Salida → regreso</div><div class="text-xl font-black text-emerald-900">{{ reloj(it.salida) }} → {{ reloj(it.llegada) }}</div></div>
+      <a :href="link" target="_blank" class="rounded-xl border-2 border-blue-200 p-3 flex flex-col items-center justify-center text-blue-700 font-bold hover:bg-blue-50"><i class="fa-solid fa-map text-xl"></i>Comparar en Google Maps</a>
+    </div>
+    <p v-if="it.total > 720" class="bg-rose-50 border border-rose-200 text-rose-800 rounded-lg p-2 font-bold"><i class="fa-solid fa-triangle-exclamation mr-1"></i>La salida dura más de 12 horas: conviene repartir en 2 días o 2 camionetas.</p>
+    <p v-if="!porCamino" class="bg-amber-50 border border-amber-200 text-amber-800 rounded-lg p-2"><i class="fa-solid fa-circle-info mr-1"></i>No se pudo obtener el camino (OpenStreetMap): se usó línea recta × {{ cfg.factor }}. Corrige los km si los conoces.</p>
+    <table v-if="!mini" class="w-full">
+      <thead class="bg-slate-800 text-white text-[10px] uppercase"><tr><th class="p-2 w-28">Hora</th><th class="p-2 text-left">Etapa</th><th class="p-2 w-20">Km</th><th class="p-2 w-24">Tiempo</th><th class="p-2 text-left">Nota</th></tr></thead>
+      <tbody>
+        <tr v-for="(f, i) in it.filas" :key="i" :class="['border-t', f.tipo === 'VIAJE' ? 'bg-sky-50/40' : f.tipo === 'COLACION' ? 'bg-slate-50' : '']">
+          <td class="p-2 font-mono text-center">{{ reloj(f.ini) }}–{{ reloj(f.fin) }}</td>
+          <td class="p-2"><i :class="['fa-solid mr-1', f.tipo === 'VIAJE' ? 'fa-truck-pickup text-sky-600' : f.tipo === 'COLACION' ? 'fa-utensils text-slate-500' : 'fa-screwdriver-wrench text-amber-600']"></i>{{ f.texto }}
+            <div v-if="f.parada && f.parada.acts.length" class="text-[10px] text-slate-500 pl-5">{{ f.parada.acts.map(a => (a.cant > 1 ? a.cant + '× ' : '') + (a.nombre || 'actividad') + (a.afi ? ' (AFI ' + a.afi + ')' : '') + ' ' + fmtMin(a.min * (a.cant || 1))).join(' · ') }}</div></td>
+          <td class="p-2 text-center"><input v-if="f.tramo" v-model="f.tramo.ajuste" :placeholder="String(Math.round(f.tramo.km * 10) / 10)" class="w-16 border rounded px-1 text-center" title="Corrige los km si conoces el camino"></td>
+          <td class="p-2 text-center font-bold">{{ fmtMin(f.min) }}</td>
+          <td class="p-2 text-[10px] text-slate-500">{{ f.tipo === 'VIAJE' ? f.fuente : f.parada ? fmtMin(minActs(f.parada)) + ' de actividades' + (cfg.tecnicos > 1 ? ' ÷ ' + cfg.tecnicos + ' técnicos' : '') + ' + ' + cfg.fijoParada + ' min fijo' : '' }}</td>
+        </tr>
+      </tbody>
+    </table>
+    <div v-if="!mini"><div class="font-black uppercase text-slate-600 mb-1">Viaje según velocidad</div>
+      <div class="grid grid-cols-4 md:grid-cols-7 gap-2">
+        <button v-for="c in compara" :key="c.v" @click="cfg.vel = c.v" :class="['rounded-lg border p-2 text-center', c.v === cfg.vel ? 'border-amber-500 bg-amber-50' : 'bg-white']"><div class="font-bold">{{ c.v }} km/h</div><div class="text-slate-600">{{ fmtMin(c.viaje) }}</div><div class="text-[10px] text-slate-400">total {{ fmtMin(it.total - it.viaje + c.viaje) }}</div></button>
+      </div></div>
+  </div>
+  <div v-else-if="calculando" class="text-center text-slate-500 py-4 text-sm"><i class="fa-solid fa-spinner fa-spin mr-1"></i>Calculando ruta…</div>`
 };
-const cacheOsrm = new Map();
-/** Kilómetros por camino de cada tramo (OSRM). Devuelve null si no responde. */
-const kmCamino = async (pts) => {
-  const clave = pts.map(p => `${p.lng.toFixed(5)},${p.lat.toFixed(5)}`).join(';');
-  if (cacheOsrm.has(clave)) return cacheOsrm.get(clave);
-  try {
-    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 8000);
-    const r = await fetch(`https://router.project-osrm.org/route/v1/driving/${clave}?overview=false`, { signal: ctl.signal });
-    clearTimeout(t);
-    const j = await r.json();
-    if (j.code !== 'Ok' || !j.routes?.[0]) return null;
-    const legs = j.routes[0].legs.map(l => l.distance / 1000);
-    cacheOsrm.set(clave, legs);
-    return legs;
-  } catch (_) { return null; }
+
+// ---------- supuestos ----------
+const Supuestos = {
+  name: 'Supuestos', props: { cfg: Object, sinHora: Boolean },
+  template: `
+  <div class="grid grid-cols-2 md:grid-cols-6 gap-3 text-xs">
+    <label class="block col-span-2"><span class="font-bold text-slate-600">Velocidad promedio: <b class="text-base text-slate-900">{{ cfg.vel }} km/h</b></span><input type="range" min="15" max="110" step="5" v-model.number="cfg.vel" class="w-full accent-amber-500 mt-1"></label>
+    <label v-if="!sinHora" class="block"><span class="font-bold text-slate-600">Hora de salida</span><input type="time" v-model="cfg.salida" class="mt-1 w-full border rounded-lg px-2 py-1.5"></label>
+    <label class="block"><span class="font-bold text-slate-600">Técnicos</span><input type="number" min="1" v-model.number="cfg.tecnicos" class="mt-1 w-full border rounded-lg px-2 py-1.5"></label>
+    <label class="block"><span class="font-bold text-slate-600">Fijo por parada (min)</span><input type="number" min="0" v-model.number="cfg.fijoParada" class="mt-1 w-full border rounded-lg px-2 py-1.5" title="Control de acceso, charla, permisos, estacionar…"></label>
+    <label class="block"><span class="font-bold text-slate-600">Colación (min)</span><input type="number" min="0" v-model.number="cfg.colacion" class="mt-1 w-full border rounded-lg px-2 py-1.5"></label>
+  </div>`
 };
 
-// ---------- coordenadas de un nodo (propias o de un nivel superior) ----------
-const conGeo = (n) => n && Number.isFinite(n.lat) && Number.isFinite(n.lng);
-export const geoDe = (id) => {
-  let n = nodo(id);
-  while (n) {
-    if (conGeo(n)) return { lat: n.lat, lng: n.lng, de: n };
-    n = nodo(n.padreId);
-  }
-  return null;
+// ---------- ruta de una camioneta en Registrar ----------
+const RutaCamioneta = {
+  name: 'RutaCamioneta', components: { RutaEditor, RutaResumen, Supuestos },
+  props: { r: Object, color: String },
+  emits: ['quitar', 'referenciar', 'cambio'],
+  setup(props, { emit }) {
+    const paradas = computed(() => props.r.paradas);
+    const R = C.usarRuta(paradas, props.r.cfg);
+    watch(() => R.it.value, (it) => { props.r._it = it; props.r._pts = R.puntos.value; props.r._tramos = R.tramos.value; emit('cambio'); });
+    const abierto = ref(true);
+    return { ...R, abierto, fmtMin, reloj: C.reloj };
+  },
+  template: `
+  <div class="bg-white rounded-2xl border-2 shadow-sm" :style="{ borderColor: color }">
+    <div class="flex flex-wrap items-center gap-3 px-4 py-3 border-b" :style="{ background: color + '14' }">
+      <span class="w-9 h-9 rounded-xl text-white flex items-center justify-center" :style="{ background: color }"><i class="fa-solid fa-truck-pickup"></i></span>
+      <div><b class="text-base text-slate-800">{{ r.camioneta }}</b><div class="text-[11px] text-slate-500">{{ r._veh }}</div></div>
+      <input v-model="r.conductor" class="border rounded-lg px-2 py-1.5 text-xs w-44" placeholder="Conductor">
+      <input v-model="r.tecnicos" class="border rounded-lg px-2 py-1.5 text-xs flex-1 min-w-40" placeholder="Técnicos (nombres)">
+      <label class="text-xs font-bold text-slate-600 flex items-center gap-1">Salida<input type="time" v-model="r.cfg.salida" class="border rounded-lg px-2 py-1"></label>
+      <span v-if="it" class="text-xs font-bold text-slate-700">{{ fmtMin(it.total) }} · regreso {{ reloj(it.llegada) }}</span>
+      <button @click="abierto = !abierto" class="text-slate-500 px-1"><i :class="['fa-solid', abierto ? 'fa-chevron-up' : 'fa-chevron-down']"></i></button>
+      <button @click="$emit('quitar')" class="text-rose-600 px-1" title="Quitar camioneta del día"><i class="fa-solid fa-trash"></i></button>
+    </div>
+    <div v-show="abierto" class="p-4 space-y-4">
+      <supuestos :cfg="r.cfg" sin-hora></supuestos>
+      <ruta-editor :paradas="r.paradas" :cfg="r.cfg" @referenciar="$emit('referenciar')"></ruta-editor>
+      <ruta-resumen :it="it" :cfg="r.cfg" :calculando="calculando" :por-camino="porCamino" :puntos="puntos" mini></ruta-resumen>
+    </div>
+  </div>`
 };
-const rutaNombres = (id) => { const l = []; let n = nodo(id); while (n) { l.unshift(n.nombre); n = nodo(n.padreId); } return l; };
 
 export default {
   name: 'RutasView',
+  components: { RutasMapa, RutaEditor, RutaResumen, Supuestos, RutaCamioneta, ComboLista },
   setup() {
-    const vista = ref('CALC');   // CALC | REF
-    // ---------------- base ----------------
-    const baseGuardada = (() => { try { return JSON.parse(localStorage.getItem(LS_BASE) || 'null'); } catch (_) { return null; } })();
-    const nodoFrc = computed(() => dbLocaciones.value.find(n => conGeo(n) && /FAST RENTAL|^FRC\b|TALLER FRC|BASE FRC/.test(up(n.nombre))) || null);
-    const base = ref(baseGuardada);
+    const vista = ref('SIM');
+    // ---------- base ----------
     const baseTxt = ref('');
-    const baseActual = computed(() => base.value || (nodoFrc.value ? { lat: nodoFrc.value.lat, lng: nodoFrc.value.lng, nombre: nodoFrc.value.nombre } : null));
-    const fijarBase = () => {
-      const g = parseGeo(baseTxt.value);
-      if (!g) return alert('Pega el link de Google Maps de Fast Rental (o las coordenadas "-34.17, -70.74").');
-      base.value = { ...g, nombre: 'Fast Rental Chile' };
-      try { localStorage.setItem(LS_BASE, JSON.stringify(base.value)); } catch (_) { /* sin espacio */ }
-      baseTxt.value = '';
+    const fijarBase = () => { const g = parseGeo(baseTxt.value); if (!g) return alert('Pega el link de Google Maps de Fast Rental (o "-34.17, -70.74").'); C.fijarBase(g); baseTxt.value = ''; };
+
+    // ---------- SIMULADOR ----------
+    const cfgSim = reactive({ ...C.CFG_DEF });
+    const paradasSim = ref([]);
+    const SIM = C.usarRuta(paradasSim, cfgSim);
+    const rutasSim = computed(() => (SIM.it.value ? [{ id: 'sim', nombre: 'Camioneta de prueba', color: '#f59e0b', puntos: SIM.puntos.value, it: SIM.it.value }] : []));
+    const pasarARegistro = () => { vista.value = 'REG'; aviso.value = 'Elige la camioneta: la ruta del simulador se copiará a ella.'; copiarSim.value = true; };
+    const copiarSim = ref(false);
+
+    // ---------- REGISTRAR ----------
+    const fecha = ref(hoyISO());
+    const plan = ref([]);   // [{ id?, camioneta, _veh, conductor, tecnicos, cfg, paradas, estado }]
+    const cargando = ref(false), guardando = ref(false), faltaTabla = ref(false), aviso = ref('');
+    const borrados = ref([]);
+    const selCam = ref('');
+    const optCam = computed(() => C.camionetas.value.filter(c => !plan.value.some(p => p.camioneta === c.afi)).map(c => ({ v: c.afi, t: c.afi, sub: [c.tipo, c.marca, c.modelo].filter(Boolean).join(' '), grupo: c.esCam ? 'Camionetas' : 'Otros vehículos' })));
+    const vehDe = (pat) => { const c = C.camionetas.value.find(x => x.afi === pat); return c ? [c.tipo, c.marca, c.modelo].filter(Boolean).join(' ') : ''; };
+    const color = (i) => C.COLORES[i % C.COLORES.length];
+    const cargarDia = async (f, destino) => {
+      try { const rows = await sb(supabaseClient.from(C.TABLA_RUTAS).select('*').eq('fecha', f).order('camioneta')); faltaTabla.value = false; return rows || []; }
+      catch (e) { if (/bd_rutas|relation|does not exist|schema cache/i.test(errMsg(e))) faltaTabla.value = true; else alert('No se pudieron cargar las rutas: ' + errMsg(e)); return []; }
     };
-    // ---------------- configuración ----------------
-    const cfg = reactive(Object.assign({ vel: 60, factor: 1.35, salida: '08:00', tecnicos: 1, fijoParada: 15, colacion: 0 }, (() => { try { return JSON.parse(localStorage.getItem(LS_CFG) || '{}'); } catch (_) { return {}; } })()));
-    watch(cfg, () => { try { localStorage.setItem(LS_CFG, JSON.stringify(cfg)); } catch (_) { /* */ } }, { deep: true });
+    const aPlan = (row) => ({ id: row.id, camioneta: row.camioneta, _veh: vehDe(row.camioneta), conductor: row.conductor || '', tecnicos: row.tecnicos || '', cfg: reactive({ ...C.CFG_DEF, ...(row.cfg || {}) }), paradas: (row.paradas || []).map(p => ({ ...p, acts: p.acts || [] })), estado: row.estado || 'PLANIFICADA' });
+    const recargarPlan = async () => { cargando.value = true; borrados.value = []; plan.value = (await cargarDia(fecha.value)).map(aPlan); cargando.value = false; };
+    watch([fecha, vista], ([, v]) => { if (v === 'REG') recargarPlan(); });
+    const agregarCam = (o) => {
+      selCam.value = '';
+      const r = { camioneta: o.v, _veh: vehDe(o.v), conductor: '', tecnicos: '', cfg: reactive({ ...C.CFG_DEF }), paradas: [], estado: 'PLANIFICADA' };
+      if (copiarSim.value) { Object.assign(r.cfg, copia(cfgSim)); r.paradas = copia(paradasSim.value); copiarSim.value = false; aviso.value = ''; }
+      plan.value.push(r);
+    };
+    const quitarCam = (i) => { const r = plan.value[i]; if (!confirm(`¿Quitar la camioneta ${r.camioneta} de las rutas del ${formatDateForDisplay(fecha.value)}?`)) return; if (r.id) borrados.value.push(r.id); plan.value.splice(i, 1); };
+    const limpiar = (p) => p.map(x => ({ id: x.id, locId: x.locId, texto: x.texto, acts: x.acts.map(a => ({ nombre: a.nombre, afi: a.afi, cant: a.cant, min: a.min, sug: a.sug })) }));
+    const guardarDia = async () => {
+      if (!plan.value.length && !borrados.value.length) return alert('Agrega al menos una camioneta.');
+      const vacia = plan.value.find(r => !r.paradas.length); if (vacia) return alert(`La camioneta ${vacia.camioneta} no tiene lugares.`);
+      guardando.value = true;
+      try {
+        for (const id of borrados.value) await sb(supabaseClient.from(C.TABLA_RUTAS).delete().eq('id', id));
+        borrados.value = [];
+        for (const r of plan.value) {
+          const it = r._it;
+          const fila = { fecha: fecha.value, camioneta: r.camioneta, conductor: r.conductor || null, tecnicos: r.tecnicos || null, estado: r.estado || 'PLANIFICADA',
+            cfg: { ...copia(r.cfg), ajustes: (r._tramos || []).map(t => (t.ajuste === '' ? null : t.ajuste ?? null)) }, paradas: limpiar(r.paradas),
+            resumen: it ? { km: it.km, viaje: it.viaje, trabajo: it.trabajo, total: it.total, salida: C.reloj(it.salida), llegada: C.reloj(it.llegada), paradas: r.paradas.length } : null,
+            actualizado_por: quien(), updated_at: new Date().toISOString() };
+          if (r.id) await sb(supabaseClient.from(C.TABLA_RUTAS).update(fila).eq('id', r.id));
+          else { fila.creado_por = quien(); const [n] = await sb(supabaseClient.from(C.TABLA_RUTAS).insert(fila).select()); r.id = n && n.id; }
+        }
+        alert(`Rutas del ${formatDateForDisplay(fecha.value)} guardadas ✓`);
+      } catch (e) { alert(/bd_rutas|relation|schema cache/i.test(errMsg(e)) ? C.SQL_RUTAS : 'No se pudo guardar: ' + errMsg(e)); }
+      finally { guardando.value = false; }
+    };
+    const tick = ref(0);
+    const rutasPlan = computed(() => { void tick.value; return plan.value.map((r, i) => ({ id: r.camioneta, nombre: r.camioneta, color: color(i), puntos: r._pts, it: r._it })).filter(r => r.it); });
 
-    // ---------------- actividades (Historial) ----------------
-    const actividades = computed(() => {
-      const m = new Map();
-      dbIntervenciones.value.forEach(r => {
-        const min = minutosTrabajo(r); if (!(min > 0)) return;
-        const a = actividadDe(r, 'AUTO');
-        const tipo = up((dbEquipos.value.find(e => up(e.afi) === up(r.afi)) || {}).tipo);
-        if (!m.has(a)) m.set(a, { nombre: a, mins: [], porTipo: {} });
-        const g = m.get(a); g.mins.push(min); (g.porTipo[tipo] = g.porTipo[tipo] || []).push(min);
-      });
-      const prom = (l) => Math.round(l.reduce((s, v) => s + v, 0) / l.length);
-      return [...m.values()].map(g => ({ nombre: g.nombre, n: g.mins.length, prom: prom(g.mins), porTipo: Object.fromEntries(Object.entries(g.porTipo).map(([t, l]) => [t, { n: l.length, prom: prom(l) }])) }))
-        .sort((a, b) => b.n - a.n);
-    });
-    const actPorNombre = computed(() => new Map(actividades.value.map(a => [a.nombre, a])));
-    const minutosSugeridos = (nombre, afi) => {
-      const a = actPorNombre.value.get(nombre); if (!a) return null;
-      const tipo = up((dbEquipos.value.find(e => up(e.afi) === up(afi)) || {}).tipo);
-      const t = tipo && a.porTipo[tipo];
-      return t && t.n >= 2 ? { min: t.prom, txt: `promedio en ${tipo} (${t.n})` } : { min: a.prom, txt: `promedio general (${a.n})` };
+    // ---------- RUTAS DEL DÍA (informe) ----------
+    const fechaDia = ref(hoyISO());
+    const dia = ref([]); const cargandoDia = ref(false);
+    const verDia = async () => {
+      cargandoDia.value = true;
+      const rows = await cargarDia(fechaDia.value);
+      const out = [];
+      for (const [i, row] of rows.entries()) { const cfg = { ...C.CFG_DEF, ...(row.cfg || {}) }; const R = await C.calcularRuta(row.paradas || [], cfg); out.push({ row, cfg, color: color(i), ...R }); }
+      dia.value = out; cargandoDia.value = false;
+    };
+    watch([fechaDia, vista], ([, v]) => { if (v === 'DIA') verDia(); });
+    const rutasDia = computed(() => dia.value.filter(d => d.it).map(d => ({ id: d.row.id, nombre: d.row.camioneta, color: d.color, puntos: d.pts, it: d.it })));
+    const totDia = computed(() => ({ km: Math.round(dia.value.reduce((s, d) => s + (d.it ? d.it.km : 0), 0) * 10) / 10, paradas: dia.value.reduce((s, d) => s + (d.row.paradas || []).length, 0), trabajo: dia.value.reduce((s, d) => s + (d.it ? d.it.trabajo : 0), 0) }));
+    const marcar = async (d, estado) => { try { await sb(supabaseClient.from(C.TABLA_RUTAS).update({ estado, actualizado_por: quien(), updated_at: new Date().toISOString() }).eq('id', d.row.id)); d.row.estado = estado; } catch (e) { alert('No se pudo cambiar: ' + errMsg(e)); } };
+    const editarDia = () => { fecha.value = fechaDia.value; vista.value = 'REG'; };
+    const imprimir = () => {
+      const esc = (s) => String(s ?? '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+      const bloques = dia.value.map(d => `
+        <div class="cam" style="border-color:${d.color}"><div class="ch" style="background:${d.color}"><b>${esc(d.row.camioneta)}</b><span>${esc(vehDe(d.row.camioneta))}</span><span style="margin-left:auto">${d.it ? 'Salida ' + C.reloj(d.it.salida) + ' · Regreso ' + C.reloj(d.it.llegada) : ''}</span></div>
+        <div class="cb"><div class="kv"><div><small>Conductor</small>${esc(d.row.conductor || '—')}</div><div><small>Técnicos</small>${esc(d.row.tecnicos || '—')}</div><div><small>Km</small>${d.it ? d.it.km : '—'}</div><div><small>Viaje</small>${d.it ? fmtMin(d.it.viaje) : '—'}</div><div><small>En terreno</small>${d.it ? fmtMin(d.it.trabajo) : '—'}</div><div><small>Total</small><b>${d.it ? fmtMin(d.it.total) : '—'}</b></div></div>
+        <table><tr><th>Hora</th><th>Etapa</th><th>Km</th><th>Tiempo</th></tr>${d.it ? d.it.filas.map(f => `<tr class="${f.tipo}"><td>${C.reloj(f.ini)}–${C.reloj(f.fin)}</td><td>${f.tipo === 'VIAJE' ? '🚙 ' : f.tipo === 'COLACION' ? '🍽 ' : '🔧 '}${esc(f.texto)}${f.parada && f.parada.acts.length ? '<div class="ac">' + f.parada.acts.map(a => esc((a.cant > 1 ? a.cant + '× ' : '') + (a.nombre || 'actividad') + (a.afi ? ' (AFI ' + a.afi + ')' : ''))).join(' · ') + '</div>' : ''}</td><td>${f.km ?? ''}</td><td>${fmtMin(f.min)}</td></tr>`).join('') : '<tr><td colspan="4">Sin ubicación para calcular</td></tr>'}</table></div></div>`).join('');
+      const w = window.open('', '_blank');
+      if (!w) return alert('Permite las ventanas emergentes para imprimir.');
+      w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Rutas del día ${formatDateForDisplay(fechaDia.value)}</title><style>
+        @page{size:A4;margin:12mm}body{font-family:'Segoe UI',Arial,sans-serif;color:#1e293b;margin:0}.hd{background:#0f172a;color:#fff;display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:5px solid #35ff69;border-radius:6px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+        .hd img{height:46px}.hd b{font-size:22px;display:block;text-align:right}.hd span{font-size:10px;letter-spacing:2px;color:#94a3b8;text-transform:uppercase}
+        .tot{display:flex;gap:8px;margin:12px 0}.tot div{flex:1;border:1px solid #e2e8f0;border-radius:6px;padding:8px 10px;background:#f8fafc}.tot small,.kv small{display:block;font-size:8px;text-transform:uppercase;letter-spacing:1px;color:#64748b;font-weight:700}.tot div{font-size:16px;font-weight:800}
+        .cam{border:2px solid;border-radius:8px;margin:12px 0;page-break-inside:avoid;overflow:hidden}.ch{color:#fff;display:flex;gap:10px;align-items:center;padding:7px 12px;font-size:12px;-webkit-print-color-adjust:exact;print-color-adjust:exact}.ch b{font-size:15px}.cb{padding:8px 12px}
+        .kv{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;font-size:11px;margin-bottom:6px}table{width:100%;border-collapse:collapse;font-size:10.5px}th{background:#0f172a;color:#fff;text-align:left;padding:4px 6px;-webkit-print-color-adjust:exact;print-color-adjust:exact}td{border-bottom:1px solid #eef2f6;padding:4px 6px;vertical-align:top}tr.VIAJE td{background:#f0f9ff;-webkit-print-color-adjust:exact;print-color-adjust:exact}.ac{color:#64748b;font-size:9.5px}
+        .ft{margin-top:10px;font-size:9px;color:#94a3b8;text-align:center}</style></head><body>
+        <div class="hd"><img src="${location.origin}${location.pathname.replace(/[^/]*$/, '')}icons/logo-frc-neon.png" onerror="this.style.display='none'"><div><span>Operaciones · Rutas de mecánicos</span><b>RUTAS DEL DÍA · ${formatDateForDisplay(fechaDia.value)}</b></div></div>
+        <div class="tot"><div><small>Camionetas</small>${dia.value.length}</div><div><small>Lugares</small>${totDia.value.paradas}</div><div><small>Km totales</small>${totDia.value.km}</div><div><small>Horas en terreno</small>${fmtMin(totDia.value.trabajo)}</div></div>
+        ${bloques}<div class="ft">Fast Rental Chile · tiempos estimados con el Historial y la velocidad indicada · generado ${new Date().toLocaleString('es-CL')}</div>
+        <script>window.onload=()=>setTimeout(()=>window.print(),400)<\/script></body></html>`);
+      w.document.close();
     };
 
-    // ---------------- paradas ----------------
-    const locaciones = computed(() => dbLocaciones.value.filter(n => n.tipo !== TIPOS.EMPRESA)
-      .map(n => ({ id: n.id, tipo: n.tipo, texto: rutaNombres(n.id).join(' › '), geo: geoDe(n.id) }))
-      .sort((a, b) => a.texto.localeCompare(b.texto)));
-    const buscarLoc = ref('');
-    const locVis = computed(() => { const q = up(buscarLoc.value); return q ? locaciones.value.filter(l => up(l.texto).includes(q)).slice(0, 30) : []; });
-    const paradas = ref([]);   // { id, locId, texto, acts: [{ nombre, afi, cant, min, sug }] }
-    let sec = 1;
-    const agregarParada = (l) => { paradas.value.push({ id: sec++, locId: l.id, texto: l.texto, acts: [] }); buscarLoc.value = ''; };
-    const quitarParada = (i) => paradas.value.splice(i, 1);
-    const moverParada = (i, d) => { const p = paradas.value; const j = i + d; if (j < 0 || j >= p.length) return; [p[i], p[j]] = [p[j], p[i]]; };
-    const equiposDe = (p) => { const n = nodo(p.locId); return n ? (n.tipo === TIPOS.LOCACION ? equiposBajo(n.id) : equiposBajo(n.id)) : []; };
-    const agregarAct = (p) => p.acts.push({ nombre: '', afi: '', cant: 1, min: 60, sug: '' });
-    const sugerir = (a) => { const s = minutosSugeridos(a.nombre, a.afi); if (s) { a.min = s.min; a.sug = s.txt; } else a.sug = 'escrito a mano'; };
-
-    // ---------------- cálculo ----------------
-    const tramos = ref([]);   // [{ desde, hasta, km, fuente }]
-    const calculando = ref(false);
-    const puntos = computed(() => {
-      const b = baseActual.value; if (!b) return null;
-      const l = [{ nombre: b.nombre || 'Fast Rental', lat: b.lat, lng: b.lng }];
-      for (const p of paradas.value) { const g = geoDe(p.locId); if (!g) return null; l.push({ nombre: p.texto.split(' › ').slice(-2).join(' › '), lat: g.lat, lng: g.lng }); }
-      l.push({ ...l[0] });
-      return l;
-    });
-    const sinGeo = computed(() => paradas.value.filter(p => !geoDe(p.locId)));
-    const recalcular = async () => {
-      const pts = puntos.value;
-      if (!pts || pts.length < 3) { tramos.value = []; return; }
-      calculando.value = true;
-      const legs = await kmCamino(pts);
-      tramos.value = pts.slice(1).map((p, i) => {
-        const recta = kmRecta(pts[i], p);
-        const km = legs ? legs[i] : recta * cfg.factor;
-        return { desde: pts[i].nombre, hasta: p.nombre, km: Math.round(km * 10) / 10, fuente: legs ? 'camino (OpenStreetMap)' : `línea recta × ${cfg.factor}`, ajuste: null };
-      });
-      calculando.value = false;
-    };
-    watch(() => [puntos.value && puntos.value.map(p => p.lat + ',' + p.lng).join('|'), cfg.factor], recalcular, { immediate: true });
-    const kmTramo = (t) => (t.ajuste != null && t.ajuste !== '' ? Number(t.ajuste) : t.km);
-    const minViaje = (km, vel = cfg.vel) => (vel > 0 ? Math.round((km / vel) * 60) : 0);
-    const minActs = (p) => p.acts.reduce((s, a) => s + (Number(a.min) || 0) * (Number(a.cant) || 1), 0);
-    const minParada = (p) => Math.ceil(minActs(p) / Math.max(1, Number(cfg.tecnicos) || 1)) + (Number(cfg.fijoParada) || 0);
-    const hm = (t) => { const m = String(t || '').match(/(\d{1,2}):(\d{2})/); return m ? Number(m[1]) * 60 + Number(m[2]) : 480; };
-    const reloj = (min) => { const d = Math.floor(min / 1440); const x = ((min % 1440) + 1440) % 1440; return `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}${d ? ` (+${d} día)` : ''}`; };
-    const itinerario = computed(() => {
-      if (!tramos.value.length || tramos.value.length !== paradas.value.length + 1) return null;
-      let t = hm(cfg.salida); const filas = [];
-      let viaje = 0, trabajo = 0, km = 0;
-      paradas.value.forEach((p, i) => {
-        const tr = tramos.value[i], k = kmTramo(tr), mv = minViaje(k);
-        filas.push({ tipo: 'VIAJE', texto: `${tr.desde} → ${tr.hasta}`, km: k, min: mv, ini: t, fin: t + mv, fuente: tr.fuente, tramo: tr });
-        t += mv; viaje += mv; km += k;
-        const mp = minParada(p);
-        filas.push({ tipo: 'PARADA', texto: p.texto, min: mp, ini: t, fin: t + mp, parada: p });
-        t += mp; trabajo += mp;
-      });
-      if (Number(cfg.colacion) > 0) { filas.push({ tipo: 'COLACION', texto: 'Colación', min: Number(cfg.colacion), ini: t, fin: t + Number(cfg.colacion) }); t += Number(cfg.colacion); }
-      const tr = tramos.value[tramos.value.length - 1], k = kmTramo(tr), mv = minViaje(k);
-      filas.push({ tipo: 'VIAJE', texto: `${tr.desde} → Fast Rental (regreso)`, km: k, min: mv, ini: t, fin: t + mv, fuente: tr.fuente, tramo: tr });
-      t += mv; viaje += mv; km += k;
-      return { filas, viaje, trabajo, km: Math.round(km * 10) / 10, total: t - hm(cfg.salida), llegada: t };
-    });
-    const comparaVel = computed(() => (itinerario.value ? [30, 40, 50, 60, 70, 80, 90].map(v => ({ v, viaje: itinerario.value.filas.filter(f => f.tipo === 'VIAJE').reduce((s, f) => s + minViaje(f.km, v), 0) })) : []));
-    const linkGoogle = computed(() => (puntos.value ? 'https://www.google.com/maps/dir/' + puntos.value.map(p => `${p.lat},${p.lng}`).join('/') : ''));
-
-    // ---------------- referenciar ----------------
-    const filtroRef = ref('SIN');   // SIN | TODOS
-    const propuestas = reactive({});   // id → { lat, lng, fuente, txt }
-    const buscandoRef = ref('');
+    // ---------- REFERENCIAR ----------
+    const filtroRef = ref('SIN');
+    const propuestas = reactive({}); const buscandoRef = ref(''); const guardandoRef = ref('');
     const nodosRef = computed(() => dbLocaciones.value
-      .filter(n => n.tipo === TIPOS.SECTOR || (n.tipo === TIPOS.LOCACION && !geoDe(n.id)) || (n.tipo === TIPOS.AREA && !conGeo(n)))
-      .filter(n => filtroRef.value === 'TODOS' || !conGeo(n))
-      .map(n => ({ n, texto: rutaNombres(n.id).join(' › '), hereda: !conGeo(n) && geoDe(n.id) }))
+      .filter(n => n.tipo === TIPOS.SECTOR || (n.tipo === TIPOS.LOCACION && !C.geoDe(n.id)) || (n.tipo === TIPOS.AREA && !C.conGeo(n)))
+      .filter(n => filtroRef.value === 'TODOS' || !C.conGeo(n))
+      .map(n => ({ n, texto: C.rutaNombres(n.id).join(' › '), hereda: !C.conGeo(n) && C.geoDe(n.id) }))
       .sort((a, b) => ({ SECTOR: 0, LOCACION: 1, AREA: 2 }[a.n.tipo] - { SECTOR: 0, LOCACION: 1, AREA: 2 }[b.n.tipo]) || a.texto.localeCompare(b.texto)));
-    const conocido = (nombre) => { const q = up(nombre); return LUGARES_CONOCIDOS.find(l => l.k.some(k => q === k || q.startsWith(k + ' ') || q.endsWith(' ' + k) || q.includes(k))) || null; };
+    const conocido = (nombre) => { const q = C.up(nombre); return C.LUGARES_CONOCIDOS.find(l => l.k.some(k => q.includes(k))) || null; };
     const proponer = async (n) => {
       const c = conocido(n.nombre);
-      if (c) { propuestas[n.id] = { lat: c.lat, lng: c.lng, fuente: `${c.nombre} · ${c.fuente}`, txt: `${c.lat}, ${c.lng}` }; return true; }
+      if (c) { propuestas[n.id] = { lat: c.lat, lng: c.lng, fuente: `${c.nombre} · ${c.fuente}`, txt: `${c.lat}, ${c.lng}` }; return; }
       buscandoRef.value = n.id;
       try {
-        const q = encodeURIComponent(`${n.nombre}, Chile`);
-        const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=cl&q=${q}`, { headers: { 'Accept-Language': 'es' } });
+        const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=cl&q=${encodeURIComponent(n.nombre + ', Chile')}`, { headers: { 'Accept-Language': 'es' } });
         const j = await r.json();
-        if (j && j[0]) { const lat = Number(Number(j[0].lat).toFixed(5)), lng = Number(Number(j[0].lon).toFixed(5)); propuestas[n.id] = { lat, lng, fuente: 'OpenStreetMap: ' + String(j[0].display_name).split(',').slice(0, 3).join(','), txt: `${lat}, ${lng}` }; return true; }
-        propuestas[n.id] = { lat: null, lng: null, fuente: 'No encontrado: búscalo en Google Maps y pega el link', txt: '' };
+        if (j && j[0]) { const lat = Number(Number(j[0].lat).toFixed(5)), lng = Number(Number(j[0].lon).toFixed(5)); propuestas[n.id] = { lat, lng, fuente: 'OpenStreetMap: ' + String(j[0].display_name).split(',').slice(0, 3).join(','), txt: `${lat}, ${lng}` }; }
+        else propuestas[n.id] = { lat: null, lng: null, fuente: 'No encontrado: búscalo en Google Maps y pega el link', txt: '' };
       } catch (e) { propuestas[n.id] = { lat: null, lng: null, fuente: 'Sin conexión a OpenStreetMap', txt: '' }; }
       finally { buscandoRef.value = ''; }
-      return false;
     };
-    const proponerTodos = async () => {
-      for (const x of nodosRef.value.filter(x => x.n.tipo === TIPOS.SECTOR && !conGeo(x.n) && !propuestas[x.n.id])) {
-        const ok = await proponer(x.n);
-        if (!conocido(x.n.nombre)) await new Promise(r => setTimeout(r, 1100));   // OpenStreetMap: 1 búsqueda por segundo
-        void ok;
-      }
-    };
+    const proponerTodos = async () => { for (const x of nodosRef.value.filter(x => x.n.tipo === TIPOS.SECTOR && !C.conGeo(x.n) && !propuestas[x.n.id])) { const c = conocido(x.n.nombre); await proponer(x.n); if (!c) await new Promise(r => setTimeout(r, 1100)); } };
     const linkBuscarGoogle = (x) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(x.texto.split(' › ').slice(-2).join(' ') + ' Chile')}`;
     const linkVerGoogle = (p) => `https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}`;
-    const guardando = ref('');
     const guardarGeo = async (n) => {
       const p = propuestas[n.id]; const g = parseGeo(p?.txt);
       if (!g) return alert('Coordenadas no válidas. Pega el link de Google Maps o "-34.08, -70.45".');
-      guardando.value = n.id;
+      guardandoRef.value = n.id;
       try {
         const esLink = /^https?:\/\//i.test(String(p.txt).trim());
         await sb(supabaseClient.from(TABLA_LOCACIONES).update({ lat: g.lat, lng: g.lng, maps_url: esLink ? String(p.txt).trim() : null }).eq('id', n.id));
         const x = dbLocaciones.value.find(y => String(y.id) === String(n.id)); if (x) { x.lat = g.lat; x.lng = g.lng; }
         delete propuestas[n.id];
       } catch (e) { alert('No se pudo guardar: ' + errMsg(e)); }
-      finally { guardando.value = ''; }
+      finally { guardandoRef.value = ''; }
     };
-    const editarProp = (n) => { if (!propuestas[n.id]) propuestas[n.id] = { lat: null, lng: null, fuente: 'a mano', txt: conGeo(n) ? `${n.lat}, ${n.lng}` : '' }; };
-    const resumenRef = computed(() => {
-      const sect = dbLocaciones.value.filter(n => n.tipo === TIPOS.SECTOR);
-      const locs = dbLocaciones.value.filter(n => n.tipo === TIPOS.LOCACION);
-      return { sectores: sect.length, sectoresOk: sect.filter(conGeo).length, locs: locs.length, locsOk: locs.filter(l => geoDe(l.id)).length };
-    });
-    onMounted(() => { if (!baseActual.value) vista.value = 'CALC'; });
+    const editarProp = (n) => { if (!propuestas[n.id]) propuestas[n.id] = { lat: null, lng: null, fuente: 'a mano', txt: C.conGeo(n) ? `${n.lat}, ${n.lng}` : '' }; };
+    const resumenRef = computed(() => { const s = dbLocaciones.value.filter(n => n.tipo === TIPOS.SECTOR), l = dbLocaciones.value.filter(n => n.tipo === TIPOS.LOCACION); return { sectores: s.length, sectoresOk: s.filter(C.conGeo).length, locs: l.length, locsOk: l.filter(x => C.geoDe(x.id)).length }; });
 
-    return { vista, base, baseTxt, baseActual, nodoFrc, fijarBase, cfg, actividades, buscarLoc, locVis, paradas, agregarParada, quitarParada, moverParada, equiposDe, agregarAct, sugerir,
-      tramos, calculando, recalcular, sinGeo, itinerario, comparaVel, linkGoogle, reloj, fmtMin, minParada, minActs, kmTramo,
-      filtroRef, propuestas, buscandoRef, nodosRef, proponer, proponerTodos, linkBuscarGoogle, linkVerGoogle, guardando, guardarGeo, editarProp, resumenRef };
+    return { vista, baseTxt, fijarBase, baseActual: C.baseActual, cfgSim, paradasSim, SIM, rutasSim, pasarARegistro, copiarSim,
+      fecha, plan, cargando, guardando, faltaTabla, aviso, selCam, optCam, agregarCam, quitarCam, guardarDia, color, rutasPlan, tick, recargarPlan,
+      fechaDia, dia, cargandoDia, verDia, rutasDia, totDia, marcar, editarDia, imprimir, vehDe,
+      filtroRef, propuestas, buscandoRef, guardandoRef, nodosRef, proponer, proponerTodos, linkBuscarGoogle, linkVerGoogle, guardarGeo, editarProp, resumenRef,
+      fmtMin, reloj: C.reloj, formatDateForDisplay, SQL_RUTAS: C.SQL_RUTAS };
   },
   template: /* html */ `
 <div class="space-y-5">
   <div class="flex flex-wrap items-center justify-between gap-3">
-    <div><h2 class="text-2xl font-black text-slate-800"><i class="fa-solid fa-route text-amber-500 mr-2"></i>Calculador de ruta</h2>
-      <p class="text-xs text-slate-500">Cuánto se demoran los mecánicos en una salida: viaje desde Fast Rental, actividades y regreso.</p></div>
-    <div class="flex bg-slate-100 rounded-xl p-1 text-xs font-bold">
-      <button @click="vista = 'CALC'" :class="['px-3 py-1.5 rounded-lg', vista === 'CALC' ? 'bg-white shadow text-slate-800' : 'text-slate-500']"><i class="fa-solid fa-calculator mr-1"></i>Calcular</button>
-      <button @click="vista = 'REF'" :class="['px-3 py-1.5 rounded-lg', vista === 'REF' ? 'bg-white shadow text-slate-800' : 'text-slate-500']"><i class="fa-solid fa-map-location-dot mr-1"></i>Referenciar lugares <span class="ml-1 px-1.5 rounded bg-amber-100 text-amber-800">{{ resumenRef.sectoresOk }}/{{ resumenRef.sectores }}</span></button>
+    <div><h2 class="text-2xl font-black text-slate-800"><i class="fa-solid fa-route text-amber-500 mr-2"></i>Rutas de mecánicos</h2>
+      <p class="text-xs text-slate-500">Viaje desde Fast Rental, actividades en cada lugar y regreso · con mapa y simulación del trayecto.</p></div>
+    <div class="flex flex-wrap bg-slate-100 rounded-xl p-1 text-xs font-bold gap-0.5">
+      <button @click="vista = 'SIM'" :class="['px-3 py-1.5 rounded-lg', vista === 'SIM' ? 'bg-white shadow text-slate-800' : 'text-slate-500']"><i class="fa-solid fa-flask mr-1"></i>Simulador <span class="text-[9px] px-1 rounded bg-slate-200 text-slate-500">PRUEBA</span></button>
+      <button @click="vista = 'REG'" :class="['px-3 py-1.5 rounded-lg', vista === 'REG' ? 'bg-amber-500 shadow text-white' : 'text-slate-500']"><i class="fa-solid fa-pen-to-square mr-1"></i>Registrar ruta</button>
+      <button @click="vista = 'DIA'" :class="['px-3 py-1.5 rounded-lg', vista === 'DIA' ? 'bg-white shadow text-slate-800' : 'text-slate-500']"><i class="fa-solid fa-calendar-day mr-1"></i>Rutas del día</button>
+      <button @click="vista = 'REF'" :class="['px-3 py-1.5 rounded-lg', vista === 'REF' ? 'bg-white shadow text-slate-800' : 'text-slate-500']"><i class="fa-solid fa-map-location-dot mr-1"></i>Referenciar <span class="ml-1 px-1.5 rounded bg-amber-100 text-amber-800">{{ resumenRef.sectoresOk }}/{{ resumenRef.sectores }}</span></button>
     </div>
   </div>
 
-  <!-- ===================== CALCULAR ===================== -->
-  <template v-if="vista === 'CALC'">
-    <div class="grid lg:grid-cols-3 gap-4">
-      <div class="bg-white rounded-2xl border shadow-sm p-4 space-y-2 text-xs">
-        <div class="font-black uppercase text-slate-600"><i class="fa-solid fa-warehouse text-amber-600 mr-1"></i>Punto de partida</div>
-        <div v-if="baseActual" class="flex items-center gap-2"><span class="font-bold text-slate-800">{{ baseActual.nombre || 'Fast Rental Chile' }}</span><span class="font-mono text-slate-500">{{ baseActual.lat.toFixed(5) }}, {{ baseActual.lng.toFixed(5) }}</span>
-          <a :href="'https://www.google.com/maps/search/?api=1&query=' + baseActual.lat + ',' + baseActual.lng" target="_blank" class="text-blue-700 font-bold">Ver</a></div>
-        <p v-else class="text-rose-700 font-bold">Falta la ubicación de Fast Rental Chile.</p>
-        <div class="flex gap-1"><input v-model="baseTxt" class="flex-1 border rounded-lg px-2 py-1.5" placeholder="Link de Google Maps de Fast Rental o -34.17, -70.74"><button @click="fijarBase" class="px-3 rounded-lg bg-slate-800 text-white font-bold">{{ baseActual ? 'Cambiar' : 'Fijar' }}</button></div>
-        <p class="text-[10px] text-slate-400">Se guarda en este navegador.</p>
+  <!-- base -->
+  <div v-if="vista !== 'REF'" class="bg-white rounded-2xl border shadow-sm px-4 py-3 flex flex-wrap items-center gap-3 text-xs">
+    <span class="w-8 h-8 rounded-lg bg-slate-900 text-[#35ff69] flex items-center justify-center"><i class="fa-solid fa-warehouse"></i></span>
+    <div><div class="text-[10px] uppercase font-black text-slate-500">Punto de partida</div>
+      <span v-if="baseActual" class="font-bold text-slate-800">{{ baseActual.nombre || 'Fast Rental Chile' }} <span class="font-mono font-normal text-slate-500">{{ baseActual.lat.toFixed(5) }}, {{ baseActual.lng.toFixed(5) }}</span></span>
+      <span v-else class="text-rose-700 font-bold">Falta la ubicación de Fast Rental Chile</span></div>
+    <input v-model="baseTxt" class="flex-1 min-w-60 border rounded-lg px-2 py-1.5" placeholder="Pega el link de Google Maps de Fast Rental o -34.17, -70.74"><button @click="fijarBase" class="px-3 py-1.5 rounded-lg bg-slate-800 text-white font-bold">{{ baseActual ? 'Cambiar' : 'Fijar' }}</button>
+  </div>
+
+  <!-- ===================== SIMULADOR (prueba) ===================== -->
+  <template v-if="vista === 'SIM'">
+    <div class="bg-amber-50 border border-amber-200 rounded-xl px-4 py-2 text-xs text-amber-900"><i class="fa-solid fa-flask mr-1"></i><b>Ventana de prueba:</b> calcula y simula sin guardar nada. Para dejar la ruta registrada en el día usa <b>Registrar ruta</b>.</div>
+    <div class="grid xl:grid-cols-5 gap-4">
+      <div class="xl:col-span-2 space-y-4">
+        <div class="bg-white rounded-2xl border shadow-sm p-4"><div class="font-black uppercase text-slate-600 text-xs mb-2"><i class="fa-solid fa-sliders text-amber-600 mr-1"></i>Supuestos</div><supuestos :cfg="cfgSim"></supuestos></div>
+        <div class="bg-white rounded-2xl border shadow-sm p-4"><div class="font-black uppercase text-slate-600 text-xs mb-2"><i class="fa-solid fa-list-ol text-rose-500 mr-1"></i>Ruta</div><ruta-editor :paradas="paradasSim" :cfg="cfgSim" @referenciar="vista = 'REF'"></ruta-editor>
+          <button v-if="SIM.it.value" @click="pasarARegistro" class="mt-3 w-full py-2 rounded-xl bg-amber-500 text-white font-bold text-xs"><i class="fa-solid fa-pen-to-square mr-1"></i>Usar esta ruta en Registrar ruta</button></div>
       </div>
-      <div class="bg-white rounded-2xl border shadow-sm p-4 text-xs lg:col-span-2">
-        <div class="font-black uppercase text-slate-600 mb-2"><i class="fa-solid fa-sliders text-amber-600 mr-1"></i>Supuestos</div>
-        <div class="grid grid-cols-2 md:grid-cols-3 gap-3">
-          <label class="block md:col-span-3"><span class="font-bold text-slate-600">Velocidad promedio: <b class="text-lg text-slate-900">{{ cfg.vel }} km/h</b></span>
-            <input type="range" min="15" max="110" step="5" v-model.number="cfg.vel" class="w-full accent-amber-500"></label>
-          <label class="block"><span class="font-bold text-slate-600">Hora de salida</span><input type="time" v-model="cfg.salida" class="mt-1 w-full border rounded-lg px-2 py-1.5"></label>
-          <label class="block"><span class="font-bold text-slate-600">Técnicos en la cuadrilla</span><input type="number" min="1" v-model.number="cfg.tecnicos" class="mt-1 w-full border rounded-lg px-2 py-1.5"></label>
-          <label class="block"><span class="font-bold text-slate-600">Tiempo fijo por parada (min)</span><input type="number" min="0" v-model.number="cfg.fijoParada" class="mt-1 w-full border rounded-lg px-2 py-1.5" title="Control de acceso, charla, permisos, estacionar…"></label>
-          <label class="block"><span class="font-bold text-slate-600">Colación (min)</span><input type="number" min="0" v-model.number="cfg.colacion" class="mt-1 w-full border rounded-lg px-2 py-1.5"></label>
-          <label class="block"><span class="font-bold text-slate-600">Factor de camino (sin ruta)</span><input type="number" min="1" step="0.05" v-model.number="cfg.factor" class="mt-1 w-full border rounded-lg px-2 py-1.5" title="Si OpenStreetMap no tiene el camino: km en línea recta × este factor"></label>
+      <div class="xl:col-span-3 space-y-4">
+        <rutas-mapa :rutas="rutasSim" alto="460px"></rutas-mapa>
+        <div class="bg-white rounded-2xl border shadow-sm p-4" v-if="paradasSim.length">
+          <p v-if="SIM.sinGeo.value.length" class="text-rose-700 font-bold text-xs mb-2">Hay lugares sin ubicación → <button @click="vista = 'REF'" class="underline">Referenciar</button></p>
+          <p v-else-if="!baseActual" class="text-rose-700 font-bold text-xs mb-2">Fija primero el punto de partida (Fast Rental).</p>
+          <ruta-resumen :it="SIM.it.value" :cfg="cfgSim" :calculando="SIM.calculando.value" :por-camino="SIM.porCamino.value" :puntos="SIM.puntos.value"></ruta-resumen>
         </div>
       </div>
     </div>
+  </template>
 
-    <!-- Paradas -->
-    <div class="bg-white rounded-2xl border shadow-sm p-4 space-y-3 text-xs">
-      <div class="flex items-center justify-between"><div class="font-black uppercase text-slate-600"><i class="fa-solid fa-location-dot text-rose-500 mr-1"></i>Lugares a visitar (en orden)</div></div>
-      <div class="relative">
-        <input v-model="buscarLoc" class="w-full border-2 border-amber-300 rounded-xl px-3 py-2 text-sm" placeholder="Buscar locación, sector o área (ej. Colón, Área Alta, Sewell)…">
-        <div v-if="locVis.length" class="absolute z-20 left-0 right-0 bg-white border rounded-xl shadow-xl mt-1 max-h-72 overflow-y-auto">
-          <button v-for="l in locVis" :key="l.id" @click="agregarParada(l)" class="w-full text-left px-3 py-2 hover:bg-amber-50 border-b flex items-center gap-2">
-            <span class="text-[9px] font-black px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">{{ l.tipo }}</span><span class="flex-1">{{ l.texto }}</span>
-            <span v-if="l.geo" class="text-emerald-700 text-[10px]"><i class="fa-solid fa-location-crosshairs"></i> {{ l.geo.de.id === l.id ? 'propia' : 'de ' + l.geo.de.nombre }}</span>
-            <span v-else class="text-rose-600 text-[10px] font-bold">sin ubicación</span>
-          </button>
-        </div>
+  <!-- ===================== REGISTRAR RUTA ===================== -->
+  <template v-else-if="vista === 'REG'">
+    <div v-if="faltaTabla" class="bg-rose-50 border border-rose-200 text-rose-800 rounded-xl p-3 text-sm font-bold">{{ SQL_RUTAS }}</div>
+    <div class="bg-white rounded-2xl border shadow-sm p-4 flex flex-wrap items-end gap-3 text-xs">
+      <label class="block"><span class="font-bold text-slate-600">Día de las rutas</span><input type="date" v-model="fecha" class="mt-1 block border rounded-lg px-2 py-1.5 font-bold"></label>
+      <div class="flex-1 min-w-64"><div class="font-bold text-slate-600 mb-1"><i class="fa-solid fa-truck-pickup mr-1"></i>1) Elige las camionetas que salen ese día</div>
+        <combo-lista v-model="selCam" :opciones="optCam" limpiar placeholder="Elegir o escribir patente…" @elegir="agregarCam"></combo-lista></div>
+      <div class="flex flex-wrap gap-1"><span v-for="(r, i) in plan" :key="r.camioneta" class="px-2 py-1 rounded-full text-white font-bold" :style="{ background: color(i) }"><i class="fa-solid fa-truck-pickup mr-1"></i>{{ r.camioneta }}</span></div>
+      <button @click="guardarDia" :disabled="guardando" class="ml-auto px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold disabled:opacity-50"><i :class="['fa-solid mr-1', guardando ? 'fa-spinner fa-spin' : 'fa-floppy-disk']"></i>Guardar rutas del día</button>
+    </div>
+    <p v-if="aviso" class="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl px-4 py-2 text-xs font-bold">{{ aviso }}</p>
+    <p v-if="cargando" class="text-center text-slate-500 text-sm"><i class="fa-solid fa-spinner fa-spin mr-1"></i>Cargando…</p>
+    <p v-else-if="!plan.length" class="bg-white rounded-2xl border p-8 text-center text-slate-400 text-sm">No hay rutas para el {{ formatDateForDisplay(fecha) }}. Elige las camionetas arriba y arma la ruta de cada una (2).</p>
+    <ruta-camioneta v-for="(r, i) in plan" :key="r.camioneta" :r="r" :color="color(i)" @quitar="quitarCam(i)" @referenciar="vista = 'REF'" @cambio="tick++"></ruta-camioneta>
+    <div v-if="rutasPlan.length"><div class="font-black uppercase text-slate-600 text-xs mb-2"><i class="fa-solid fa-map mr-1"></i>Mapa del día · {{ formatDateForDisplay(fecha) }}</div><rutas-mapa :rutas="rutasPlan" alto="440px"></rutas-mapa></div>
+  </template>
+
+  <!-- ===================== RUTAS DEL DÍA ===================== -->
+  <template v-else-if="vista === 'DIA'">
+    <div v-if="faltaTabla" class="bg-rose-50 border border-rose-200 text-rose-800 rounded-xl p-3 text-sm font-bold">{{ SQL_RUTAS }}</div>
+    <div class="bg-white rounded-2xl border shadow-sm p-4 flex flex-wrap items-end gap-3 text-xs">
+      <label class="block"><span class="font-bold text-slate-600">Día</span><input type="date" v-model="fechaDia" class="mt-1 block border rounded-lg px-2 py-1.5 font-bold"></label>
+      <div class="flex gap-2">
+        <div class="rounded-xl bg-slate-800 text-white px-3 py-1.5"><div class="text-[9px] uppercase opacity-70">Camionetas</div><b class="text-lg">{{ dia.length }}</b></div>
+        <div class="rounded-xl bg-slate-100 px-3 py-1.5"><div class="text-[9px] uppercase text-slate-500">Lugares</div><b class="text-lg">{{ totDia.paradas }}</b></div>
+        <div class="rounded-xl bg-sky-50 px-3 py-1.5"><div class="text-[9px] uppercase text-sky-700">Km totales</div><b class="text-lg text-sky-900">{{ totDia.km }}</b></div>
+        <div class="rounded-xl bg-amber-50 px-3 py-1.5"><div class="text-[9px] uppercase text-amber-700">En terreno</div><b class="text-lg text-amber-900">{{ fmtMin(totDia.trabajo) }}</b></div>
       </div>
-      <p v-if="!paradas.length" class="text-center text-slate-400 py-4">Agrega uno o más lugares. La ruta sale de Fast Rental, pasa por ellos en este orden y vuelve.</p>
-      <div v-for="(p, i) in paradas" :key="p.id" class="border rounded-xl p-3 space-y-2">
-        <div class="flex items-center gap-2">
-          <span class="w-6 h-6 rounded-full bg-rose-500 text-white font-black flex items-center justify-center">{{ i + 1 }}</span>
-          <b class="flex-1 text-slate-800">{{ p.texto }}</b>
-          <span v-if="sinGeo.includes(p)" class="text-rose-600 font-bold">Sin ubicación → <button @click="vista = 'REF'" class="underline">referenciar</button></span>
-          <span class="font-mono text-slate-600">{{ fmtMin(minParada(p)) }}</span>
-          <button @click="moverParada(i, -1)" class="px-1 text-slate-400"><i class="fa-solid fa-arrow-up"></i></button><button @click="moverParada(i, 1)" class="px-1 text-slate-400"><i class="fa-solid fa-arrow-down"></i></button>
-          <button @click="quitarParada(i)" class="px-1 text-rose-600"><i class="fa-solid fa-trash"></i></button>
-        </div>
-        <table class="w-full" v-if="p.acts.length">
-          <thead class="text-[10px] uppercase text-slate-400"><tr><th class="text-left">Actividad</th><th class="text-left w-40">Equipo (opcional)</th><th class="w-16">Cant.</th><th class="w-24">Min c/u</th><th class="text-left">Base del tiempo</th><th></th></tr></thead>
+      <div class="ml-auto flex gap-2"><button @click="editarDia" class="px-3 py-2 rounded-xl border font-bold text-amber-700"><i class="fa-solid fa-pen mr-1"></i>Editar</button><button @click="imprimir" :disabled="!dia.length" class="px-3 py-2 rounded-xl bg-slate-800 text-white font-bold disabled:opacity-40"><i class="fa-solid fa-print mr-1"></i>Informe / PDF</button></div>
+    </div>
+    <p v-if="cargandoDia" class="text-center text-slate-500 text-sm"><i class="fa-solid fa-spinner fa-spin mr-1"></i>Calculando rutas…</p>
+    <p v-else-if="!dia.length" class="bg-white rounded-2xl border p-8 text-center text-slate-400 text-sm">Sin rutas registradas para el {{ formatDateForDisplay(fechaDia) }}.</p>
+    <template v-else>
+      <rutas-mapa :rutas="rutasDia" alto="480px"></rutas-mapa>
+      <div class="bg-white rounded-2xl border shadow-sm overflow-x-auto">
+        <table class="w-full text-xs min-w-[900px]">
+          <thead class="bg-slate-800 text-white text-[10px] uppercase"><tr><th class="p-2">Camioneta</th><th class="p-2 text-left">Conductor / técnicos</th><th class="p-2 text-left">Lugares</th><th class="p-2">Salida</th><th class="p-2">Regreso</th><th class="p-2">Km</th><th class="p-2">Total</th><th class="p-2">Estado</th></tr></thead>
           <tbody>
-            <tr v-for="(a, k) in p.acts" :key="k">
-              <td class="pr-1 py-0.5"><input v-model="a.nombre" @change="sugerir(a)" :list="'acts-dl'" class="w-full border rounded-lg px-2 py-1" placeholder="Mantención 250, inspección, cambio de correa…"></td>
-              <td class="pr-1"><input v-model="a.afi" @change="sugerir(a)" :list="'eq-dl-' + p.id" class="w-full border rounded-lg px-2 py-1" placeholder="AFI"></td>
-              <td class="pr-1"><input type="number" min="1" v-model.number="a.cant" class="w-full border rounded-lg px-2 py-1 text-center"></td>
-              <td class="pr-1"><input type="number" min="0" v-model.number="a.min" class="w-full border rounded-lg px-2 py-1 text-center font-mono"></td>
-              <td class="text-[10px] text-slate-500">{{ a.sug }}</td>
-              <td><button @click="p.acts.splice(k, 1)" class="text-rose-600 px-1"><i class="fa-solid fa-xmark"></i></button></td>
+            <tr v-for="d in dia" :key="d.row.id" class="border-t align-top">
+              <td class="p-2"><span class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-white font-bold" :style="{ background: d.color }"><i class="fa-solid fa-truck-pickup"></i>{{ d.row.camioneta }}</span><div class="text-[10px] text-slate-400 mt-0.5">{{ vehDe(d.row.camioneta) }}</div></td>
+              <td class="p-2"><b>{{ d.row.conductor || '—' }}</b><div class="text-slate-500">{{ d.row.tecnicos }}</div></td>
+              <td class="p-2"><div v-for="(p, i) in d.row.paradas" :key="i"><b>{{ i + 1 }}.</b> {{ (p.texto || '').split(' › ').slice(-2).join(' › ') }} <span class="text-slate-400">{{ (p.acts || []).map(a => a.nombre + (a.afi ? ' AFI ' + a.afi : '')).join(', ') }}</span></div></td>
+              <td class="p-2 text-center font-mono">{{ d.it ? reloj(d.it.salida) : d.cfg.salida }}</td>
+              <td class="p-2 text-center font-mono">{{ d.it ? reloj(d.it.llegada) : '—' }}</td>
+              <td class="p-2 text-center">{{ d.it ? d.it.km : '—' }}</td>
+              <td class="p-2 text-center font-bold">{{ d.it ? fmtMin(d.it.total) : 'sin ubicación' }}</td>
+              <td class="p-2 text-center"><select :value="d.row.estado" @change="marcar(d, $event.target.value)" :class="['border rounded-lg px-1 py-1 font-bold', d.row.estado === 'REALIZADA' ? 'bg-emerald-50 text-emerald-700' : d.row.estado === 'ANULADA' ? 'bg-slate-100 text-slate-500' : 'bg-amber-50 text-amber-800']"><option>PLANIFICADA</option><option>REALIZADA</option><option>ANULADA</option></select></td>
             </tr>
           </tbody>
         </table>
-        <datalist :id="'eq-dl-' + p.id"><option v-for="e in equiposDe(p)" :key="e.afi" :value="e.afi">{{ e.tipo }} {{ e.marca }}</option></datalist>
-        <button @click="agregarAct(p)" class="text-amber-700 font-bold"><i class="fa-solid fa-plus mr-1"></i>Agregar actividad <span v-if="equiposDe(p).length" class="text-slate-400 font-normal">· {{ equiposDe(p).length }} equipo(s) en este lugar</span></button>
       </div>
-      <datalist id="acts-dl"><option v-for="a in actividades" :key="a.nombre" :value="a.nombre">{{ fmtMin(a.prom) }} · {{ a.n }} registros</option></datalist>
-    </div>
-
-    <!-- Resultado -->
-    <div v-if="itinerario" class="bg-white rounded-2xl border shadow-sm p-4 space-y-4 text-xs">
-      <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
-        <div class="rounded-xl bg-slate-800 text-white p-3"><div class="text-[10px] uppercase opacity-70">Total salida</div><div class="text-2xl font-black">{{ fmtMin(itinerario.total) }}</div></div>
-        <div class="rounded-xl bg-sky-50 border border-sky-200 p-3"><div class="text-[10px] uppercase text-sky-700">Viaje (ida + vuelta)</div><div class="text-xl font-black text-sky-900">{{ fmtMin(itinerario.viaje) }}</div><div class="text-sky-700">{{ itinerario.km }} km a {{ cfg.vel }} km/h</div></div>
-        <div class="rounded-xl bg-amber-50 border border-amber-200 p-3"><div class="text-[10px] uppercase text-amber-700">En terreno</div><div class="text-xl font-black text-amber-900">{{ fmtMin(itinerario.trabajo) }}</div><div class="text-amber-700">{{ cfg.tecnicos }} técnico(s)</div></div>
-        <div class="rounded-xl bg-emerald-50 border border-emerald-200 p-3"><div class="text-[10px] uppercase text-emerald-700">Salida → regreso</div><div class="text-xl font-black text-emerald-900">{{ cfg.salida }} → {{ reloj(itinerario.llegada) }}</div></div>
-        <a :href="linkGoogle" target="_blank" class="rounded-xl border-2 border-blue-200 p-3 flex flex-col items-center justify-center text-blue-700 font-bold hover:bg-blue-50"><i class="fa-solid fa-map text-xl"></i>Ver ruta en Google Maps</a>
-      </div>
-      <p v-if="itinerario.total > 720" class="bg-rose-50 border border-rose-200 text-rose-800 rounded-lg p-2 font-bold"><i class="fa-solid fa-triangle-exclamation mr-1"></i>La salida dura más de 12 horas: conviene repartir en 2 días o 2 cuadrillas.</p>
-      <table class="w-full">
-        <thead class="bg-slate-800 text-white text-[10px] uppercase"><tr><th class="p-2 w-24">Hora</th><th class="p-2 text-left">Etapa</th><th class="p-2 w-24">Km</th><th class="p-2 w-28">Tiempo</th><th class="p-2 text-left">Nota</th></tr></thead>
-        <tbody>
-          <tr v-for="(f, i) in itinerario.filas" :key="i" :class="['border-t', f.tipo === 'VIAJE' ? 'bg-sky-50/40' : f.tipo === 'COLACION' ? 'bg-slate-50' : '']">
-            <td class="p-2 font-mono text-center">{{ reloj(f.ini) }}–{{ reloj(f.fin) }}</td>
-            <td class="p-2"><i :class="['fa-solid mr-1', f.tipo === 'VIAJE' ? 'fa-truck-pickup text-sky-600' : f.tipo === 'COLACION' ? 'fa-utensils text-slate-500' : 'fa-screwdriver-wrench text-amber-600']"></i>{{ f.texto }}
-              <div v-if="f.parada && f.parada.acts.length" class="text-[10px] text-slate-500 pl-5">{{ f.parada.acts.map(a => (a.cant > 1 ? a.cant + '× ' : '') + (a.nombre || 'actividad') + (a.afi ? ' (AFI ' + a.afi + ')' : '')).join(' · ') }}</div></td>
-            <td class="p-2 text-center"><input v-if="f.tramo" v-model="f.tramo.ajuste" :placeholder="String(f.tramo.km)" class="w-16 border rounded px-1 text-center" title="Corrige los km si conoces el camino"></td>
-            <td class="p-2 text-center font-bold">{{ fmtMin(f.min) }}</td>
-            <td class="p-2 text-[10px] text-slate-500">{{ f.fuente || (f.parada ? fmtMin(minActs(f.parada)) + ' de actividades' + (cfg.tecnicos > 1 ? ' ÷ ' + cfg.tecnicos + ' técnicos' : '') + ' + ' + cfg.fijoParada + ' min fijo' : '') }}</td>
-          </tr>
-        </tbody>
-      </table>
-      <div>
-        <div class="font-black uppercase text-slate-600 mb-1">Viaje según velocidad</div>
-        <div class="grid grid-cols-4 md:grid-cols-7 gap-2">
-          <button v-for="c in comparaVel" :key="c.v" @click="cfg.vel = c.v" :class="['rounded-lg border p-2 text-center', c.v === cfg.vel ? 'border-amber-500 bg-amber-50' : '']"><div class="font-bold">{{ c.v }} km/h</div><div class="text-slate-600">{{ fmtMin(c.viaje) }}</div><div class="text-[10px] text-slate-400">total {{ fmtMin(itinerario.total - itinerario.viaje + c.viaje) }}</div></button>
-        </div>
-      </div>
-      <p class="text-[10px] text-slate-400">Km por camino con OpenStreetMap (si no tiene el camino: línea recta × factor). Tiempo de viaje = km ÷ velocidad. Minutos de cada actividad = promedio del Historial (por tipo de equipo si se elige un AFI con 2+ registros), editable. Puedes corregir los km de cada tramo.</p>
-    </div>
-    <div v-else-if="paradas.length" class="bg-white rounded-2xl border p-6 text-center text-slate-500 text-sm">
-      <span v-if="calculando"><i class="fa-solid fa-spinner fa-spin mr-1"></i>Calculando ruta…</span>
-      <span v-else-if="!baseActual">Fija primero el punto de partida (Fast Rental).</span>
-      <span v-else-if="sinGeo.length">Hay lugares sin ubicación. Ve a <button @click="vista = 'REF'" class="text-blue-700 font-bold underline">Referenciar lugares</button>.</span>
-    </div>
+    </template>
   </template>
 
   <!-- ===================== REFERENCIAR ===================== -->
@@ -367,19 +366,14 @@ export default {
           <td class="p-2"><span class="text-[9px] font-black px-1.5 py-0.5 rounded" :class="x.n.tipo === 'SECTOR' ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-600'">{{ x.n.tipo }}</span></td>
           <td class="p-2"><b>{{ x.n.nombre }}</b><div class="text-[10px] text-slate-400">{{ x.texto }}</div></td>
           <td class="p-2"><span v-if="x.n.lat != null" class="font-mono text-emerald-700">{{ x.n.lat }}, {{ x.n.lng }}</span><span v-else-if="x.hereda" class="text-slate-500">usa la de {{ x.hereda.de.nombre }}</span><span v-else class="text-rose-600 font-bold">sin ubicación</span></td>
-          <td class="p-2">
-            <template v-if="propuestas[x.n.id]">
-              <input v-model="propuestas[x.n.id].txt" class="w-full border rounded-lg px-2 py-1 font-mono" placeholder="Link de Google Maps o -34.08, -70.45">
-              <div class="text-[10px] text-slate-500 mt-0.5">{{ propuestas[x.n.id].fuente }}</div>
-            </template>
-          </td>
+          <td class="p-2"><template v-if="propuestas[x.n.id]"><input v-model="propuestas[x.n.id].txt" class="w-full border rounded-lg px-2 py-1 font-mono" placeholder="Link de Google Maps o -34.08, -70.45"><div class="text-[10px] text-slate-500 mt-0.5">{{ propuestas[x.n.id].fuente }}</div></template></td>
           <td class="p-2 whitespace-nowrap text-right">
             <button v-if="!propuestas[x.n.id]" @click="proponer(x.n)" :disabled="buscandoRef === x.n.id" class="px-2 py-1 rounded border font-bold text-amber-700"><i :class="['fa-solid', buscandoRef === x.n.id ? 'fa-spinner fa-spin' : 'fa-wand-magic-sparkles']"></i> Proponer</button>
             <button v-if="!propuestas[x.n.id]" @click="editarProp(x.n)" class="px-2 py-1 rounded border font-bold text-slate-600 ml-1"><i class="fa-solid fa-pen"></i></button>
             <template v-else>
               <a v-if="propuestas[x.n.id].lat != null" :href="linkVerGoogle(propuestas[x.n.id])" target="_blank" class="px-2 py-1 rounded border font-bold text-blue-700">Ver</a>
               <a :href="linkBuscarGoogle(x)" target="_blank" class="px-2 py-1 rounded border font-bold text-blue-700 ml-1" title="Buscar en Google Maps"><i class="fa-brands fa-google"></i></a>
-              <button @click="guardarGeo(x.n)" :disabled="guardando === x.n.id" class="px-2 py-1 rounded bg-emerald-600 text-white font-bold ml-1">Guardar</button>
+              <button @click="guardarGeo(x.n)" :disabled="guardandoRef === x.n.id" class="px-2 py-1 rounded bg-emerald-600 text-white font-bold ml-1">Guardar</button>
             </template>
           </td>
         </tr>

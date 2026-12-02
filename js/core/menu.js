@@ -40,7 +40,7 @@ export const AREAS = [
       { key: 'progReparacion', grupo: 'gestion', label: 'Programas Reparación', icon: 'fa-warehouse', alerta: () => hallazgosSinOT.value },   // alerta = fallas de inspección esperando OT   // Taller (naves) + programas/Gantt
       { key: 'progMotores', grupo: 'gestion', label: 'Programa Reparación Motores', icon: 'fa-gear' },     // motores a proveedores externos (modules/motores)
       { key: 'minutas', grupo: 'gestion', label: 'Minutas', icon: 'fa-clipboard-list' },
-      { key: 'rutas', grupo: 'gestion', label: 'Calculador de ruta', icon: 'fa-route' },   // salida de mecánicos: viaje + actividades + regreso (2026-12-02)
+      { key: 'rutas', grupo: 'gestion', label: 'Rutas de mecánicos', icon: 'fa-route' },   // salida de mecánicos: viaje + actividades + regreso (2026-12-02)
       { key: 'compite', grupo: 'gestion', label: 'COMPITE', icon: 'fa-list-check', soloMiembros: true },   // pauta de seguimiento semanal (compromisos + indicadores) · SOLO usuarios de Operaciones · 2026-11-30
 
       { key: 'inventario', grupo: 'equipos', label: 'Inventario AFI', icon: 'fa-boxes-stacked', count: () => dbEquipos.value.filter(e => !esVehiculo(e) && !esEquipoOtros(e)).length },
