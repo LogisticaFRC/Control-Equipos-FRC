@@ -321,6 +321,7 @@ export const textoCelda = (ot, k) => {
   if (k.startsWith('tipo:')) return ot.tipo_mantencion === k.slice(5) ? 'X' : '';
   if (k.startsWith('pauta:')) return ot.pauta === k.slice(6) ? 'X' : '';
   if (k === 'folio') return ot.folio ? String(ot.folio) : '';
+  if (k === 'hrs_actual' && ot.reparacion_id) return '';   // 2026-12-02: OT del Programa de Reparación → HRS ACTUAL en blanco (se escribe a mano)
   const v = valorCampo(ot, k);
   return tipoCampo(k) === 'date' ? fmtFecha(v) : String(v ?? '');
 };
