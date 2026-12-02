@@ -119,6 +119,8 @@ export const estadoOT = (ot) => {
   }
   return regs.length ? 'REALIZADA' : 'PENDIENTE';
 };
+/** ¿Es OT de REPARACIÓN? (enlazada al Taller / Programa de Reparación, o con reportes de un programa de reparación) */
+export const esOTReparacion = (ot) => Boolean(ot) && (ot.reparacion_id != null || mantencionesDeOT(ot.folio).some(regDeReparacion));
 export const otAbierta = (ot) => ['PENDIENTE', 'EN_PROCESO'].includes(estadoOT(ot));
 export const ETIQUETA_ESTADO_OT = { PENDIENTE: 'PENDIENTE', EN_PROCESO: 'EN PROCESO', REALIZADA: 'REALIZADA', CERRADA: 'CERRADA', ANULADA: 'ANULADA' };
 export const ESTILO_ESTADO_OT = {
@@ -321,7 +323,7 @@ export const textoCelda = (ot, k) => {
   if (k.startsWith('tipo:')) return ot.tipo_mantencion === k.slice(5) ? 'X' : '';
   if (k.startsWith('pauta:')) return ot.pauta === k.slice(6) ? 'X' : '';
   if (k === 'folio') return ot.folio ? String(ot.folio) : '';
-  if (k === 'hrs_actual' && ot.reparacion_id) return '';   // 2026-12-02: OT del Programa de Reparación → HRS ACTUAL en blanco (se escribe a mano)
+  if (k === 'hrs_actual' && esOTReparacion(ot)) return '';   // 2026-12-02: OT de REPARACIÓN → HRS ACTUAL en blanco (se escribe a mano); las demás no se tocan
   const v = valorCampo(ot, k);
   return tipoCampo(k) === 'date' ? fmtFecha(v) : String(v ?? '');
 };
