@@ -117,9 +117,9 @@ export const numerosDe = (ind, det) => {
   const r = P.reduce((s, p) => s + (p.realizados || 0), 0), t = P.reduce((s, p) => s + (p.total || 0), 0);
   return `${r} / ${t} equipos · ${P.length} programa${P.length === 1 ? '' : 's'}`;
 };
-/** Admin general: congela AHORA la semana actual (el viernes se congela solo). */
+/** Admin general: congela AHORA la semana actual (el martes 18:15 se congela solo). */
 export const congelarAhora = async () => {
-  if (!confirm('¿Congelar ahora los indicadores automáticos de esta semana?\n(El viernes se vuelven a congelar solos con el dato de ese día.)')) return;
+  if (!confirm('¿Congelar ahora los indicadores automáticos de esta semana?\n(El martes a las 18:15 se vuelven a congelar solos con el dato de ese día.)')) return;
   congelando.value = true;
   try {
     await sb(supabaseClient.rpc('frc_compite_congelar', {}));
@@ -427,7 +427,7 @@ export const exportarExcel = async () => {
     // Indicadores EN VIVO (hoy) con el detalle del cálculo
     const vivos = indicadores.value.filter(i => i.auto);
     if (vivos.length) hojaTabla(wb, logo, {
-      nombre: 'Indicadores en vivo', titulo: 'COMPITE · Indicadores automáticos en vivo', subtitulo: `Calculados hoy ${fechaCorta(iso(hoy()))} · se congelan cada viernes`, apaisado: false,
+      nombre: 'Indicadores en vivo', titulo: 'COMPITE · Indicadores automáticos en vivo', subtitulo: `Calculados hoy ${fechaCorta(iso(hoy()))} · se congelan cada martes 18:15`, apaisado: false,
       columnas: [{ t: 'INDICADOR', w: 38, al: 'left', bold: true }, { t: 'META', w: 10 }, { t: 'VALOR HOY', w: 12, fmt: '0.0%' }, { t: '¿CUMPLE?', w: 10 }, { t: 'DETALLE DEL CÁLCULO', w: 70, al: 'left' }],
       filas: vivos.map(ind => { const w = vivoDe(ind); const ok = w ? cumple(ind, w.valor) : null; return [ind.nombre, ind.meta, w && w.valor != null ? Number(w.valor) / 100 : '', ok == null ? '' : ok ? 'SÍ' : 'NO', textoDetalle(ind, w).replace(/\n/g, ' · ')]; }),
       estiloFila: (v) => (v[3] === 'NO' ? { fill: COLOR.rojo, font: { color: { argb: COLOR.rojoTxt } } } : v[3] === 'SÍ' ? { fill: COLOR.verde, font: { color: { argb: COLOR.verdeTxt } } } : null)

@@ -4,16 +4,16 @@
 --   1. Disponibilidad operacional de flota = equipos técnicamente operativos (Operativo + Disponible + En Traslado)
 --      ÷ total de equipos activos (sin Venta). No cuentan: En Mantención y Fuera de Servicio.
 --   2. Disponibilidad comercial (Ready to Rent) = equipos Disponibles para arriendo ÷ equipos activos que NO están trabajando.
--- Ambos sin camionetas (Inventario AFI + camiones, ramplas y camas bajas). En vivo y congelados cada viernes.
+-- Ambos sin camionetas (Inventario AFI + camiones, ramplas y camas bajas). En vivo y congelados cada martes 18:15.
 -- =====================================================================
 update public.bd_compite_indicadores
    set nombre = 'Disponibilidad comercial (Ready to Rent)',
-       calculo = 'Equipos disponibles para arriendo (estado Disponible) ÷ total de equipos activos SIN contar los que están trabajando (ni equipos a la venta ni camionetas). Automático: en vivo y se congela cada viernes.'
+       calculo = 'Equipos disponibles para arriendo (estado Disponible) ÷ total de equipos activos SIN contar los que están trabajando (ni equipos a la venta ni camionetas). Automático: en vivo y se congela cada martes 18:15.'
  where auto = 'DISPONIBILIDAD';
 
 insert into public.bd_compite_indicadores (nombre, calculo, meta, orden, auto)
 select 'Disponibilidad operacional de flota',
-       'Equipos técnicamente operativos y en condiciones de trabajar (Operativo + Disponible + En traslado) ÷ total de equipos activos (sin equipos a la venta ni camionetas; no cuentan En mantención ni Fuera de servicio). Automático: en vivo y se congela cada viernes.',
+       'Equipos técnicamente operativos y en condiciones de trabajar (Operativo + Disponible + En traslado) ÷ total de equipos activos (sin equipos a la venta ni camionetas; no cuentan En mantención ni Fuera de servicio). Automático: en vivo y se congela cada martes 18:15.',
        '≥ 85%', 0, 'DISP_OPERACIONAL'
 where not exists (select 1 from public.bd_compite_indicadores where auto = 'DISP_OPERACIONAL');
 
@@ -52,7 +52,7 @@ begin
     'REPARACION', public.frc_compite_programas('REPARACION', d));
 end $$;
 
--- Congela (guarda) el dato de la semana. Lo llama pg_cron cada viernes; el Admin general puede forzarlo.
+-- Congela (guarda) el dato de la semana. Lo llama pg_cron cada martes 18:15; el Admin general puede forzarlo.
 create or replace function public.frc_compite_congelar(p_fecha date default null)
 returns jsonb language plpgsql volatile security definer set search_path = public as $$
 declare d date := coalesce(p_fecha, (now() at time zone 'America/Santiago')::date);

@@ -6,7 +6,7 @@
 --   · Plan de mantención      = PROMEDIO del % (realizados ÷ programados) de los programas de MANTENCIÓN vigentes
 --   · Programa de reparación  = PROMEDIO del % (reparados ÷ programados) de los programas de REPARACIÓN vigentes
 -- Todo SIN camionetas (se cuentan Inventario AFI + camiones, ramplas y camas bajas; igual que Indicadores KPI).
--- Programas vigentes = el viernes está entre su fecha de inicio y término. Si no hay, se usan los de la
+-- Programas vigentes = el martes está entre su fecha de inicio y término. Si no hay, se usan los de la
 -- subcarpeta del programa que empezó más recientemente.
 -- Requiere la extensión pg_cron (Supabase → Database → Extensions → pg_cron). El script intenta activarla.
 -- =====================================================================
@@ -17,9 +17,9 @@ alter table public.bd_compite_valores add column if not exists detalle jsonb;
 update public.bd_compite_indicadores set auto = 'DISPONIBILIDAD' where auto is null and nombre ilike 'Disponibilidad de flota%';
 update public.bd_compite_indicadores set auto = 'MANTENCION'     where auto is null and nombre ilike '%plan de mantenci%';
 update public.bd_compite_indicadores set auto = 'REPARACION'     where auto is null and nombre ilike '%plan de reparaci%';
-update public.bd_compite_indicadores set calculo = 'Equipos en estado Disponible ÷ total de equipos FRC, sin equipos a la venta ni camionetas. Automático: se congela cada viernes.' where auto = 'DISPONIBILIDAD';
-update public.bd_compite_indicadores set calculo = 'Promedio del % de cumplimiento (realizados ÷ programados) de los programas de mantención vigentes, sin camionetas. Automático: se congela cada viernes.' where auto = 'MANTENCION';
-update public.bd_compite_indicadores set calculo = 'Promedio del % de avance (reparados ÷ programados) de los programas de reparación vigentes, sin camionetas. Automático: se congela cada viernes.' where auto = 'REPARACION';
+update public.bd_compite_indicadores set calculo = 'Equipos en estado Disponible ÷ total de equipos FRC, sin equipos a la venta ni camionetas. Automático: se congela cada martes 18:15.' where auto = 'DISPONIBILIDAD';
+update public.bd_compite_indicadores set calculo = 'Promedio del % de cumplimiento (realizados ÷ programados) de los programas de mantención vigentes, sin camionetas. Automático: se congela cada martes 18:15.' where auto = 'MANTENCION';
+update public.bd_compite_indicadores set calculo = 'Promedio del % de avance (reparados ÷ programados) de los programas de reparación vigentes, sin camionetas. Automático: se congela cada martes 18:15.' where auto = 'REPARACION';
 
 -- ¿El equipo entra en los KPI? (no "OTROS"; vehículos (AFI patente XXXX-XX) solo si son camión / rampla / cama baja)
 create or replace function public.frc_kpi_entra(p_afi text, p_tipo text)
@@ -116,7 +116,7 @@ begin
     'REPARACION', public.frc_compite_programas('REPARACION', d));
 end $$;
 
--- Congela (guarda) el dato de la semana. Lo llama pg_cron cada viernes; el Admin general puede forzarlo.
+-- Congela (guarda) el dato de la semana. Lo llama pg_cron cada martes 18:15; el Admin general puede forzarlo.
 create or replace function public.frc_compite_congelar(p_fecha date default null)
 returns jsonb language plpgsql volatile security definer set search_path = public as $$
 declare d date := coalesce(p_fecha, (now() at time zone 'America/Santiago')::date);
@@ -137,7 +137,16 @@ end $$;
 revoke all on function public.frc_compite_programas(text, date), public.frc_compite_calcular(date), public.frc_compite_congelar(date) from public, anon;
 grant execute on function public.frc_compite_calcular(date), public.frc_compite_congelar(date) to authenticated;
 
--- Viernes 21:00 UTC = 18:00 Chile (horario de verano; en invierno 17:00)
+-- Martes 18:15 hora de Chile (pg_cron usa UTC: corre 21:15 y 22:15 UTC y solo congela la que cae a las 18 en Chile)
+create or replace function public.frc_compite_congelar_programado()
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if extract(hour from (now() at time zone 'America/Santiago')) = 18 then
+    perform public.frc_compite_congelar(null);
+  end if;
+end $$;
+revoke all on function public.frc_compite_congelar_programado() from public, anon, authenticated;
+
 do $$
 begin
   begin
@@ -146,6 +155,6 @@ begin
     raise notice 'No se pudo activar pg_cron: actívala en Database → Extensions y vuelve a ejecutar este script.';
     return;
   end;
-  perform cron.unschedule(jobid) from cron.job where jobname = 'compite_viernes';
-  perform cron.schedule('compite_viernes', '0 21 * * 5', 'select public.frc_compite_congelar(null)');
+  perform cron.unschedule(jobid) from cron.job where jobname in ('compite_viernes', 'compite_martes');
+  perform cron.schedule('compite_martes', '15 21,22 * * 2', 'select public.frc_compite_congelar_programado()');   -- martes 18:15 Chile (ver sql/compite_martes.sql)
 end $$;

@@ -115,8 +115,8 @@ const template = `
     <div class="bg-white rounded-2xl border border-slate-200 p-3 flex flex-wrap gap-2 items-center">
       <label class="text-sm font-bold text-slate-600">Período</label>
       <select v-model="periodo" class="border border-slate-300 rounded-lg px-2 py-1.5 text-sm"><option v-for="p in periodos" :key="p.key" :value="p.key">{{ p.label }}</option></select>
-      <span class="text-xs text-slate-500">{{ etiquetaPeriodo }} · datos en % · <i class="fa-solid fa-robot text-indigo-600"></i> automático: en vivo<span v-if="vivoHora"> ({{ vivoHora }})</span> y se congela cada viernes <i class="fa-solid fa-lock text-[10px]"></i> · <span class="text-emerald-700 font-bold">verde</span> cumple la meta, <span class="text-rose-700 font-bold">rojo</span> no cumple</span>
-      <button v-if="esAdminGeneral && indicadores.some(i => i.auto)" @click="congelarAhora" :disabled="congelando" class="ml-auto bg-amber-500 hover:bg-amber-600 text-slate-900 font-bold px-3 py-1.5 rounded-lg text-sm disabled:opacity-50" title="El viernes se congela solo; esto lo hace ahora"><i class="fa-solid mr-1" :class="congelando ? 'fa-spinner fa-spin' : 'fa-snowflake'"></i>Congelar semana ahora</button>
+      <span class="text-xs text-slate-500">{{ etiquetaPeriodo }} · datos en % · <i class="fa-solid fa-robot text-indigo-600"></i> automático: en vivo<span v-if="vivoHora"> ({{ vivoHora }})</span> y se congela cada martes 18:15 <i class="fa-solid fa-lock text-[10px]"></i> · <span class="text-emerald-700 font-bold">verde</span> cumple la meta, <span class="text-rose-700 font-bold">rojo</span> no cumple</span>
+      <button v-if="esAdminGeneral && indicadores.some(i => i.auto)" @click="congelarAhora" :disabled="congelando" class="ml-auto bg-amber-500 hover:bg-amber-600 text-slate-900 font-bold px-3 py-1.5 rounded-lg text-sm disabled:opacity-50" title="El martes 18:15 se congela solo; esto lo hace ahora"><i class="fa-solid mr-1" :class="congelando ? 'fa-spinner fa-spin' : 'fa-snowflake'"></i>Congelar semana ahora</button>
       <button v-if="isAdmin" @click="nuevoIndicador" :class="esAdminGeneral && indicadores.some(i => i.auto) ? '' : 'ml-auto'" class=" bg-indigo-900 hover:bg-indigo-800 text-white font-bold px-3 py-1.5 rounded-lg text-sm"><i class="fa-solid fa-plus mr-1"></i>Indicador</button>
     </div>
     <div class="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
@@ -306,8 +306,8 @@ export default {
       if (!ind.auto) return null;
       const v = S.valorDe(ind.id, s.fecha);
       if (v && v.auto) { const ok = S.cumple(ind, v.valor); return { txt: S.formatoPct(v.valor) || '—', icon: 'fa-lock', tip: `Congelado ${v.detalle && v.detalle.fecha_calculo ? 'el ' + S.fechaCorta(v.detalle.fecha_calculo) : ''}\n${S.textoDetalle(ind, v.detalle)}`, cls: ok === true ? 'bg-emerald-50 border-emerald-300 text-emerald-800' : (ok === false ? 'bg-rose-50 border-rose-300 text-rose-800' : 'border-slate-300') }; }
-      if (s.fecha === S.semanaActual.value && !v) { const w = S.vivoDe(ind); return { txt: w && w.valor != null ? S.formatoPct(w.valor) : '…', icon: 'fa-robot', tip: `EN VIVO (se congela el viernes)\n${S.textoDetalle(ind, w)}`, cls: 'border-dashed border-indigo-400 bg-indigo-50 text-indigo-700 italic' }; }
-      if (futura(s)) return { txt: '', icon: 'fa-robot', tip: 'Se calcula y congela el viernes', cls: 'bg-slate-50 border-slate-200 text-slate-300' };
+      if (s.fecha === S.semanaActual.value && !v) { const w = S.vivoDe(ind); return { txt: w && w.valor != null ? S.formatoPct(w.valor) : '…', icon: 'fa-robot', tip: `EN VIVO (se congela el martes 18:15)\n${S.textoDetalle(ind, w)}`, cls: 'border-dashed border-indigo-400 bg-indigo-50 text-indigo-700 italic' }; }
+      if (futura(s)) return { txt: '', icon: 'fa-robot', tip: 'Se calcula y congela el martes a las 18:15', cls: 'bg-slate-50 border-slate-200 text-slate-300' };
       return null;
     };
     // EN VIVO: se recalcula cada 60 s y al volver a la pestaña
