@@ -731,14 +731,14 @@ const imagenDataURL = (url) => new Promise((ok, mal) => {
 /** Genera el PDF (hoja de intervención + registro de bloqueo si corresponde). Devuelve un Blob. */
 /** 2026-12-01: OT Terreno de origen de una PAUTA (r.modo REPARACION con falla) → HTML de la OT con aviso de cierre por mantención. */
 const paginaOTT = async (r, logo) => {
-  if (!(r.modo === 'REPARACION' && (r.levantamiento_id || r.falla_id))) return '';
+  if (!(r.modo === 'REPARACION' && (r.levantamiento_id || r.falla_id))) return null;
   try {
     let lev = levantamientoDe(r);
     if (!lev || lev.noCargado) {
       const id = r.levantamiento_id || (lev && lev.id);
       lev = id ? await sb(supabaseClient.from(TABLA_MEC).select('*').eq('id', id).maybeSingle()) : null;
     }
-    if (!lev) return '';
+    if (!lev) return null;
     let prob = [];
     try { prob = await sb(supabaseClient.from(TABLA_PROBLEMAS).select('id,estado').eq('intervencion_id', lev.id)) || []; } catch (_) { /* sin estados */ }
     const fallas = (lev.fallas || []).map(i => {
@@ -757,8 +757,11 @@ const paginaOTT = async (r, logo) => {
     <div style="font-size:11px;margin-top:3px">La falla <b>"${e(r.falla_texto || '')}"</b> de esta OT se atendió con una <b>pauta de mantención ${e(tipoMant)}</b> el <b>${fz(r.fecha)}</b> (report N° ${e(r.id || '')}${r.horometro ? ' · horómetro ' + Number(r.horometro).toLocaleString('es-CL') : ''}).</div>
     <div style="font-size:10.5px;margin-top:3px;color:#334155">${abiertas ? `Quedan <b style="color:#b45309">${abiertas} falla(s) abierta(s)</b> en esta OT.` : 'Con esto la OT no tiene fallas abiertas.'} En la página siguiente va el report de la mantención.</div>
   </div></div>`;
-    return `<div style="width:${ANCHO_VERTICAL}px;background:#fff">${aviso}${hojaIntervencion({ ...lev, fallas }, logo)}</div>`;   // un solo elemento (renderHTML toma el primero)
-  } catch (err) { console.warn('[Mecánicos] OT de la pauta no agregada al PDF', err); return ''; }
+    // 2026-12-02: fotos de las fallas de la OT Terreno → van en el PDF justo después de la OT
+    const folio = r.ot_fallas_folio || lev.folio_falla || lev.id;
+    const fotos = (lev.fallas || []).flatMap(i => (i.fotos || []).filter(Boolean).map((u, k) => [u, `OTT-${folio} · Falla ${i.n} · foto ${k + 1} · ${String(i.descripcion || '').slice(0, 60)}`]));
+    return { html: `<div style="width:${ANCHO_VERTICAL}px;background:#fff">${aviso}${hojaIntervencion({ ...lev, fallas }, logo)}</div>`, fotos, afi: lev.afi };   // un solo elemento (renderHTML toma el primero)
+  } catch (err) { console.warn('[Mecánicos] OT de la pauta no agregada al PDF', err); return null; }
 };
 export const generarPDF = async (r) => {
   const { html2canvas, jsPDF } = await libsPDF();
@@ -768,10 +771,19 @@ export const generarPDF = async (r) => {
     // 2026-12-01: pauta hecha desde una OT Terreno → primero la OT (con aviso "cerrada con mantención"), luego la pauta
     const ott = await paginaOTT(r, logo);
     if (ott) {
-      const co = await renderHTML(ott, ANCHO_VERTICAL, html2canvas);
+      const co = await renderHTML(ott.html, ANCHO_VERTICAL, html2canvas);
       let wo = 210, ho = co.height * 210 / co.width;
       if (ho > 297) { wo = 210 * 297 / ho; ho = 297; }
       pdf.addImage(co.toDataURL('image/jpeg', 0.92), 'JPEG', (210 - wo) / 2, 0, wo, ho);
+      for (const [url, titulo] of ott.fotos) {   // fotos de la OT Terreno, antes de la pauta
+        try {
+          const img = await imagenDataURL(url);
+          pdf.addPage('a4', 'portrait');
+          pdf.setFontSize(11); pdf.text(`${titulo} · AFI ${ott.afi}`, 10, 10);
+          const k = Math.min(190 / img.w, 272 / img.h);
+          pdf.addImage(img.url, 'JPEG', (210 - img.w * k) / 2, 15, img.w * k, img.h * k);
+        } catch (e) { console.warn('[Mecánicos] Foto de la OT no agregada al PDF', e); }
+      }
       pdf.addPage('a4', 'portrait');
     }
     const c = await renderHTML(hojaPauta(r, logo, ANCHO_VERTICAL), ANCHO_VERTICAL, html2canvas);
@@ -798,7 +810,7 @@ export const generarPDF = async (r) => {
     try {
       const img = await imagenDataURL(url);
       pdf.addPage('a4', 'portrait');
-      pdf.setFontSize(11); pdf.text(`${titulo} · AFI ${r.afi} · report N° ${r.id || ''}`, 10, 10);
+      pdf.setFontSize(11); pdf.text(`${titulo} · AFI ${r.afi} · ${r.modo === 'INSPECCION' ? 'OTT-' + folioOF(r) : 'registro N° ' + (r.id || '')}`, 10, 10);   // 2026-12-02: la OT Terreno muestra su N° OTT (antes el N° interno)
       const k = Math.min(190 / img.w, 272 / img.h);
       pdf.addImage(img.url, 'JPEG', (210 - img.w * k) / 2, 15, img.w * k, img.h * k);
     } catch (e) { console.warn('[Mecánicos] Foto no agregada al PDF', e); }
