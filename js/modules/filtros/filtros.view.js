@@ -5,11 +5,15 @@ import template from './filtros.template.js';
 import { comunes } from '../../core/comunes.js';
 import { dbFiltros } from '../../core/store.js';
 import * as S from './filtros.service.js';
+import * as M from './filtros-mant.js';   // filtros por mantención 250/500/1000 + aceites compatibles (2026-12-02)
+const { onMounted } = Vue;
 
 export default {
   name: 'FiltrosView',
   template,
+  components: { AceitesModelo: M.AceitesModelo },
   setup() {
-    return { ...comunes(), ...S, dbFiltros };
+    onMounted(() => M.cargarConfigCostos());
+    return { ...comunes(), ...S, dbFiltros, TIPOS_MANT: M.TIPOS_MANT, ETIQ_MANT: M.ETIQ_MANT, ESTILO_MANT: M.ESTILO_MANT, mantDelModelo: M.mantDelModelo, vaEnMant: M.vaEnMant, unidadesMant: M.unidadesMant };
   }
 };

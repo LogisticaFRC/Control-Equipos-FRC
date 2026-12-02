@@ -354,12 +354,13 @@ export default /* html */ `
         <div v-else class="overflow-x-auto border rounded-lg">
           <table class="w-full text-left whitespace-nowrap border-collapse">
             <thead class="bg-slate-800 text-white uppercase text-[9px]">
-              <tr><th class="p-2">Tipo</th><th class="p-2 text-center">Cantidad</th><th class="p-2">Códigos que sirven (ref. cruzada)</th><th class="p-2">Mejor opción</th><th class="p-2 text-right">Costo estimado</th></tr>
+              <tr><th class="p-2">Tipo</th><th class="p-2 text-center">Cantidad</th><th v-for="mt in TIPOS_MANT" :key="mt" class="p-2 text-center">{{ ETIQ_MANT[mt] }}</th><th class="p-2">Códigos que sirven (ref. cruzada)</th><th class="p-2">Mejor opción</th><th class="p-2 text-right">Costo estimado</th></tr>
             </thead>
             <tbody class="divide-y bg-white">
               <tr v-for="t in filtrosRequeridosPerfil" :key="t.tipo" class="hover:bg-slate-50 align-top">
                 <td class="p-2 font-extrabold text-slate-800">{{ t.tipo }}</td>
                 <td class="p-2 text-center"><span class="inline-block min-w-[28px] px-2 py-0.5 rounded-full bg-violet-100 text-violet-800 font-extrabold">{{ t.cantidad }}</span></td>
+                <td v-for="mt in TIPOS_MANT" :key="mt" class="p-2 text-center"><span v-if="vaEnMant(t.tipo, mt)" :class="['px-1.5 py-0.5 rounded-full font-bold text-[10px]', estiloMant.chip[mt]]"><i class="fa-solid fa-check"></i> {{ t.cantidad }}</span><span v-else class="text-slate-300">—</span></td>
                 <td class="p-2">
                   <div class="flex flex-wrap gap-1">
                     <span v-for="r in t.filas" :key="r.id" :class="['px-1.5 py-0.5 rounded border font-mono text-[10px]', r.esMejor ? 'bg-emerald-50 border-emerald-300 text-emerald-800 font-bold' : 'bg-slate-50 text-slate-700']">{{ r.codigo }}<span class="font-sans text-slate-500 ml-1">{{ r.marca }}<template v-if="r.proveedor"> · {{ r.proveedor }}</template> · {{ fmtPrecio(r.precio) }}</span></span>
@@ -370,10 +371,14 @@ export default /* html */ `
               </tr>
             </tbody>
             <tfoot class="bg-emerald-50 font-extrabold text-emerald-900">
-              <tr><td class="p-2" colspan="4">Costo estimado del kit de filtros</td><td class="p-2 text-right font-mono">{{ fmtPrecio(filtrosRequeridosPerfil.reduce((s, t) => s + t.costo, 0)) }}</td></tr>
+              <tr class="bg-slate-800 text-white"><td class="p-2 uppercase text-[11px]">Total por mantención</td><td class="p-2 text-center">{{ filtrosRequeridosPerfil.reduce((s, t) => s + (Number(t.cantidad) || 1), 0) }}</td>
+                <td v-for="mt in TIPOS_MANT" :key="mt" class="p-2 text-center"><div class="font-mono text-[#35ff69]">{{ fmtPrecio(costoPerfil.por[mt].total) }}</div><div class="text-[9px] font-normal text-slate-300">{{ unidadesMant(costoPerfil.por[mt]) }} filtro(s)</div></td>
+                <td class="p-2 text-[10px] font-normal text-slate-300" colspan="3">Mejor precio × cantidad de los filtros de cada mantención (configuración de Costos de Mantención).</td></tr>
+              <tr><td class="p-2" colspan="7">Costo estimado del kit de filtros completo</td><td class="p-2 text-right font-mono">{{ fmtPrecio(filtrosRequeridosPerfil.reduce((s, t) => s + t.costo, 0)) }}</td></tr>
             </tfoot>
           </table>
         </div>
+        <div class="mt-4"><aceites-modelo :marca="perfilEquipo.marca" :modelo="perfilEquipo.modelo"></aceites-modelo></div>
       </div>
       <!-- FICHA TÉCNICA DEL EQUIPO (Admin sube archivo o enlace; los demás solo ven) -->
       <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200">

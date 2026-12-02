@@ -119,7 +119,7 @@ export default /* html */ `
           <table class="w-full text-left whitespace-nowrap border-collapse">
             <thead class="bg-slate-100 text-slate-600 uppercase text-[9px]">
               <tr>
-                <th class="p-2">Tipo</th><th class="p-2">Código</th><th class="p-2">Marca Filtro</th><th class="p-2">Mejor proveedor</th>
+                <th class="p-2">Tipo</th><th class="p-2 text-center">Cant.</th><th v-for="mt in TIPOS_MANT" :key="mt" class="p-2 text-center" :class="ESTILO_MANT.texto[mt]">{{ ETIQ_MANT[mt] }}</th><th class="p-2">Código</th><th class="p-2">Marca Filtro</th><th class="p-2">Mejor proveedor</th>
                 <th class="p-2 text-right">Mejor precio</th><th class="p-2 text-right">Dif. vs más barato</th><th class="p-2 text-center">N° prov.</th><th class="p-2">Último uso</th>
                 <th v-if="puedeEditar" class="p-2 text-center">Acciones</th>
               </tr>
@@ -131,6 +131,8 @@ export default /* html */ `
                     {{ t.tipo }}
                     <span v-if="t.codigos > 1" class="block mt-1 text-[9px] font-bold text-violet-700 bg-violet-100 rounded px-1.5 py-0.5 w-max"><i class="fa-solid fa-code-compare"></i> {{ t.codigos }} códigos equivalentes</span>
                   </td>
+                  <td v-if="idx === 0" :rowspan="t.filas.length" class="p-2 align-top text-center border-r"><span class="inline-block min-w-[28px] px-2 py-0.5 rounded-full bg-violet-100 text-violet-800 font-extrabold">{{ t.cantidad }}</span></td>
+                  <td v-for="mt in (idx === 0 ? TIPOS_MANT : [])" :key="mt" :rowspan="t.filas.length" class="p-2 align-top text-center border-r"><span v-if="vaEnMant(t.tipo, mt)" :class="['px-1.5 py-0.5 rounded-full font-bold text-[10px]', ESTILO_MANT.chip[mt]]"><i class="fa-solid fa-check"></i> {{ t.cantidad }}</span><span v-else class="text-slate-300">—</span></td>
                   <td class="p-2 font-mono font-extrabold text-slate-900">{{ r.codigo }}</td>
                   <td class="p-2">{{ r.marca || '-' }}</td>
                   <td class="p-2 font-semibold">{{ r.proveedor || '-' }}</td>
@@ -145,8 +147,17 @@ export default /* html */ `
                 </tr>
               </template>
             </tbody>
+            <tfoot class="bg-slate-800 text-white text-[11px]">
+              <tr>
+                <td class="p-2 font-extrabold uppercase">Total por mantención</td>
+                <td class="p-2 text-center font-extrabold">{{ g.tipos.reduce((s, t) => s + (Number(t.cantidad) || 1), 0) }}</td>
+                <td v-for="mt in TIPOS_MANT" :key="mt" class="p-2 text-center"><div class="font-mono font-extrabold text-[#35ff69]">{{ fmtPrecio(mantDelModelo(g.marca, g.modelo).por[mt].total) }}</div><div class="text-[9px] text-slate-300">{{ unidadesMant(mantDelModelo(g.marca, g.modelo).por[mt]) }} filtro(s)</div></td>
+                <td :colspan="puedeEditar ? 8 : 7" class="p-2 text-[10px] text-slate-300">Mejor precio × cantidad de los filtros que van en cada mantención (configuración del módulo Costos de Mantención{{ mantDelModelo(g.marca, g.modelo).por['250'].extra ? ', + adicional' : '' }}).</td>
+              </tr>
+            </tfoot>
           </table>
         </div>
+        <div class="p-3 bg-white"><aceites-modelo :marca="g.marca" :modelo="g.modelo"></aceites-modelo></div>
       </div>
     </div>
   </div>

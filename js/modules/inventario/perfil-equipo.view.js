@@ -18,6 +18,7 @@ import { getHistorialMovimientosAFI } from '../movimientos/movimientos.service.j
 import { editarMantencion, eliminarMantencion } from '../historial/historial.service.js';
 import { requeridosPorModelo, irAFiltrosDelModelo, fmtPrecio } from '../filtros/filtros.service.js';
 import { costoModelo, proyeccionEquipo, horasProyeccion, cargarConfigCostos, configCostos, exportarCostosExcel, exportandoCostos, TIPOS_MANT, ETIQ_MANT, ESTILO_MANT } from '../costos/costos.service.js';
+import { AceitesModelo, vaEnMant, unidadesMant } from '../filtros/filtros-mant.js';   // 250/500/1000 + aceites compatibles en Filtros y ficha (2026-12-02)
 import MotorEquipo from './motor-equipo.view.js';
 import HorometroLog from './horometro-log.view.js';   // historial de horómetro, solo Admin general (2026-11-27)   // pestaña Motor y fabricante (2026-11-19)
 import EstandarEquipo from '../estandarizacion/estandar-perfil.view.js';   // pestaña Estandarización (2026-11-18)
@@ -30,7 +31,7 @@ const { onMounted, onBeforeUnmount, watch, nextTick, computed, ref } = Vue;
 
 export default {
   name: 'PerfilEquipo',
-  components: { OtsEquipo, OtAbiertasEquipo, EstandarEquipo, TiemposEquipo, MotorEquipo, HorometroLog },
+  components: { OtsEquipo, OtAbiertasEquipo, EstandarEquipo, TiemposEquipo, MotorEquipo, HorometroLog, AceitesModelo },
   template,
   setup() {
     let chartCausas = null, chartTipos = null;
@@ -146,7 +147,7 @@ export default {
       piezaCausas, tieneConocimiento,
       fallasIncluirMant, fallasEquipo, totalRegistrosEquipo, fRegs, limpiarFRegs, opcionesRegs, regsFallasFiltrados, piezaPorKey, motivoPorKey, getBadgeEstadoPerfil, htmlHallazgo, claseNivel, fmtMin,
       getHistorialMovimientosAFI, editarMantencion, eliminarMantencion,
-      filtrosRequeridosPerfil, verFiltrosDelPerfil, fmtPrecio,
+      filtrosRequeridosPerfil, verFiltrosDelPerfil, fmtPrecio, vaEnMant, unidadesMant,
       exportarHojaVida, exportandoHistorial,
       costoPerfil, proyPerfil, horasProyeccion, exportarCostosExcel, exportandoCostos, TIPOS_MANT, ETIQ_MANT, estiloMant: ESTILO_MANT,
       fmtCLP, irAOC, ocsDelEquipo, totalOCEquipo, detalleOCsMantencion, totalOCMantencion, mantencionesDeOC,
