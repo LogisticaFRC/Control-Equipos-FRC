@@ -485,7 +485,7 @@ export const crearOTParaRep = async (rep, { folio, tipo = 'CORRECTIVA', mecanico
   Object.assign(ot, {
     folio: n, fecha: hoyISO(), afi: rep.afi, tipo_mantencion: tipo, mecanico, reparacion_id: rep.id,
     equipo: eq ? eq.tipo : '', marca: eq ? eq.marca : '', modelo: eq ? eq.modelo : '',
-    hrs_actual: eq && eq.horometroActual ? String(Math.round(eq.horometroActual * 10) / 10) : ''
+    hrs_actual: ''   // 2026-12-02: HRS ACTUAL en blanco: el técnico la escribe a mano en la OT impresa
   });
   // Lo que le faltaba (si volvió a la nave) entra como actividades
   lineas(rep.faltante).slice(0, N_ACTIVIDADES).forEach((t, i) => { ot.actividades[i].descripcion = t; });
