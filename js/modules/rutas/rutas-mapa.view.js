@@ -78,7 +78,7 @@ export default {
     const estados = computed(() => validas.value.map(r => ({ r, e: estado(r) })));
 
     const icono = (r, ang) => L.divIcon({ className: '', iconSize: [26, 42], iconAnchor: [13, 21], html: `<div style="transform:rotate(${ang}deg);transition:transform .25s;filter:drop-shadow(0 2px 3px rgba(0,0,0,.45))">${svgArriba(r.color)}</div>` });
-    const pin = (txt, color, base) => L.divIcon({ className: '', iconSize: base ? [34, 34] : [26, 26], iconAnchor: base ? [17, 17] : [13, 13],
+    const pin = (txt, color, base, dx = 0) => L.divIcon({ className: '', iconSize: base ? [34, 34] : [26, 26], iconAnchor: base ? [17, 17] : [13 - dx, 13],
       html: base ? `<div style="width:34px;height:34px;border-radius:10px;background:#0f172a;border:3px solid #35ff69;display:flex;align-items:center;justify-content:center;color:#35ff69;font-size:15px;box-shadow:0 2px 6px rgba(0,0,0,.4)"><i class="fa-solid fa-warehouse"></i></div>`
         : `<div style="width:26px;height:26px;border-radius:50%;background:${color};border:3px solid #fff;color:#fff;font:900 12px Arial;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 5px rgba(0,0,0,.4)">${txt}</div>` });
 
@@ -91,9 +91,11 @@ export default {
         L.polyline(todo, { color: '#0f172a', weight: 8, opacity: 0.25 }).addTo(grupo);
         L.polyline(todo, { color: r.color, weight: 4, opacity: 0.55, dashArray: '8 8' }).addTo(grupo);
         const hecho = L.polyline([], { color: r.color, weight: 6, opacity: 0.95 }).addTo(grupo);
+        const vistos = {};
         r.puntos.slice(1, -1).forEach((p, i) => {
+          const kk = p.lat.toFixed(5) + ',' + p.lng.toFixed(5); const dx = (vistos[kk] = (vistos[kk] ?? -1) + 1) * 24;   // mismo lugar: los números quedan uno al lado del otro
           const pa = r.it.filas.find(f => f.tipo === 'PARADA' && f.n === i + 1);
-          L.marker([p.lat, p.lng], { icon: pin(i + 1, r.color) }).addTo(grupo)
+          L.marker([p.lat, p.lng], { icon: pin(i + 1, r.color, false, dx) }).addTo(grupo)
             .bindTooltip(`<b>${i + 1}. ${p.nombre}</b>${validas.value.length > 1 ? '<br>' + r.nombre : ''}${pa ? `<br>${reloj(pa.ini)}–${reloj(pa.fin)}` : ''}${pa && pa.parada.acts.length ? '<br><span style="color:#64748b">' + pa.parada.acts.map(a => (a.nombre || 'actividad') + (a.afi ? ' · AFI ' + a.afi : '')).join('<br>') + '</span>' : ''}`, { direction: 'top', offset: [0, -12] });
         });
         const camion = L.marker([r.puntos[0].lat, r.puntos[0].lng], { icon: icono(r, 0), zIndexOffset: 1000 }).addTo(grupo).bindTooltip(r.nombre, { permanent: validas.value.length > 1, direction: 'right', offset: [14, 0], className: 'font-bold' });

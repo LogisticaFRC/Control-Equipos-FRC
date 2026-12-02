@@ -31,6 +31,8 @@ export const conGeo = (n) => n && Number.isFinite(n.lat) && Number.isFinite(n.ln
 export const geoDe = (id) => { let n = nodo(id); while (n) { if (conGeo(n)) return { lat: n.lat, lng: n.lng, de: n }; n = nodo(n.padreId); } return null; };
 export const rutaNombres = (id) => { const l = []; let n = nodo(id); while (n) { l.unshift(n.nombre); n = nodo(n.padreId); } return l; };
 export const nombreCorto = (id) => rutaNombres(id).slice(-2).join(' › ');
+/** Nombre de una parada: lugar + equipos que se atienden ahí. */
+export const etiqueta = (p) => { const afis = [...new Set((p.acts || []).map(a => a.afi).filter(Boolean))]; return nombreCorto(p.locId) + (afis.length ? ' · AFI ' + afis.join(', ') : ''); };
 
 /** Lugares para la lista desplegable (agrupados por empresa). */
 export const lugares = computed(() => dbLocaciones.value.filter(n => n.tipo !== TIPOS.EMPRESA)
@@ -107,7 +109,7 @@ export const minParada = (p, cfg) => Math.ceil(minActs(p) / Math.max(1, Number(c
 export const puntosDe = (base, paradas) => {
   if (!base) return null;
   const l = [{ nombre: base.nombre || 'Fast Rental', lat: base.lat, lng: base.lng, base: true }];
-  for (const p of paradas) { const g = geoDe(p.locId); if (!g) return null; l.push({ nombre: nombreCorto(p.locId), lat: g.lat, lng: g.lng }); }
+  for (const p of paradas) { const g = geoDe(p.locId); if (!g) return null; l.push({ nombre: etiqueta(p), lat: g.lat, lng: g.lng }); }
   l.push({ ...l[0] });
   return l;
 };
@@ -124,15 +126,16 @@ export const itinerarioDe = (paradas, tramos, cfg) => {
     t += mv; viaje += mv; km += k;
   };
   paradas.forEach((p, i) => {
-    viajar(i, `${i === 0 ? 'Fast Rental' : nombreCorto(paradas[i - 1].locId)} → ${nombreCorto(p.locId)}`);
+    const mismo = i > 0 && String(paradas[i - 1].locId) === String(p.locId);
+    viajar(i, mismo ? `Traslado dentro de ${nombreCorto(p.locId)} → ${etiqueta(p)}` : `${i === 0 ? 'Fast Rental' : etiqueta(paradas[i - 1])} → ${etiqueta(p)}`);
     const mp = minParada(p, cfg);
-    filas.push({ tipo: 'PARADA', texto: p.texto, min: mp, ini: t, fin: t + mp, parada: p, n: i + 1 });
+    filas.push({ tipo: 'PARADA', texto: p.texto + ((p.acts || []).some(a => a.afi) ? ' · AFI ' + [...new Set(p.acts.map(a => a.afi).filter(Boolean))].join(', ') : ''), min: mp, ini: t, fin: t + mp, parada: p, n: i + 1 });
     const c = tramos[i].coords[tramos[i].coords.length - 1];
-    ev.push({ tipo: 'PARADA', ini: t - t0, fin: t - t0 + mp, pos: c, texto: nombreCorto(p.locId), acts: p.acts, n: i + 1 });
+    ev.push({ tipo: 'PARADA', ini: t - t0, fin: t - t0 + mp, pos: c, texto: etiqueta(p), acts: p.acts, n: i + 1 });
     t += mp; trabajo += mp;
   });
   if (Number(cfg.colacion) > 0) { const c = Number(cfg.colacion); filas.push({ tipo: 'COLACION', texto: 'Colación', min: c, ini: t, fin: t + c }); const pos = tramos[tramos.length - 1].coords[0]; ev.push({ tipo: 'PARADA', ini: t - t0, fin: t - t0 + c, pos, texto: 'Colación', acts: [] }); t += c; }
-  viajar(tramos.length - 1, `${paradas.length ? nombreCorto(paradas[paradas.length - 1].locId) : ''} → Fast Rental (regreso)`);
+  viajar(tramos.length - 1, `${paradas.length ? etiqueta(paradas[paradas.length - 1]) : ''} → Fast Rental (regreso)`);
   return { filas, ev, viaje, trabajo, km: Math.round(km * 10) / 10, total: t - t0, salida: t0, llegada: t };
 };
 

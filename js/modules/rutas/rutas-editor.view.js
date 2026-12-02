@@ -28,8 +28,7 @@ export default {
       if (!e) return;
       if (!e.locId) return alert(`El AFI ${e.afi} no tiene lugar en Áreas y Locaciones${e.ubicacion ? ' (ubicación escrita: ' + e.ubicacion + ')' : ''}.\nAsígnale una locación o agrega el lugar a mano.`);
       const act = { nombre: '', afi: e.afi, cant: 1, min: 60, sug: '' };
-      const ya = props.paradas.find(p => String(p.locId) === String(e.locId));
-      if (ya) ya.acts.push(act); else props.paradas.push(nuevaParada(e.locId, [act]));
+      props.paradas.push(nuevaParada(e.locId, [act]));   // cada equipo = su propia parada (su movimiento y su tiempo se suman a la ruta)
     };
     const porLugar = (o) => { selLug.value = ''; props.paradas.push(nuevaParada(o.v, [])); };
     const mover = (i, d) => { const p = props.paradas, j = i + d; if (j < 0 || j >= p.length) return; const x = p[i]; p[i] = p[j]; p[j] = x; };
@@ -48,7 +47,7 @@ export default {
     <div v-for="(p, i) in paradas" :key="p.id" class="border rounded-xl p-3 space-y-2 bg-white">
       <div class="flex items-center gap-2">
         <span class="w-6 h-6 rounded-full bg-rose-500 text-white font-black flex items-center justify-center shrink-0">{{ i + 1 }}</span>
-        <b class="flex-1 text-slate-800">{{ p.texto }}</b>
+        <b class="flex-1 text-slate-800">{{ p.texto }}<span v-if="p.acts.some(a => a.afi)" class="ml-1 px-1.5 py-0.5 rounded bg-slate-800 text-white text-[10px]">AFI {{ [...new Set(p.acts.map(a => a.afi).filter(Boolean))].join(', ') }}</span></b>
         <span v-if="!geoDe(p.locId)" class="text-rose-600 font-bold">Sin ubicación → <button @click="emit('referenciar')" class="underline">referenciar</button></span>
         <span class="font-mono text-slate-600" :title="'actividades ' + fmtMin(minActs(p)) + ' + fijo'">{{ fmtMin(minParada(p, cfg)) }}</span>
         <button @click="mover(i, -1)" class="px-1 text-slate-400"><i class="fa-solid fa-arrow-up"></i></button><button @click="mover(i, 1)" class="px-1 text-slate-400"><i class="fa-solid fa-arrow-down"></i></button>
