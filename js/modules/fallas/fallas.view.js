@@ -4,6 +4,7 @@
 import template from './fallas.template.js';
 import { comunes } from '../../core/comunes.js';
 import * as S from './fallas.service.js';
+import * as P from './predictivo.js';   // predictivo: acciones, inspección a la medida, próxima falla (2026-12-02)
 import { tieneConocimiento } from '../../core/conocimiento-fallas.js';
 
 const { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } = Vue;
@@ -44,11 +45,12 @@ export default {
       }
     });
     onMounted(dibujar);
+    onMounted(P.cargarPendientesPred);
     onMounted(() => { S.medirEncabezado(); window.addEventListener('resize', S.medirEncabezado); });   // 2026-11-30: barra de atajos bajo el encabezado
 
     watch(a, dibujar);
     onBeforeUnmount(() => { chCat?.destroy(); chMes?.destroy(); window.removeEventListener('resize', S.medirEncabezado); });
 
-    return { ...comunes(), piezaAbierta, tieneConocimiento, ...S, a, sistemaTop, limiteRank, cvCategorias, cvMeses };
+    return { ...comunes(), P, piezaAbierta, tieneConocimiento, ...S, a, sistemaTop, limiteRank, cvCategorias, cvMeses };
   }
 };

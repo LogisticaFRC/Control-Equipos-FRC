@@ -21,7 +21,8 @@ import { pautaDeEquipo } from './pautas.js';   // Inspección general estandariz
 import * as F from './fallas-equipo.js';
 import { EstadoEnvios } from '../../core/offline.js';   // SIN INTERNET: barra de envíos guardados (2026-11-19)
 import RiesgosRf from '../seguridad/riesgos-rf.view.js';   // 31 Riesgos de Fatalidad Codelco (2026-11-18)
-import EstadoEquipo from './estado-equipo.view.js';   // switch Trabajando ↔ Fuera de servicio (terreno · 2026-11-30)
+import EstadoEquipo from './estado-equipo.view.js';
+import PredictivoEquipo from './predictivo-equipo.view.js';   // inspección predictiva enviada por Operaciones (2026-12-02)   // switch Trabajando ↔ Fuera de servicio (terreno · 2026-11-30)
 import LevantamientosEquipo from './levantamientos.view.js';   // carpetas de levantamientos (2026-11-18)   // fallas abiertas del equipo (2026-11-18)
 import * as CH from './chofer.service.js';   // CHOFER: check list / report camión pluma (2026-11-17)
 import { ChoferChecklist, ChecklistLista } from './chofer-checklist.view.js';
@@ -37,7 +38,7 @@ const LUGARES = ['TALLER FRC', 'TERRENO', 'FAENA CLIENTE'];
 
 export default {
   name: 'MecanicoApp',
-  components: { EstadoEnvios, RiesgosRf, TallerMecanico, ActividadesEquipo, EstandarBoton, PautaMantencion, EstadoEquipo, LevantamientosEquipo, ChoferChecklist, ChecklistLista, CrtgPrograma, CrtgPedido, CrtgUbicacion },
+  components: { EstadoEnvios, RiesgosRf, TallerMecanico, ActividadesEquipo, EstandarBoton, PautaMantencion, EstadoEquipo, PredictivoEquipo, LevantamientosEquipo, ChoferChecklist, ChecklistLista, CrtgPrograma, CrtgPedido, CrtgUbicacion },
   props: { salir: { type: Function, default: null }, preview: Boolean },
   template: /* html */ `
 <div class="app-tec min-h-screen bg-slate-100 flex flex-col text-slate-800 max-w-xl mx-auto w-full shadow-xl relative">
@@ -452,6 +453,8 @@ export default {
           <div class="flex gap-2"><input v-model="S.horoForm.value.valor" inputmode="decimal" class="inp flex-1 font-mono text-lg" placeholder="Nuevo horómetro"><input type="date" v-model="S.horoForm.value.fecha" class="inp w-36 px-2"></div>
           <button @click="S.guardarHorometro(eq)" :disabled="S.guardandoHoro.value || !S.horoForm.value.valor" class="mt-2 w-full py-3 rounded-xl bg-[#1f4d3a] text-white font-extrabold disabled:opacity-40"><i :class="['fa-solid mr-1', S.guardandoHoro.value ? 'fa-spinner fa-spin' : 'fa-floppy-disk']"></i>Guardar horómetro</button>
         </div>
+        <!-- PREDICTIVA: inspección pendiente pedida por Operaciones (taller y terreno) -->
+        <predictivo-equipo v-if="!S.esCrtg.value" :eq="eq"></predictivo-equipo>
         <!-- CRTG: cambiar la ubicación del equipo (queda como movimiento) -->
         <crtg-ubicacion v-if="S.esCrtg.value" :eq="eq"></crtg-ubicacion>
         <button v-if="S.esCrtg.value" @click="K.afiPedido.value = eq.afi; tab = 'repuestos'; S.cerrarEquipo()" class="w-full bg-white rounded-2xl shadow-sm p-4 flex items-center gap-4 text-left"><span class="w-14 h-14 rounded-2xl bg-orange-100 text-orange-700 flex items-center justify-center text-2xl"><i class="fa-solid fa-cart-plus"></i></span><span class="flex-1"><b class="block text-lg">Pedir repuestos</b><span class="text-xs text-slate-500">Para este u otro equipo, con fotos</span></span></button>

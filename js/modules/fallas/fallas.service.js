@@ -338,6 +338,7 @@ export const statsUbicaciones = computed(() => {
 export const ATAJOS_FALLAS = [
   { k: 'hallazgos', t: 'Hallazgos', i: 'fa-wand-magic-sparkles' },
   { k: 'recomendaciones', t: 'Recomendaciones', i: 'fa-user-doctor' },
+  { k: 'proxima', t: 'Próxima falla', i: 'fa-hourglass-half' },   // 2026-12-02
   { k: 'sistema', t: 'Por sistema', i: 'fa-chart-bar' },
   { k: 'evolucion', t: 'Evolución', i: 'fa-chart-line' },
   { k: 'piezas', t: 'Piezas', i: 'fa-gear' },

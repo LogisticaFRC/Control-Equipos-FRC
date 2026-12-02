@@ -148,6 +148,17 @@ export default /* html */ `
           <p class="text-[10px] font-bold uppercase text-emerald-700">Qué hacer</p>
           <ul class="space-y-0.5"><li v-for="(t, i) in r.acciones" :key="i" class="flex gap-1.5"><i class="fa-solid fa-wrench text-emerald-600 mt-0.5"></i><span>{{ t }}</span></li></ul>
         </div>
+        <div v-if="P.proximaDe(r.afi)" :class="['rounded-lg border px-2 py-1 text-[10px] flex items-center gap-1.5', P.NIVEL_PROX[P.proximaDe(r.afi).nivel].cls]">
+          <i class="fa-solid fa-hourglass-half"></i><b>Próxima falla estimada:</b>
+          <span v-if="P.proximaDe(r.afi).nivel === 'VENCIDA'" class="text-rose-700 font-bold">ya debería haber fallado ({{ P.proximaDe(r.afi).dias }} de {{ P.proximaDe(r.afi).mtbf }} días)</span>
+          <span v-else>en ~{{ P.proximaDe(r.afi).diasRest }} días ({{ formatDateForDisplay(P.proximaDe(r.afi).fechaEst) }})</span>
+        </div>
+        <!-- 2026-12-02: acciones directas -->
+        <div class="grid grid-cols-3 gap-1.5 pt-1">
+          <button @click="P.verEquipo(r.afi)" class="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-bold text-[10px]"><i class="fa-solid fa-id-card mr-1"></i>Ver equipo</button>
+          <button @click="P.crearOTPredictiva(r.afi)" class="px-2 py-1.5 rounded-lg bg-indigo-700 hover:bg-indigo-800 text-white font-bold text-[10px]"><i class="fa-solid fa-file-signature mr-1"></i>Crear OT predictiva</button>
+          <button @click="P.abrirPredictivo(r.afi)" :class="P.predPendienteDe(r.afi) ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' : 'bg-emerald-600 hover:bg-emerald-700 text-white'" class="px-2 py-1.5 rounded-lg font-bold text-[10px]"><i class="fa-solid fa-mobile-screen mr-1"></i>{{ P.predPendienteDe(r.afi) ? 'Enviada a la app ✓' : 'Enviar a la app' }}</button>
+        </div>
         <div class="flex flex-wrap gap-2 pt-1">
           <button v-if="r.piezasCambio.some(p => tieneConocimiento(p.key))" @click="recomAbierta = recomAbierta === r.afi ? '' : r.afi" class="px-2 py-1 rounded-lg border bg-white font-bold text-[10px]"><i class="fa-solid fa-lightbulb text-amber-500"></i> {{ recomAbierta === r.afi ? 'Ocultar' : 'Ver' }} causas probables</button>
           <button @click="irAlHistorial(r.afi)" class="px-2 py-1 rounded-lg border bg-white font-bold text-[10px] text-blue-700">Ver en Historial →</button>
@@ -159,6 +170,64 @@ export default /* html */ `
     </div>
     <div v-if="recomendaciones.length > limiteRecom" class="text-center"><button @click="limiteRecom += 12" class="text-blue-700 font-bold underline">Ver más ({{ recomendaciones.length - limiteRecom }})</button></div>
     <p class="text-[10px] text-slate-400">Se calcula con el período y filtros de arriba: piezas que fallan 3 o más veces, fallas del mismo sistema en menos de 30 días, fallas de los últimos 90 días y si van en aumento, equipos que ya llevan casi su promedio de días entre fallas, veces que quedó fuera de servicio, mantención vencida y equipos con 12 o más fallas. Es una ayuda para priorizar: confírmalo con el técnico.</p>
+  </div>
+
+  <!-- 2026-12-02: PRÓXIMA FALLA ESTIMADA -->
+  <div class="bg-white rounded-2xl border shadow-sm p-4 space-y-3">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h3 data-sec="proxima" class="scroll-mt-24 font-extrabold text-slate-800 uppercase"><i class="fa-solid fa-hourglass-half text-rose-500 mr-1"></i> Próxima falla estimada
+        <span class="font-normal normal-case text-slate-400">· según su tiempo medio entre fallas</span></h3>
+      <div class="flex items-center gap-1.5 text-[10px] font-bold">
+        <span class="px-2 py-0.5 rounded bg-rose-600 text-white">{{ P.proximaFalla.value.filter(x => x.nivel === 'VENCIDA').length }} ya deberían haber fallado</span>
+        <span class="px-2 py-0.5 rounded bg-amber-500 text-white">{{ P.proximaFalla.value.filter(x => x.nivel === 'PRONTO').length }} próximas</span>
+        <button @click="P.verTodasProx.value = !P.verTodasProx.value" class="px-2 py-0.5 rounded border bg-white text-slate-600">{{ P.verTodasProx.value ? 'Solo en riesgo' : 'Ver todos (' + P.proximaFalla.value.length + ')' }}</button>
+      </div>
+    </div>
+    <p v-if="!P.proximaVisible.value.length" class="text-slate-400 text-center py-3">Ningún equipo está cerca de su próxima falla estimada (se necesitan 3 o más fallas para estimar).</p>
+    <div class="overflow-x-auto" v-else>
+      <table class="w-full text-xs min-w-[900px]">
+        <thead class="bg-slate-800 text-white text-[10px] uppercase"><tr><th class="p-2">AFI</th><th class="p-2 text-left">Equipo</th><th class="p-2">Falla cada</th><th class="p-2">Desde la última</th><th class="p-2 w-40">Ciclo</th><th class="p-2">Próxima estimada</th><th class="p-2 text-left">Qué le suele fallar</th><th class="p-2"></th></tr></thead>
+        <tbody>
+          <tr v-for="x in P.proximaVisible.value.slice(0, 40)" :key="x.afi" :class="['border-t', x.nivel === 'VENCIDA' ? 'bg-rose-50' : x.nivel === 'PRONTO' ? 'bg-amber-50' : '']">
+            <td class="p-2 text-center"><button @click="P.verEquipo(x.afi)" class="font-mono font-extrabold text-amber-700 hover:underline">{{ x.afi }}</button></td>
+            <td class="p-2"><b>{{ x.tipo }}</b> <span class="text-slate-500">{{ x.marca }} {{ x.modelo }}</span><div class="text-[10px] text-slate-400">{{ x.ubicacion }}</div></td>
+            <td class="p-2 text-center">{{ x.mtbf }} días<div v-if="x.mtbfH" class="text-[10px] text-slate-500">{{ x.mtbfH.toLocaleString('es-CL') }} h</div></td>
+            <td class="p-2 text-center">{{ x.dias }} días<div v-if="x.hDesde != null" class="text-[10px] text-slate-500">{{ x.hDesde.toLocaleString('es-CL') }} h</div></td>
+            <td class="p-2"><div class="h-2.5 bg-slate-100 rounded-full overflow-hidden"><div :class="P.NIVEL_PROX[x.nivel].barra" class="h-full" :style="{ width: Math.min(100, x.pct * 100) + '%' }"></div></div><div class="text-center text-[10px] mt-0.5"><b>{{ Math.round(x.pct * 100) }}%</b></div></td>
+            <td class="p-2 text-center"><span v-if="x.nivel === 'VENCIDA'" class="px-2 py-0.5 rounded-full bg-rose-600 text-white font-bold text-[10px]">Ya debería haber fallado</span><template v-else>{{ formatDateForDisplay(x.fechaEst) }}<div class="text-[10px] text-slate-500">en ~{{ x.diasRest }} días<template v-if="x.hRest != null"> · {{ x.hRest.toLocaleString('es-CL') }} h</template></div></template></td>
+            <td class="p-2">{{ x.catTop ? x.catTop.label : '' }}<div v-if="x.piezaTop" class="text-[10px] text-slate-500">{{ x.piezaTop.label }} ({{ x.piezaTop.n }})</div></td>
+            <td class="p-2 text-center whitespace-nowrap">
+              <button @click="P.abrirPredictivo(x.afi)" :title="P.predPendienteDe(x.afi) ? 'Ya tiene una inspección predictiva pendiente en la app' : 'Enviar inspección predictiva a la app'" :class="P.predPendienteDe(x.afi) ? 'text-emerald-600' : 'text-emerald-700 hover:text-emerald-900'" class="px-1"><i class="fa-solid" :class="P.predPendienteDe(x.afi) ? 'fa-circle-check' : 'fa-mobile-screen'"></i></button>
+              <button @click="P.crearOTPredictiva(x.afi)" title="Crear OT predictiva" class="px-1 text-indigo-700 hover:text-indigo-900"><i class="fa-solid fa-file-signature"></i></button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="text-[10px] text-slate-400">Falla cada = días promedio entre fallas del equipo (y horas si las fallas tienen horómetro). Ciclo = lo que lleva desde la última falla ÷ su promedio (manda lo mayor entre días y horas): 75% o más = próxima, 100% o más = ya debería haber fallado. Es una estimación con el historial: úsala para programar la revisión antes.</p>
+  </div>
+
+  <!-- 2026-12-02: modal INSPECCIÓN PREDICTIVA (se envía a la app del técnico) -->
+  <div v-if="P.predForm.value" class="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-3" @click.self="P.predForm.value = null">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[92vh] flex flex-col">
+      <div class="px-5 py-3 bg-emerald-700 text-white rounded-t-2xl flex items-center gap-2"><i class="fa-solid fa-mobile-screen"></i><b>Inspección predictiva · AFI {{ P.predForm.value.afi }}</b><span class="text-emerald-100 text-xs">{{ P.predForm.value.tipo }} {{ P.predForm.value.marca }} {{ P.predForm.value.modelo }}</span><button @click="P.predForm.value = null" class="ml-auto"><i class="fa-solid fa-xmark"></i></button></div>
+      <div class="p-5 space-y-3 overflow-y-auto text-xs">
+        <p class="text-slate-500">Puntos armados con lo que más le falla a este equipo. Puedes cambiarlos, quitar o agregar. Al enviar, le aparece al técnico en la <b>ficha del equipo</b> (app de técnicos) para revisar cada punto como Bien / Regular / Malo con foto; lo Malo queda como falla abierta del equipo.</p>
+        <div v-if="P.predPendienteDe(P.predForm.value.afi)" class="bg-amber-50 border border-amber-300 text-amber-900 rounded-lg p-2"><i class="fa-solid fa-circle-info mr-1"></i>Este equipo ya tiene una inspección predictiva pendiente en la app. Si envías otra, el técnico verá las dos.</div>
+        <div v-for="(p, i) in P.predForm.value.puntos" :key="i" class="flex gap-2 items-start">
+          <span class="w-6 h-6 rounded-full bg-emerald-100 text-emerald-800 font-black flex items-center justify-center shrink-0 mt-1">{{ i + 1 }}</span>
+          <div class="flex-1 space-y-1"><input v-model="p.texto" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 font-semibold" placeholder="Qué revisar"><input v-model="p.detalle" class="w-full border border-slate-200 rounded-lg px-2 py-1 text-[11px] text-slate-500" placeholder="Detalle / por qué (opcional)"></div>
+          <button @click="P.quitarPunto(i)" class="text-rose-600 px-1 mt-1.5"><i class="fa-solid fa-trash"></i></button>
+        </div>
+        <button @click="P.agregarPunto" class="text-emerald-700 font-bold"><i class="fa-solid fa-plus mr-1"></i>Agregar punto</button>
+        <label class="block"><span class="font-bold text-slate-600">Nota para el técnico</span><textarea v-model="P.predForm.value.nota" rows="2" class="mt-1 w-full border border-slate-300 rounded-lg px-2 py-1.5"></textarea></label>
+      </div>
+      <div class="px-5 py-3 border-t flex gap-2">
+        <button @click="P.crearOTPredictiva(P.predForm.value.afi); P.predForm.value = null" class="px-3 py-2 rounded-lg border font-bold text-indigo-700 text-xs"><i class="fa-solid fa-file-signature mr-1"></i>Mejor crear OT</button>
+        <button @click="P.predForm.value = null" class="ml-auto px-3 py-2 rounded-lg font-bold text-slate-600 text-xs">Cancelar</button>
+        <button @click="P.enviarPredictivo" :disabled="P.enviandoPred.value" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs disabled:opacity-50"><i class="fa-solid mr-1" :class="P.enviandoPred.value ? 'fa-spinner fa-spin' : 'fa-paper-plane'"></i>Enviar a la app</button>
+      </div>
+    </div>
   </div>
 
   <!-- Gráficos -->
