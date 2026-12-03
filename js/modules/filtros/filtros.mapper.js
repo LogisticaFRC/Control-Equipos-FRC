@@ -41,6 +41,8 @@ export const mapAplicacion = (r) => ({
   marca: normTxt(r.marca),
   codigo: normCodigo(r.codigo),
   cantidad: Number(r.cantidad) || 1,
+  mant: r.mant && typeof r.mant === 'object' ? r.mant : null,
+  elegido: r.elegido && typeof r.elegido === 'object' && r.elegido.codigo ? r.elegido : null,   // 2026-12-02: {codigo, proveedor} elegido para el precio real   // 2026-12-02: {'250':bool,'500':bool,'1000':bool} del modelo + tipo (null = según Costos)
   ultimoAfi: String(r.ultimo_afi || ''),
   ultimoUso: r.ultimo_uso || ''
 });

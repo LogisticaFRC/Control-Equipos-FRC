@@ -123,7 +123,7 @@ const opcionDeCodigo = (a) => {
   return {
     id: a.id, appId: a.id, codigo: a.codigo, marca: a.marca || c?.marca || '', tipo: a.tipo,
     proveedor: c?.mejorProveedor || '', precio: c?.min || 0, nPrecios: c?.nPrecios || 0,
-    cantidad: a.cantidad, ultimoUso: a.ultimoUso, ultimoAfi: a.ultimoAfi
+    cantidad: a.cantidad, mant: a.mant || null, elegido: a.elegido || null, ultimoUso: a.ultimoUso, ultimoAfi: a.ultimoAfi
   };
 };
 const agruparPorTipo = (apps) => {
@@ -139,7 +139,12 @@ const agruparPorTipo = (apps) => {
     const mejor = filas.find(r => r.precio > 0) || null;
     filas.forEach(r => { r.esMejor = !!mejor && r.precio === mejor.precio; r.difMejor = (mejor && r.precio > 0) ? r.precio - mejor.precio : null; });
     const cantidad = Math.max(...filas.map(r => r.cantidad || 1));
-    return { tipo, filas, codigos: filas.length, cantidad, mejor, costo: mejor ? mejor.precio * cantidad : 0 };
+    const mant = (filas.find(r => r.mant) || {}).mant || null;   // en qué mantenciones va (editado en Filtros) · 2026-12-02
+    // Proveedor elegido para el precio real (2026-12-02): si existe ese precio, manda sobre el más barato
+    const elegido = (filas.find(r => r.elegido) || {}).elegido || null;
+    const pe = elegido && catalogo.value.get(elegido.codigo)?.precios[elegido.proveedor];
+    const usado = pe ? { ...(filas.find(r => r.codigo === elegido.codigo) || {}), codigo: elegido.codigo, proveedor: elegido.proveedor, precio: pe.precio, elegido: true } : mejor;
+    return { tipo, filas, codigos: filas.length, cantidad, mant, elegido: pe ? elegido : null, masBarato: mejor, mejor: usado, costo: usado ? usado.precio * cantidad : 0 };
   });
 };
 

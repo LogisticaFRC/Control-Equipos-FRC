@@ -16,6 +16,7 @@ import { hoyISO, sumarDiasISO, formatDateForDisplay } from '../../core/utils.js'
 import { esVehiculo } from '../inventario/inventario.mapper.js';
 import { requeridosPorModelo, fmtPrecio } from '../filtros/filtros.service.js';
 import { claveModelo, normTxt } from '../filtros/filtros.mapper.js';
+import { costoAceites, cargarAceitesModelo } from '../filtros/aceites-modelo.js';   // aceites del modelo con precio (2026-12-02)
 import { nuevoLibro, hojaTabla, hojaDashboard, descargarLibro, fechaExcel } from '../../core/excel.js';
 
 const { ref, computed } = Vue;
@@ -83,6 +84,7 @@ export const faltaTablaConfig = ref(false);
 const CLAVE = 'costos_mantencion';
 
 export const cargarConfigCostos = async (forzar = false) => {
+  cargarAceitesModelo(forzar);
   if (configCargada.value && !forzar) return;
   try {
     const data = await sb(supabaseClient.from('bd_config').select('valor').eq('clave', CLAVE).limit(1));
@@ -123,16 +125,20 @@ export const horasProyeccion = ref(CONFIG_DEFECTO().horas);
 // Costo de cada tipo de mantención para un modelo
 // ---------------------------------------------------------------------
 export const incluye = (tipoFiltro, mt) => Boolean(configCostos.value.grupos[grupoDe(tipoFiltro)]?.[mt]);
+/** 2026-12-02: si en Filtros se marcó para ese modelo + tipo en qué mantención va, manda eso; si no, la configuración por grupo. */
+export const incluyeTipo = (t, mt) => (t && t.mant && typeof t.mant[mt] === 'boolean' ? t.mant[mt] : incluye(t && t.tipo, mt));
 
 /** { tipos, tieneFiltros, por: { '250': { items, filtros, extra, total, sinPrecio } , … } } */
 export const costoModelo = (marca, modelo) => {
   const tipos = requeridosPorModelo(marca, modelo).map(t => ({ ...t, grupo: grupoDe(t.tipo) }));
+  const ac = costoAceites(marca, modelo);
   const por = {};
   TIPOS_MANT.forEach(mt => {
-    const items = tipos.filter(t => incluye(t.tipo, mt));
+    const items = tipos.filter(t => incluyeTipo(t, mt));
     const filtros = items.reduce((s, t) => s + (t.costo || 0), 0);
     const extra = Number(configCostos.value.extra[mt]) || 0;
-    por[mt] = { items, filtros, extra, total: filtros + extra, sinPrecio: items.filter(t => !t.mejor).map(t => t.tipo) };
+    const aceites = ac.por[mt].total;
+    por[mt] = { items, filtros, aceites, aceitesItems: ac.por[mt].items, litros: ac.por[mt].litros, extra, total: filtros + aceites + extra, sinPrecio: items.filter(t => !t.mejor).map(t => t.tipo) };
   });
   return { tipos, tieneFiltros: tipos.length > 0, por };
 };

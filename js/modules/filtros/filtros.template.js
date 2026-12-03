@@ -130,9 +130,19 @@ export default /* html */ `
                   <td v-if="idx === 0" :rowspan="t.filas.length" class="p-2 align-top font-extrabold text-slate-800 bg-slate-50 border-r">
                     {{ t.tipo }}
                     <span v-if="t.codigos > 1" class="block mt-1 text-[9px] font-bold text-violet-700 bg-violet-100 rounded px-1.5 py-0.5 w-max"><i class="fa-solid fa-code-compare"></i> {{ t.codigos }} códigos equivalentes</span>
+                    <div class="mt-1.5 text-[9px] font-bold text-slate-500 uppercase">Precio real</div>
+                    <select v-if="puedeEditar" :value="valorElegido(t)" @change="elegirProveedor(t, $event.target.value)" :class="['mt-0.5 w-full max-w-[15rem] border rounded px-1 py-0.5 text-[10px] font-semibold', t.elegido ? 'border-amber-400 bg-amber-50 text-amber-900' : 'bg-white text-slate-600']">
+                      <option value="">Más barato (automático)</option>
+                      <option v-for="o in opcionesPrecio(t)" :key="o.v" :value="o.v">{{ o.proveedor }} · {{ o.codigo }} · {{ fmtPrecio(o.precio) }}</option>
+                    </select>
+                    <div v-else class="text-[10px] font-semibold text-slate-600">{{ t.mejor ? t.mejor.proveedor + ' · ' + fmtPrecio(t.mejor.precio) : 'sin precio' }}</div>
+                    <div v-if="t.mejor" class="mt-0.5 text-[10px] font-mono font-bold" :class="t.elegido ? 'text-amber-700' : 'text-emerald-700'">{{ fmtPrecio(t.mejor.precio) }} × {{ t.cantidad }} = {{ fmtPrecio(t.costo) }}</div>
                   </td>
-                  <td v-if="idx === 0" :rowspan="t.filas.length" class="p-2 align-top text-center border-r"><span class="inline-block min-w-[28px] px-2 py-0.5 rounded-full bg-violet-100 text-violet-800 font-extrabold">{{ t.cantidad }}</span></td>
-                  <td v-for="mt in (idx === 0 ? TIPOS_MANT : [])" :key="mt" :rowspan="t.filas.length" class="p-2 align-top text-center border-r"><span v-if="vaEnMant(t.tipo, mt)" :class="['px-1.5 py-0.5 rounded-full font-bold text-[10px]', ESTILO_MANT.chip[mt]]"><i class="fa-solid fa-check"></i> {{ t.cantidad }}</span><span v-else class="text-slate-300">—</span></td>
+                  <td v-if="idx === 0" :rowspan="t.filas.length" class="p-2 align-top text-center border-r"><input v-if="puedeEditar" type="number" min="1" :value="t.cantidad" @change="cambiarCantidad(t, $event.target.value)" class="w-12 text-center rounded-full bg-violet-100 text-violet-800 font-extrabold border border-violet-200 py-0.5" title="Cantidad de este tipo de filtro en el equipo"><span v-else class="inline-block min-w-[28px] px-2 py-0.5 rounded-full bg-violet-100 text-violet-800 font-extrabold">{{ t.cantidad }}</span></td>
+                  <td v-for="mt in (idx === 0 ? TIPOS_MANT : [])" :key="mt" :rowspan="t.filas.length" class="p-2 align-top text-center border-r">
+                    <button v-if="puedeEditar" @click="alternarMant(t, mt)" :title="vaEnMant(t, mt) ? 'Quitar de la mantención ' + ETIQ_MANT[mt] : 'Agregar a la mantención ' + ETIQ_MANT[mt]" :class="['px-1.5 py-0.5 rounded-full font-bold text-[10px] border', vaEnMant(t, mt) ? ESTILO_MANT.chip[mt] + ' border-transparent hover:line-through' : 'border-dashed border-slate-300 text-slate-300 hover:text-slate-600 hover:border-slate-500']"><i :class="['fa-solid', vaEnMant(t, mt) ? 'fa-check' : 'fa-plus']"></i> {{ vaEnMant(t, mt) ? t.cantidad : '' }}</button>
+                    <template v-else><span v-if="vaEnMant(t, mt)" :class="['px-1.5 py-0.5 rounded-full font-bold text-[10px]', ESTILO_MANT.chip[mt]]"><i class="fa-solid fa-check"></i> {{ t.cantidad }}</span><span v-else class="text-slate-300">—</span></template>
+                  </td>
                   <td class="p-2 font-mono font-extrabold text-slate-900">{{ r.codigo }}</td>
                   <td class="p-2">{{ r.marca || '-' }}</td>
                   <td class="p-2 font-semibold">{{ r.proveedor || '-' }}</td>
@@ -149,15 +159,15 @@ export default /* html */ `
             </tbody>
             <tfoot class="bg-slate-800 text-white text-[11px]">
               <tr>
-                <td class="p-2 font-extrabold uppercase">Total por mantención</td>
+                <td class="p-2 font-extrabold uppercase">Total filtros por mantención</td>
                 <td class="p-2 text-center font-extrabold">{{ g.tipos.reduce((s, t) => s + (Number(t.cantidad) || 1), 0) }}</td>
-                <td v-for="mt in TIPOS_MANT" :key="mt" class="p-2 text-center"><div class="font-mono font-extrabold text-[#35ff69]">{{ fmtPrecio(mantDelModelo(g.marca, g.modelo).por[mt].total) }}</div><div class="text-[9px] text-slate-300">{{ unidadesMant(mantDelModelo(g.marca, g.modelo).por[mt]) }} filtro(s)</div></td>
-                <td :colspan="puedeEditar ? 8 : 7" class="p-2 text-[10px] text-slate-300">Mejor precio × cantidad de los filtros que van en cada mantención (configuración del módulo Costos de Mantención{{ mantDelModelo(g.marca, g.modelo).por['250'].extra ? ', + adicional' : '' }}).</td>
+                <td v-for="mt in TIPOS_MANT" :key="mt" class="p-2 text-center"><div class="font-mono font-extrabold text-[#35ff69]">{{ fmtPrecio(mantDelModelo(g.marca, g.modelo).por[mt].filtros) }}</div><div class="text-[9px] text-slate-300">{{ unidadesMant(mantDelModelo(g.marca, g.modelo).por[mt]) }} filtro(s)</div></td>
+                <td :colspan="puedeEditar ? 8 : 7" class="p-2 text-[10px] text-slate-300">Precio real (el proveedor elegido o el más barato) × cantidad de los filtros con ✓ en cada mantención. El total con aceites está abajo.</td>
               </tr>
             </tfoot>
           </table>
         </div>
-        <div class="p-3 bg-white"><aceites-modelo :marca="g.marca" :modelo="g.modelo"></aceites-modelo></div>
+        <div class="p-3 bg-white"><aceites-modelo :marca="g.marca" :modelo="g.modelo" :editable="puedeEditar"></aceites-modelo></div>
       </div>
     </div>
   </div>
