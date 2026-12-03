@@ -1424,3 +1424,9 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 - (2026-12-03, ajuste) PDF de filtros y aceites: hoja centrada (ancho fijo), títulos y columnas centradas, logo sin deformar, filas y ✓ alineados. APP_VERSION '2026-12-03 pdf filtros centrado'.
 - (2026-12-03, ajuste) Filtros → Agregar filtro con un código que YA EXISTE: en vez de bloquear, pregunta y lo agrega igual a los equipos de la lista (mantiene sus equipos y precios actuales y suma los precios escritos). filtros.service.js guardarCodigo. APP_VERSION '2026-12-03 filtro existente a otro equipo'.
 - (2026-12-03, ajuste) PDF de filtros y aceites: siempre en UNA página; se ajusta al tamaño y se centra; si el modelo tiene muchos ítems sale en A4 vertical, si no en horizontal. APP_VERSION '2026-12-03 pdf filtros una pagina'.
+
+## 2026-12-03 · Nueva área OFICINA TÉCNICA · módulo CONTRATOS
+- Área nueva del menú "Oficina Técnica" (clave oficinaTecnica) con el módulo CONTRATOS (modules/oficina/contratos.view.js). Solo la ven los usuarios con el área Oficina Técnica asignada (Config & Usuarios) y el Admin general (soloMiembros).
+- Contrato = cada ÁREA de un cliente en Áreas y Locaciones (ej. CODELCO › ÁREA ALTA); no se cuentan las de Fast Rental / taller. Equipos del contrato = los que hoy están en alguna locación de esa área.
+- Cuadros por contrato: equipos, trabajos del año, gráfico por mes y total del año. Al abrir: tabla equipo × mes (Ene–Dic) con el valor de lo realizado, total por equipo y por mes, y el detalle del mes elegido (fecha, AFI, trabajo, detalle, OC, de dónde sale el valor).
+- Valor de cada registro del Historial: si tiene OC → valor de la OC; si no tiene OC y es mantención 250 / 500 / 1000 → valor ESTIMADO (filtros + aceites del modelo de Costos de Mantención); reparación sin OC → $0 marcada "SIN OC". APP_VERSION '2026-12-03 oficina tecnica contratos'. Sin SQL.

@@ -63,6 +63,11 @@ export const AREAS = [
     ]
   },
   {
+    // OFICINA TÉCNICA (2026-12-03): contratos (equipos por área de cliente, lo realizado por mes y su valor). Solo usuarios del área y Admin general.
+    key: 'oficinaTecnica', label: 'Oficina Técnica', icon: 'fa-compass-drafting', color: 'text-cyan-300',
+    modulos: [{ key: 'contratos', label: 'Contratos', icon: 'fa-file-contract', soloMiembros: true }]
+  },
+  {
     // PRUEBAS (2026-11-24): módulos en revisión, SOLO los ve el Admin general. La calculadora pasará a Ventas cuando se libere.
     key: 'pruebas', label: 'Pruebas (Admin)', icon: 'fa-flask', color: 'text-fuchsia-300', soloAdminGeneral: true,
     modulos: [{ key: 'calcArriendo', label: 'Calculadora de arriendo', icon: 'fa-calculator' }, { key: 'panelTv', label: 'Panel TV taller', icon: 'fa-tv' }]

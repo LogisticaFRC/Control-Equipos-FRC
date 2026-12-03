@@ -26,7 +26,8 @@ import CambiosEstado, { cargarCambiosEstado } from './modules/estados/cambios-es
 import ComprasActivos from './modules/finanzas/compras.view.js';   // Finanzas: compras de activos (solo Finanzas · 2026-11-30)
 import SigemaRestantes from './modules/sigema/sigema-restantes.view.js';   // equipos de SIGEMA que no están en la web (2026-11-30)
 import CompiteView from './modules/compite/compite.view.js';
-import RutasView from './modules/rutas/rutas.view.js';   // calculador de ruta de mecánicos (2026-12-02)   // COMPITE: seguimiento semanal de Operaciones (2026-11-30)
+import RutasView from './modules/rutas/rutas.view.js';
+import ContratosView from './modules/oficina/contratos.view.js';   // OFICINA TÉCNICA · Contratos (2026-12-03)   // calculador de ruta de mecánicos (2026-12-02)   // COMPITE: seguimiento semanal de Operaciones (2026-11-30)
 import PanelTv from './modules/pruebas/panel-tv.view.js';   // 2026-11-30 (prueba, solo Admin general)   // 2026-11-24 (prueba, solo Admin general)
 import FiltrosView from './modules/filtros/filtros.view.js';
 import BodegaView from './modules/bodega/bodega.view.js';
@@ -215,6 +216,7 @@ const template = /* html */ `
       <compras-activos v-if="currentTab === 'comprasActivos' && veModuloRestringido('comprasActivos')"></compras-activos>
       <sigema-restantes v-if="currentTab === 'sigemaRestantes'"></sigema-restantes>
       <rutas-view v-if="currentTab === 'rutas'"></rutas-view>
+      <contratos-view v-if="currentTab === 'contratos' && veModuloRestringido('contratos')"></contratos-view>
       <compite-view v-if="currentTab === 'compite' && veModuloRestringido('compite')"></compite-view>
       <configuracion-view v-if="currentTab === 'configuracion'"></configuracion-view>
       <en-construccion-view v-if="moduloActual.placeholder"></en-construccion-view>
@@ -339,6 +341,7 @@ app.component('CalculadoraArriendoView', CalculadoraArriendoView);
 app.component('PanelTv', PanelTv);
 app.component('CompiteView', CompiteView);
 app.component('RutasView', RutasView);
+app.component('ContratosView', ContratosView);
 app.component('SigemaRestantes', SigemaRestantes);
 app.component('ComprasActivos', ComprasActivos);
 app.component('CambiosEstado', CambiosEstado);
