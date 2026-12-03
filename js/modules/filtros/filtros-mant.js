@@ -122,9 +122,8 @@ export const exportarPDFModelo = (g, titulo) => {
   const filasA = aceites.map(a => `<tr><td><b>${esc(a.nombre)}</b></td><td class="c">${a.litros} L</td><td>${esc(A.FORMATOS[a.formato].t)}${a.formato !== 'LITRO' ? ' ' + a.capacidad + ' L' : ''}</td><td class="r mono">${a.precio ? fmt$(a.precio) : 'sin precio'}</td><td>${esc(a.formato === 'LITRO' ? a.litros + ' L' : A.textoEnvase(a))}</td>${TIPOS_MANT.map(mt => `<td class="c">${ck(a.mant[mt], a.litros + ' L', mt)}</td>`).join('')}<td class="r mono"><b>${a.precio ? fmt$(a.costo) : '—'}</b></td></tr>`).join('');
   const tot = (k) => TIPOS_MANT.map(mt => `<td class="c mono"><b>${fmt$(costo.por[mt][k])}</b></td>`).join('');
   const logo = location.origin + location.pathname.replace(/[^/]*$/, '') + 'icons/logo-frc-neon.png';
-  const w = window.open('', '_blank'); if (!w) return alert('Permite las ventanas emergentes para exportar el PDF.');
-  w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Filtros y aceites · ${esc(g.marca)} ${esc(g.modelo)}</title><style>
-  @page{size:A4 landscape;margin:10mm}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font-family:'Segoe UI',Arial,sans-serif;color:#1e293b;margin:0;font-size:11px}
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Filtros y aceites · ${esc(g.marca)} ${esc(g.modelo)}</title><style>
+  *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font-family:'Segoe UI',Arial,sans-serif;color:#1e293b;margin:0;font-size:11px}
   .hd{background:#0f172a;color:#fff;display:flex;align-items:center;justify-content:space-between;padding:10px 16px;border-bottom:4px solid #35ff69;border-radius:6px}.hd img{height:40px}.hd b{font-size:18px;display:block;text-align:right}.hd span{font-size:9px;letter-spacing:2px;color:#94a3b8;text-transform:uppercase}
   .eq{margin:10px 0;font-size:13px}.eq b{font-size:15px}.eq small{color:#64748b}
   h3{margin:14px 0 4px;font-size:12px;text-transform:uppercase;letter-spacing:1px;color:#0f172a}
@@ -141,6 +140,33 @@ export const exportarPDFModelo = (g, titulo) => {
   ${filasA || '<tr><td colspan="9" class="c no">Sin aceites marcados</td></tr>'}<tr class="sub"><td colspan="5">Total aceites</td>${tot('aceites')}<td></td></tr>
   <tr class="tot"><td colspan="5">TOTAL MANTENCIÓN (filtros + aceites${TIPOS_MANT.some(mt => costo.por[mt].extra) ? ' + adicional' : ''})</td>${tot('total')}<td></td></tr></table>
   <div class="ft"><span>Fast Rental Chile · costo de aceite en tineta / tambor = litros × (precio del envase ÷ litros del envase)</span><span>Generado ${new Date().toLocaleString('es-CL')}</span></div>
-  <script>window.onload=()=>setTimeout(()=>window.print(),400)<\/script></body></html>`);
-  w.document.close();
+  </body></html>`;
+  descargarPDF(html, `Filtros_y_aceites_${String(g.marca + '_' + g.modelo).replace(/[^\w-]+/g, '_')}.pdf`);
+};
+/** Dibuja la hoja en un iframe oculto y la descarga como PDF (html2canvas + jsPDF). */
+const cargarScript = (src, glob) => (window[glob] ? Promise.resolve() : new Promise((ok, mal) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => mal(new Error('No se pudo cargar ' + glob + ' (¿sin internet?)')); document.head.appendChild(s); }));
+export const generandoPDF = Vue.ref(false);
+const descargarPDF = async (html, nombre) => {
+  if (generandoPDF.value) return;
+  generandoPDF.value = true;
+  const fr = document.createElement('iframe');
+  fr.style.cssText = 'position:fixed;left:-12000px;top:0;width:1123px;height:800px;border:0';
+  document.body.appendChild(fr);
+  try {
+    await cargarScript('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js', 'html2canvas');
+    await cargarScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js', 'jspdf');
+    await new Promise(ok => { fr.onload = ok; fr.srcdoc = html; });
+    const doc = fr.contentDocument;
+    await Promise.all([...doc.images].map(im => (im.complete ? 0 : new Promise(r => { im.onload = im.onerror = r; }))));
+    doc.body.style.padding = '24px';
+    fr.style.height = doc.body.scrollHeight + 60 + 'px';
+    const canvas = await window.html2canvas(doc.body, { scale: 2, backgroundColor: '#ffffff', useCORS: true, windowWidth: 1123 });
+    const { jsPDF } = window.jspdf;
+    const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+    const W = 297, H = 210, h = canvas.height * W / canvas.width;
+    const img = canvas.toDataURL('image/jpeg', 0.92);
+    for (let y = 0, pag = 0; y < h; y += H, pag++) { if (pag) pdf.addPage(); pdf.addImage(img, 'JPEG', 0, -y, W, h); }
+    pdf.save(nombre);
+  } catch (e) { alert('No se pudo generar el PDF: ' + (e.message || e)); }
+  finally { fr.remove(); generandoPDF.value = false; }
 };

@@ -111,7 +111,7 @@ export default /* html */ `
         <div class="bg-slate-800 text-white px-4 py-2.5 flex flex-wrap justify-between items-center gap-2">
           <p class="font-extrabold text-sm"><i class="fa-solid fa-truck-monster text-amber-400 mr-1.5"></i>{{ tituloModelo(g.marca, g.modelo) }}</p>
           <div class="flex flex-wrap gap-1 items-center">
-            <button @click="exportarPDFModelo(g, tituloModelo(g.marca, g.modelo))" class="mr-2 text-[11px] font-bold bg-[#35ff69] hover:bg-emerald-300 text-slate-900 px-2.5 py-1 rounded-lg" title="PDF con los filtros y aceites marcados y el total de cada mantención"><i class="fa-solid fa-file-pdf mr-1"></i>Exportar PDF</button>
+            <button @click="exportarPDFModelo(g, tituloModelo(g.marca, g.modelo))" class="mr-2 text-[11px] font-bold bg-[#35ff69] hover:bg-emerald-300 text-slate-900 px-2.5 py-1 rounded-lg" title="Descarga un PDF con los filtros y aceites marcados y el total de cada mantención" :disabled="generandoPDF"><i :class="['fa-solid mr-1', generandoPDF ? 'fa-spinner fa-spin' : 'fa-file-arrow-down']"></i>Descargar PDF</button>
             <span class="text-[10px] text-slate-300 mr-1">{{ g.equipos.length }} equipo(s):</span>
             <button v-for="e in g.equipos" :key="e.id" @click="abrirPerfilEquipo(e)" :title="'AFI ' + e.afi + ' · ' + descEquipoAfi(e.afi)" class="text-[10px] font-mono font-bold bg-amber-500 hover:bg-amber-400 text-slate-900 px-1.5 py-0.5 rounded">AFI {{ e.afi }}</button>
           </div>
