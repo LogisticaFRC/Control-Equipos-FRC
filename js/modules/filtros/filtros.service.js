@@ -233,7 +233,17 @@ export const guardarCodigo = async () => {
   const tipo = normTipo(f.tipo);
   if (!codigo) return alert('El código es obligatorio.');
   if (!tipo) return alert('Indica el tipo de filtro.');
-  if (codigo !== f.original && catalogo.value.has(codigo)) return alert(`El código ${codigo} ya existe. Edítalo desde su fila.`);
+  if (codigo !== f.original && catalogo.value.has(codigo)) {
+    // 2026-12-03: código que ya existe → se agrega igual a los equipos de la lista (se une con lo que ya tenía)
+    const ex = catalogo.value.get(codigo);
+    if (f.original) return alert(`El código ${codigo} ya existe. Edítalo desde su fila.`);
+    if (!confirm(`El código ${codigo} ya existe (${ex.marca || 'sin marca'} · ${ex.tipo || 'sin tipo'}).\n\n¿Agregarlo a este equipo de todas formas? Se mantienen sus equipos y precios actuales y se suman los que escribiste.`)) return;
+    const base = formDesdeCatalogo(ex);
+    const nuevas = f.aplicaciones.filter(a => !base.aplicaciones.some(b => normTxt(b.equipoMarca) === normTxt(a.equipoMarca) && normTxt(b.equipoModelo) === normTxt(a.equipoModelo) && normTipo(b.tipo) === (normTipo(a.tipo) || tipo)));
+    Object.entries(f.precios).forEach(([prov, v]) => { if (parseNum(v) > 0) base.precios[prov] = v; });
+    formCodigo.value = { ...base, aplicaciones: [...base.aplicaciones, ...nuevas.map(a => ({ ...a, tipo: normTipo(a.tipo) || tipo }))] };
+    return guardarCodigo();
+  }
 
   const apps = f.aplicaciones.map(a => ({
     id: a.id, equipo_marca: normTxt(a.equipoMarca), equipo_modelo: normTxt(a.equipoModelo),

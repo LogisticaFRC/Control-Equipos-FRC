@@ -118,29 +118,29 @@ export const exportarPDFModelo = (g, titulo) => {
   const tipos = g.tipos.filter(t => TIPOS_MANT.some(mt => vaEnMant(t, mt)));
   const aceites = A.aceitesEfectivos(g.marca, g.modelo).filter(a => TIPOS_MANT.some(mt => a.mant[mt]));
   const ck = (on, txt, mt) => (on ? `<span class="ck m${mt}">✓ ${esc(txt)}</span>` : '<span class="no">—</span>');
-  const filasF = tipos.map(t => `<tr><td><b>${esc(t.tipo)}</b></td><td class="c">${t.cantidad}</td><td class="mono">${esc(t.mejor ? t.mejor.codigo : '—')}</td><td>${esc(t.mejor ? t.mejor.proveedor : '—')}${t.elegido ? ' <i>(elegido)</i>' : ''}</td><td class="r mono">${fmt$(t.mejor ? t.mejor.precio : 0)}</td>${TIPOS_MANT.map(mt => `<td class="c">${ck(vaEnMant(t, mt), t.cantidad, mt)}</td>`).join('')}<td class="r mono"><b>${fmt$(t.costo)}</b></td></tr>`).join('');
-  const filasA = aceites.map(a => `<tr><td><b>${esc(a.nombre)}</b></td><td class="c">${a.litros} L</td><td>${esc(A.FORMATOS[a.formato].t)}${a.formato !== 'LITRO' ? ' ' + a.capacidad + ' L' : ''}</td><td class="r mono">${a.precio ? fmt$(a.precio) : 'sin precio'}</td><td>${esc(a.formato === 'LITRO' ? a.litros + ' L' : A.textoEnvase(a))}</td>${TIPOS_MANT.map(mt => `<td class="c">${ck(a.mant[mt], a.litros + ' L', mt)}</td>`).join('')}<td class="r mono"><b>${a.precio ? fmt$(a.costo) : '—'}</b></td></tr>`).join('');
+  const filasF = tipos.map(t => `<tr><td class="l"><b>${esc(t.tipo)}</b></td><td class="c">${t.cantidad}</td><td class="mono">${esc(t.mejor ? t.mejor.codigo : '—')}</td><td>${esc(t.mejor ? t.mejor.proveedor : '—')}${t.elegido ? ' <i>(elegido)</i>' : ''}</td><td class="mono">${fmt$(t.mejor ? t.mejor.precio : 0)}</td>${TIPOS_MANT.map(mt => `<td class="c">${ck(vaEnMant(t, mt), t.cantidad, mt)}</td>`).join('')}<td class="mono"><b>${fmt$(t.costo)}</b></td></tr>`).join('');
+  const filasA = aceites.map(a => `<tr><td class="l"><b>${esc(a.nombre)}</b></td><td class="c">${a.litros} L</td><td>${esc(A.FORMATOS[a.formato].t)}${a.formato !== 'LITRO' ? ' ' + a.capacidad + ' L' : ''}</td><td class="mono">${a.precio ? fmt$(a.precio) : 'sin precio'}</td><td>${esc(a.formato === 'LITRO' ? a.litros + ' L' : A.textoEnvase(a))}</td>${TIPOS_MANT.map(mt => `<td class="c">${ck(a.mant[mt], a.litros + ' L', mt)}</td>`).join('')}<td class="mono"><b>${a.precio ? fmt$(a.costo) : '—'}</b></td></tr>`).join('');
   const tot = (k) => TIPOS_MANT.map(mt => `<td class="c mono"><b>${fmt$(costo.por[mt][k])}</b></td>`).join('');
   const logo = location.origin + location.pathname.replace(/[^/]*$/, '') + 'icons/logo-frc-neon.png';
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Filtros y aceites · ${esc(g.marca)} ${esc(g.modelo)}</title><style>
-  *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font-family:'Segoe UI',Arial,sans-serif;color:#1e293b;margin:0;font-size:11px}
-  .hd{background:#0f172a;color:#fff;display:flex;align-items:center;justify-content:space-between;padding:10px 16px;border-bottom:4px solid #35ff69;border-radius:6px}.hd img{height:40px}.hd b{font-size:18px;display:block;text-align:right}.hd span{font-size:9px;letter-spacing:2px;color:#94a3b8;text-transform:uppercase}
-  .eq{margin:10px 0;font-size:13px}.eq b{font-size:15px}.eq small{color:#64748b}
-  h3{margin:14px 0 4px;font-size:12px;text-transform:uppercase;letter-spacing:1px;color:#0f172a}
-  table{width:100%;border-collapse:collapse}th{background:#1e293b;color:#fff;text-align:left;padding:5px 6px;font-size:9px;text-transform:uppercase}td{padding:5px 6px;border-bottom:1px solid #e2e8f0}
-  .c{text-align:center}.r{text-align:right}.mono{font-family:Consolas,monospace}.no{color:#cbd5e1}
-  .ck{padding:1px 6px;border-radius:10px;font-weight:700;font-size:10px}.m250{background:#d1fae5;color:#065f46}.m500{background:#e0f2fe;color:#075985}.m1000{background:#ede9fe;color:#5b21b6}
+  *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font-family:Arial,Helvetica,sans-serif;color:#1e293b;margin:0;font-size:11px}
+  .hoja{width:1040px;margin:0 auto}.hd{background:#0f172a;color:#fff;display:flex;align-items:center;justify-content:space-between;padding:12px 18px;border-bottom:4px solid #35ff69;border-radius:6px}.hd img{height:42px;width:140px;display:block}.hd b{font-size:18px;display:block;text-align:right}.hd span{font-size:9px;letter-spacing:2px;color:#94a3b8;text-transform:uppercase}
+  .eq{margin:12px 0;font-size:13px;text-align:center}.eq b{font-size:15px}.eq small{color:#64748b}
+  h3{margin:16px 0 6px;font-size:12px;text-transform:uppercase;letter-spacing:1px;color:#0f172a;text-align:center}
+  table{width:100%;border-collapse:collapse}th{background:#1e293b;color:#fff;text-align:center;padding:5px 6px 9px;font-size:9px;text-transform:uppercase;line-height:12px;vertical-align:top}td{padding:6px 6px 10px;border-bottom:1px solid #e2e8f0;text-align:center;vertical-align:top;line-height:16px}td.l,th.l{text-align:left}
+  .c{text-align:center}.r{text-align:right}.mono{font-family:'Courier New',monospace;font-weight:700}.no{color:#cbd5e1}
+  .ck{display:inline-block;padding:0 8px 4px;border-radius:9px;font-weight:700;font-size:10px;line-height:16px}.m250{background:#d1fae5;color:#065f46}.m500{background:#e0f2fe;color:#075985}.m1000{background:#ede9fe;color:#5b21b6}
   tr.sub td{background:#f1f5f9;font-weight:700}tr.tot td{background:#0f172a;color:#fff;font-size:13px}tr.tot td b{color:#35ff69}
-  .ft{margin-top:10px;font-size:9px;color:#94a3b8;display:flex;justify-content:space-between}</style></head><body>
+  .ft{margin-top:12px;font-size:9px;color:#94a3b8;display:flex;justify-content:space-between}</style></head><body><div class="hoja">
   <div class="hd"><img src="${logo}" onerror="this.style.display='none'"><div><span>Operaciones · Filtros y aceites por mantención</span><b>${esc(titulo || (g.marca + ' · ' + g.modelo))}</b></div></div>
   <div class="eq"><b>${esc(titulo || '')}</b> <small>· ${g.equipos.length} equipo(s): ${g.equipos.map(e => 'AFI ' + esc(e.afi)).join(', ') || '—'}</small></div>
-  <h3>Filtros</h3><table><tr><th>Tipo</th><th class="c">Cant.</th><th>Código</th><th>Proveedor</th><th class="r">Precio unit.</th>${TIPOS_MANT.map(mt => `<th class="c">${ETIQ_MANT[mt]}</th>`).join('')}<th class="r">Costo</th></tr>
-  ${filasF || '<tr><td colspan="9" class="c no">Sin filtros marcados</td></tr>'}<tr class="sub"><td colspan="5">Total filtros</td>${tot('filtros')}<td></td></tr></table>
-  <h3>Aceites</h3><table><tr><th>Aceite</th><th class="c">Litros</th><th>Formato</th><th class="r">Precio</th><th>A pedir</th>${TIPOS_MANT.map(mt => `<th class="c">${ETIQ_MANT[mt]}</th>`).join('')}<th class="r">Costo</th></tr>
-  ${filasA || '<tr><td colspan="9" class="c no">Sin aceites marcados</td></tr>'}<tr class="sub"><td colspan="5">Total aceites</td>${tot('aceites')}<td></td></tr>
-  <tr class="tot"><td colspan="5">TOTAL MANTENCIÓN (filtros + aceites${TIPOS_MANT.some(mt => costo.por[mt].extra) ? ' + adicional' : ''})</td>${tot('total')}<td></td></tr></table>
+  <h3>Filtros</h3><table><tr><th class="l">Tipo</th><th class="c">Cant.</th><th>Código</th><th>Proveedor</th><th>Precio unit.</th>${TIPOS_MANT.map(mt => `<th class="c">${ETIQ_MANT[mt]}</th>`).join('')}<th>Costo</th></tr>
+  ${filasF || '<tr><td colspan="9" class="c no">Sin filtros marcados</td></tr>'}<tr class="sub"><td colspan="5" class="l">Total filtros</td>${tot('filtros')}<td></td></tr></table>
+  <h3>Aceites</h3><table><tr><th class="l">Aceite</th><th class="c">Litros</th><th>Formato</th><th>Precio</th><th>A pedir</th>${TIPOS_MANT.map(mt => `<th class="c">${ETIQ_MANT[mt]}</th>`).join('')}<th>Costo</th></tr>
+  ${filasA || '<tr><td colspan="9" class="c no">Sin aceites marcados</td></tr>'}<tr class="sub"><td colspan="5" class="l">Total aceites</td>${tot('aceites')}<td></td></tr>
+  <tr class="tot"><td colspan="5" class="l">TOTAL MANTENCIÓN (filtros + aceites${TIPOS_MANT.some(mt => costo.por[mt].extra) ? ' + adicional' : ''})</td>${tot('total')}<td></td></tr></table>
   <div class="ft"><span>Fast Rental Chile · costo de aceite en tineta / tambor = litros × (precio del envase ÷ litros del envase)</span><span>Generado ${new Date().toLocaleString('es-CL')}</span></div>
-  </body></html>`;
+  </div></body></html>`;
   descargarPDF(html, `Filtros_y_aceites_${String(g.marca + '_' + g.modelo).replace(/[^\w-]+/g, '_')}.pdf`);
 };
 /** Dibuja la hoja en un iframe oculto y la descarga como PDF (html2canvas + jsPDF). */
@@ -150,7 +150,7 @@ const descargarPDF = async (html, nombre) => {
   if (generandoPDF.value) return;
   generandoPDF.value = true;
   const fr = document.createElement('iframe');
-  fr.style.cssText = 'position:fixed;left:-12000px;top:0;width:1123px;height:800px;border:0';
+  fr.style.cssText = 'position:fixed;left:-12000px;top:0;width:1100px;height:800px;border:0';
   document.body.appendChild(fr);
   try {
     await cargarScript('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js', 'html2canvas');
@@ -160,7 +160,7 @@ const descargarPDF = async (html, nombre) => {
     await Promise.all([...doc.images].map(im => (im.complete ? 0 : new Promise(r => { im.onload = im.onerror = r; }))));
     doc.body.style.padding = '24px';
     fr.style.height = doc.body.scrollHeight + 60 + 'px';
-    const canvas = await window.html2canvas(doc.body, { scale: 2, backgroundColor: '#ffffff', useCORS: true, windowWidth: 1123 });
+    const canvas = await window.html2canvas(doc.body, { scale: 2, backgroundColor: '#ffffff', useCORS: true, windowWidth: 1100 });
     const { jsPDF } = window.jspdf;
     const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
     const W = 297, H = 210, h = canvas.height * W / canvas.width;
