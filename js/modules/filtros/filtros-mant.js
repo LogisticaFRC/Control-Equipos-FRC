@@ -170,3 +170,11 @@ const descargarPDF = async (html, nombre) => {
   } catch (e) { alert('No se pudo generar el PDF: ' + (e.message || e)); }
   finally { fr.remove(); generandoPDF.value = false; }
 };
+
+/** "+ Agregar filtro" dentro de un modelo: abre el formulario de código ya enlazado a ese modelo (2026-12-03). */
+import { nuevoCodigo, formCodigo } from './filtros.service.js';
+export const nuevoFiltroModelo = (g) => {
+  nuevoCodigo();
+  const f = formCodigo.value; if (!f) return;
+  f.aplicaciones = [{ id: null, equipoMarca: g.marca, equipoModelo: g.modelo, tipo: f.tipo || '', cantidad: 1 }];
+};
