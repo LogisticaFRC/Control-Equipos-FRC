@@ -28,3 +28,7 @@ create policy acp_all on public.bd_aceites_precios for all to authenticated usin
 create policy acm_sel on public.bd_aceites_modelo for select to authenticated using (public.frc_es_miembro());
 create policy acm_all on public.bd_aceites_modelo for all to authenticated using (public.frc_puede(array['operaciones'], 'subadmin') or public.frc_es_admin_general()) with check (public.frc_puede(array['operaciones'], 'subadmin') or public.frc_es_admin_general());
 grant select, insert, update, delete on public.bd_aceites_precios, public.bd_aceites_modelo to authenticated;
+
+-- 2026-12-03: formato del precio (LITRO / TINETA / TAMBOR) y litros por envase
+alter table public.bd_aceites_precios add column if not exists formato text default 'LITRO';
+alter table public.bd_aceites_precios add column if not exists capacidad numeric;

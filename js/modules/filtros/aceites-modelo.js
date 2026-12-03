@@ -22,7 +22,9 @@ const tipoMantDe = (r) => { const m = String(r.tipoHorasMant || r.tipoMant || ''
 const num = (v) => Number(String(v ?? '').replace(',', '.')) || 0;
 const r1 = (n) => Math.round(n * 10) / 10;
 
-export const preciosAceite = ref({});    // { aceite: precio por litro }
+export const preciosAceite = ref({});    // { aceite: { precio, formato: LITRO|TINETA|TAMBOR, capacidad (L por envase) } }
+export const FORMATOS = { LITRO: { t: 'Litro', cap: 1 }, TINETA: { t: 'Tineta', cap: 20 }, TAMBOR: { t: 'Tambor', cap: 208 } };
+export const infoPrecio = (k) => { const p = preciosAceite.value[k] || {}; const formato = FORMATOS[p.formato] ? p.formato : 'LITRO'; return { precio: Number(p.precio) || 0, formato, capacidad: formato === 'LITRO' ? 1 : (Number(p.capacidad) || FORMATOS[formato].cap) }; };
 export const filasModelo = ref([]);      // filas guardadas de bd_aceites_modelo
 export const faltaTablaAceites = ref(false);
 let cargado = false;
@@ -30,7 +32,7 @@ export const cargarAceitesModelo = async (forzar = false) => {
   if (cargado && !forzar) return; cargado = true;
   try {
     const [p, m] = await Promise.all([sb(supabaseClient.from('bd_aceites_precios').select('*')), sb(supabaseClient.from('bd_aceites_modelo').select('*'))]);
-    preciosAceite.value = Object.fromEntries((p || []).map(x => [x.aceite, Number(x.precio_litro) || 0]));
+    preciosAceite.value = Object.fromEntries((p || []).map(x => [x.aceite, { precio: Number(x.precio_litro) || 0, formato: x.formato || 'LITRO', capacidad: Number(x.capacidad) || null }]));
     filasModelo.value = (m || []).map(x => ({ ...x, equipo_marca: normTxt(x.equipo_marca), equipo_modelo: normTxt(x.equipo_modelo) }));
     faltaTablaAceites.value = false;
   } catch (e) { cargado = false; if (/bd_aceites|relation|schema cache|does not exist/i.test(errMsg(e))) faltaTablaAceites.value = true; }
@@ -60,8 +62,11 @@ export const aceitesEfectivos = (marca, modelo) => {
     const g = guard.find(x => x.aceite === k), h = hist.find(x => x.key === k);
     const mant = g && g.mant ? g.mant : Object.fromEntries(MANTS.map(mt => [mt, Boolean(h && h.por[mt])]));
     const litros = g && g.litros != null ? Number(g.litros) : (h ? h.prom : 0);
-    const precio = Number(preciosAceite.value[k]) || 0;
-    return { key: k, nombre: nombreAceite(k), litros, precio, mant, guardado: Boolean(g), id: g ? g.id : null, hist: h || null, costo: litros * precio };
+    const pi = infoPrecio(k);
+    // Tineta / tambor: el precio es del envase → costo = litros × (precio ÷ capacidad); envases a pedir = hacia arriba
+    const precioLitro = pi.precio / pi.capacidad;
+    const envases = pi.formato === 'LITRO' ? litros : Math.ceil((litros || 0) / pi.capacidad - 1e-9);
+    return { key: k, nombre: nombreAceite(k), litros, precio: pi.precio, precioLitro, formato: pi.formato, capacidad: pi.capacidad, envases, mant, guardado: Boolean(g), id: g ? g.id : null, hist: h || null, costo: Math.round(litros * precioLitro) };
   }).sort((a, b) => a.nombre.localeCompare(b.nombre));
 };
 /** Costo de aceites por mantención. */
@@ -90,8 +95,14 @@ export const quitarAceiteModelo = async (marca, modelo, a) => {
   try { await sb(supabaseClient.from('bd_aceites_modelo').delete().eq('id', a.id)); filasModelo.value = filasModelo.value.filter(f => f.id !== a.id); } catch (e) { aviso(e); }
 };
 export const agregarAceiteModelo = (marca, modelo, key) => key && guardarAceiteModelo(marca, modelo, { key, litros: 0, mant: { 250: true, 500: true, 1000: true } }, {});
-export const cambiarPrecioAceite = async (key, v) => {
-  const precio = Math.max(0, Math.round(num(v)));
-  try { await sb(supabaseClient.from('bd_aceites_precios').upsert([{ aceite: key, precio_litro: precio, updated_at: new Date().toISOString() }], { onConflict: 'aceite' })); preciosAceite.value = { ...preciosAceite.value, [key]: precio }; }
-  catch (e) { aviso(e); }
+/** Cambia precio / formato (Litro, Tineta, Tambor) / capacidad del aceite (vale para todos los modelos). */
+export const cambiarPrecioAceite = async (key, cambios) => {
+  const act = infoPrecio(key);
+  const nuevo = { ...act, ...cambios };
+  if (cambios.formato && !cambios.capacidad) nuevo.capacidad = FORMATOS[cambios.formato].cap;
+  nuevo.precio = Math.max(0, Math.round(num(nuevo.precio)));
+  nuevo.capacidad = nuevo.formato === 'LITRO' ? 1 : Math.max(0.5, num(nuevo.capacidad) || FORMATOS[nuevo.formato].cap);
+  try { await sb(supabaseClient.from('bd_aceites_precios').upsert([{ aceite: key, precio_litro: nuevo.precio, formato: nuevo.formato, capacidad: nuevo.capacidad, updated_at: new Date().toISOString() }], { onConflict: 'aceite' })); preciosAceite.value = { ...preciosAceite.value, [key]: nuevo }; }
+  catch (e) { aviso(/formato|capacidad/i.test(errMsg(e)) ? new Error('Falta ejecutar la última parte de sql/aceites_modelo.sql (columnas formato y capacidad).') : e); }
 };
+export const textoEnvase = (a, n = a.envases) => (a.formato === 'LITRO' ? `${a.litros} L` : `${n} ${FORMATOS[a.formato].t.toLowerCase()}${n === 1 ? '' : (a.formato === 'TAMBOR' ? 'es' : 's')} de ${a.capacidad} L`);
