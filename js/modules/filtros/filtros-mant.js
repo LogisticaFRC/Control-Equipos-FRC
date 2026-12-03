@@ -127,7 +127,7 @@ export const exportarPDFModelo = (g, titulo) => {
   .hoja{width:1040px;margin:0 auto}.hd{background:#0f172a;color:#fff;display:flex;align-items:center;justify-content:space-between;padding:12px 18px;border-bottom:4px solid #35ff69;border-radius:6px}.hd img{height:42px;width:140px;display:block}.hd b{font-size:18px;display:block;text-align:right}.hd span{font-size:9px;letter-spacing:2px;color:#94a3b8;text-transform:uppercase}
   .eq{margin:12px 0;font-size:13px;text-align:center}.eq b{font-size:15px}.eq small{color:#64748b}
   h3{margin:16px 0 6px;font-size:12px;text-transform:uppercase;letter-spacing:1px;color:#0f172a;text-align:center}
-  table{width:100%;border-collapse:collapse}th{background:#1e293b;color:#fff;text-align:center;padding:5px 6px 9px;font-size:9px;text-transform:uppercase;line-height:12px;vertical-align:top}td{padding:6px 6px 10px;border-bottom:1px solid #e2e8f0;text-align:center;vertical-align:top;line-height:16px}td.l,th.l{text-align:left}
+  table{width:100%;border-collapse:collapse}th{background:#1e293b;color:#fff;text-align:center;padding:5px 6px 9px;font-size:9px;text-transform:uppercase;line-height:12px;vertical-align:top}td{padding:4px 6px 7px;border-bottom:1px solid #e2e8f0;text-align:center;vertical-align:top;line-height:16px}td.l,th.l{text-align:left}
   .c{text-align:center}.r{text-align:right}.mono{font-family:'Courier New',monospace;font-weight:700}.no{color:#cbd5e1}
   .ck{display:inline-block;padding:0 8px 4px;border-radius:9px;font-weight:700;font-size:10px;line-height:16px}.m250{background:#d1fae5;color:#065f46}.m500{background:#e0f2fe;color:#075985}.m1000{background:#ede9fe;color:#5b21b6}
   tr.sub td{background:#f1f5f9;font-weight:700}tr.tot td{background:#0f172a;color:#fff;font-size:13px}tr.tot td b{color:#35ff69}
@@ -162,10 +162,13 @@ const descargarPDF = async (html, nombre) => {
     fr.style.height = doc.body.scrollHeight + 60 + 'px';
     const canvas = await window.html2canvas(doc.body, { scale: 2, backgroundColor: '#ffffff', useCORS: true, windowWidth: 1100 });
     const { jsPDF } = window.jspdf;
-    const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
-    const W = 297, H = 210, h = canvas.height * W / canvas.width;
-    const img = canvas.toDataURL('image/jpeg', 0.92);
-    for (let y = 0, pag = 0; y < h; y += H, pag++) { if (pag) pdf.addPage(); pdf.addImage(img, 'JPEG', 0, -y, W, h); }
+    const vertical = canvas.height / canvas.width > 0.78;   // hoja alta (muchos ítems) → A4 vertical aprovecha mejor
+    const pdf = new jsPDF({ orientation: vertical ? 'portrait' : 'landscape', unit: 'mm', format: 'a4' });
+    // Siempre UNA página: se achica lo necesario para que quepa entero y se centra (2026-12-03)
+    const W = vertical ? 210 : 297, H = vertical ? 297 : 210, m = 6;
+    const k = Math.min((W - 2 * m) / canvas.width, (H - 2 * m) / canvas.height);
+    const w = canvas.width * k, h = canvas.height * k;
+    pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', (W - w) / 2, m, w, h);
     pdf.save(nombre);
   } catch (e) { alert('No se pudo generar el PDF: ' + (e.message || e)); }
   finally { fr.remove(); generandoPDF.value = false; }
