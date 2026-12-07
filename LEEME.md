@@ -1444,3 +1444,6 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 - App técnicos (taller y terreno): en la ficha del equipo, botón "Entrada / salida de equipo": ENTRADA o SALIDA, fecha y hora, estado DISPONIBLE / FUERA DE SERVICIO, de dónde viene / a dónde va, horómetro, 4 FOTOS OBLIGATORIAS (frontal, trasera, lateral izquierdo, lateral derecho) + hasta 8 fotos extra con "+" y título propio, observación y quién registra. Las fotos se suben comprimidas al momento (necesita señal).
 - Dashboard: recuadros "Últimos ingresos" y "Últimas salidas" (5 de cada uno, con foto, AFI, lugar, fecha y estado) → "Ver todo" abre el módulo.
 - core/pdf-html.js: opción A4 vertical. Requiere sql/entradas_salidas.sql. APP_VERSION '2026-12-07 entradas y salidas'.
+
+## 2026-12-07 · TIPO DE OT EDITABLE EN TALLER
+- Taller → OT unida: el tipo (CORRECTIVA / PREVENTIVA / PREDICTIVA) junto al N° de OT ahora es una lista para cambiarlo (editores, no en tótem). Se guarda al elegir (bd_ot.tipo_mantencion). APP_VERSION '2026-12-07 tipo OT editable'.

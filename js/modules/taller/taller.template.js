@@ -434,7 +434,7 @@ export default /* html */ `
           <template v-else>
             <div class="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <p class="text-xl font-black text-slate-800">OT N° <span class="text-rose-700 font-mono">{{ otSel.folio }}</span> <span class="text-sm font-bold text-slate-500">· {{ otSel.tipo_mantencion || 'Sin tipo' }} · {{ formatDateForDisplay(otSel.fecha) }}</span></p>
+                <p class="text-xl font-black text-slate-800">OT N° <span class="text-rose-700 font-mono">{{ otSel.folio }}</span> <span class="text-sm font-bold text-slate-500">· <select v-if="puedeEditar && !esTotem" v-model="otSel.tipo_mantencion" @change="guardarOTTaller(otSel, 'tipo_mantencion')" title="Cambiar tipo de OT" class="font-bold text-slate-600 bg-slate-50 border rounded-lg px-1.5 py-0.5 text-sm cursor-pointer"><option value="">Sin tipo</option><option>CORRECTIVA</option><option>PREVENTIVA</option><option>PREDICTIVA</option></select><template v-else>{{ otSel.tipo_mantencion || 'Sin tipo' }}</template> · {{ formatDateForDisplay(otSel.fecha) }}</span></p>
                 <p class="text-xs text-slate-500 font-semibold">Todo se guarda solo al escribir. Toca el cuadro grande para marcar una actividad terminada.</p>
               </div>
               <div class="flex gap-2">
