@@ -1004,9 +1004,26 @@ export const rechazarReg = async (r) => {
 export const eliminarReg = async (r) => {
   if (!esSupervisorMec.value) return;
   if (r.modo === 'INSPECCION') return borrarLevantamiento(r);
-  if (!confirm(`¿Eliminar la intervención N° ${r.id} (AFI ${r.afi})? No borra el registro del Historial si ya pasó.`)) return;
-  try { await sb(supabaseClient.from(TABLA_MEC).delete().eq('id', r.id)); regPanel.value = null; await cargarMec(); }
-  catch (err) { alert('Error: ' + errMsg(err)); }
+  const conFalla = r.modo === 'REPARACION' && r.falla_id;
+  if (!confirm(`¿Eliminar la intervención N° ${r.id} (AFI ${r.afi})?${conFalla ? '\nLa falla que cerraba vuelve a quedar ABIERTA en su OT Terreno.' : ''} No borra el registro del Historial si ya pasó.`)) return;
+  try {
+    await sb(supabaseClient.from(TABLA_MEC).delete().eq('id', r.id));
+    if (conFalla) await reabrirFalla(r.falla_id, true);   // 2026-12-07: al borrar el report la falla no queda "reparada" sin report
+    regPanel.value = null; await cargarMec();
+  } catch (err) { alert('Error: ' + errMsg(err)); }
+};
+/** Admin: vuelve a ABRIR una falla de OT Terreno (quita "reparada"). sql/falla_reabrir.sql · 2026-12-07 */
+export const reabrirFalla = async (fallaId, sinPreguntar = false) => {
+  if (!esSupervisorMec.value) return alert('Solo un Admin puede reabrir una falla.');
+  if (!sinPreguntar && !confirm('¿Volver a dejar ABIERTA esta falla? Quedará pendiente de reparar en su OT Terreno.')) return;
+  try {
+    await sb(supabaseClient.rpc('frc_falla_reabrir', { p_id: Number(fallaId) }));
+    const h = fallaPorId(fallaId);
+    if (h) Object.assign(h, { estado: 'PENDIENTE', reparado_por: null, reparado_at: null, reparado_int_id: null, trabajo_realizado: null });
+  } catch (err) {
+    const m = errMsg(err);
+    alert(/frc_falla_reabrir|function|schema cache/i.test(m) ? 'Falta ejecutar sql/falla_reabrir.sql en Supabase.' : 'No se pudo reabrir la falla: ' + m);
+  }
 };
 /** HTML de la hoja para verla en pantalla. */
 /** Formato oficial EN BLANCO (sin datos) para Formatos › Nuevos documentos creados. tipo: MECANICA | ELECTRICA | BLOQUEO */
@@ -1061,7 +1078,7 @@ export const levantamientoDe = (r) => {
 /** Fallas de un levantamiento con su estado actual y los reports de reparación que las cerraron. */
 export const fallasDeLevantamiento = (r) => (r && r.modo === 'INSPECCION' ? (r.fallas || []).map(i => {
   const h = i.id ? fallaPorId(i.id) : null;
-  const reps = dbMec.value.filter(x => x.modo === 'REPARACION' && i.id && String(x.falla_id) === String(i.id)).sort((a, b) => a.id - b.id);
+  const reps = dbMec.value.filter(x => x.modo === 'REPARACION' && i.id && (String(x.falla_id) === String(i.id) || (h && h.reparado_int_id && String(x.id) === String(h.reparado_int_id)))).sort((a, b) => a.id - b.id);
   const estado = h ? h.estado : (reps.length ? 'REPARADO' : 'PENDIENTE');
   return { ...i, estado, reparaciones: reps, reparado_por: h?.reparado_por || '', reparado_at: h?.reparado_at || '' };
 }) : []);

@@ -1457,3 +1457,7 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 
 ## 2026-12-07 · DASHBOARD PRIMERO
 - Inicio: primero el Dashboard de Control (KPIs y gráficos), luego Últimos ingresos / salidas y al final las Alertas de mantenimiento. APP_VERSION '2026-12-07 dashboard arriba'.
+
+## 2026-12-07 · OT TERRENO: REABRIR FALLA / BORRAR REPORT DE REPARACIÓN
+- OT → OT Terreno (detalle): una falla REPARADA cuyo report ya no existe muestra "sin report". Admin: botón "Reabrir" (vuelve a PENDIENTE) y papelera por report de reparación (lo borra y la falla vuelve a quedar abierta). Al borrar un report de reparación desde el panel también se reabre su falla. La falla también encuentra su report por reparado_int_id.
+- Requiere sql/falla_reabrir.sql (función frc_falla_reabrir). APP_VERSION '2026-12-07 reabrir falla OT terreno'.
