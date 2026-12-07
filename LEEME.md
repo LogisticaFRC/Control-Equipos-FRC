@@ -1464,3 +1464,6 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 
 ## 2026-12-07 · EXCEL PROGRAMA DE REPARACIÓN: EQUIPOS NO PROGRAMADOS
 - Hoja Inicio del Excel del programa de reparación: KPI "No programados" y tabla "EQUIPOS NO PROGRAMADOS" (equipos del taller sin programa que estuvieron en nave en la vigencia: primero los reparados, luego los en curso, con nave, estado, ingreso, salida y % avance). APP_VERSION '2026-12-07 excel programa no programados'.
+
+## 2026-12-07 · APP TALLER: SIN TEXTOS DE "OT TERRENO"
+- Equipo en nave (taller): la tarjeta de fallas se llama "Fallas y hallazgos del equipo"; "Hallazgos abiertos" (antes "Otras fallas abiertas"); carpetas "Levantamiento N°". Terreno sigue igual (OT Terreno). APP_VERSION '2026-12-07 taller sin textos OT terreno'.

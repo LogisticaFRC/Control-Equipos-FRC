@@ -14,7 +14,7 @@ export default {
   components: { EstandarBoton, LevantamientosEquipo },
   template: /* html */ `
 <div class="grid grid-cols-1 gap-3">
-  <levantamientos-equipo :eq="eq" @reparar="x => M.abrirIntervencion(x.tipo, eq, x.falla)"></levantamientos-equipo>
+  <levantamientos-equipo :eq="eq" taller @reparar="x => M.abrirIntervencion(x.tipo, eq, x.falla)"></levantamientos-equipo>
   <button @click="M.abrirLevantamiento(eq)" class="bg-white rounded-2xl shadow-sm p-4 flex items-center gap-4 text-left active:scale-[.99]" data-menu="levantamiento"><span class="w-14 h-14 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center text-2xl"><i class="fa-solid fa-list-ol"></i></span><span class="flex-1"><b class="block text-lg">Levantamiento de fallas</b><span class="text-xs text-slate-500">Observación del equipo y fallas enumeradas</span></span><i class="fa-solid fa-chevron-right text-slate-300"></i></button>
   <estandar-boton :eq="eq"></estandar-boton>
   <button @click="M.abrirIntervencion('INSPECCION', eq)" class="bg-white rounded-2xl shadow-sm p-4 flex items-center gap-4 text-left active:scale-[.99]" data-menu="inspeccion"><span class="w-14 h-14 rounded-2xl bg-sky-100 text-sky-700 flex items-center justify-center text-2xl"><i class="fa-solid fa-eye"></i></span><span class="flex-1"><b class="block text-lg">Inspección <span class="text-sm font-bold text-slate-500">(Solo visual)</span></b><span class="text-xs text-slate-500">Breve: descripción, puntos por realizar, tiempo y firmas</span></span><i class="fa-solid fa-chevron-right text-slate-300"></i></button>
