@@ -23,7 +23,7 @@ import { EstadoEnvios } from '../../core/offline.js';   // SIN INTERNET: barra d
 import RiesgosRf from '../seguridad/riesgos-rf.view.js';   // 31 Riesgos de Fatalidad Codelco (2026-11-18)
 import EstadoEquipo from './estado-equipo.view.js';
 import PredictivoEquipo from './predictivo-equipo.view.js';
-import EntradaBoton from '../entradas/entrada-boton.view.js';   // entrada / salida de equipo con fotos (2026-12-07)   // inspección predictiva enviada por Operaciones (2026-12-02)   // switch Trabajando ↔ Fuera de servicio (terreno · 2026-11-30)
+import EntradaForm from '../entradas/entrada-form.view.js';   // entrada / salida de equipo con fotos (2026-12-07)   // inspección predictiva enviada por Operaciones (2026-12-02)   // switch Trabajando ↔ Fuera de servicio (terreno · 2026-11-30)
 import LevantamientosEquipo from './levantamientos.view.js';   // carpetas de levantamientos (2026-11-18)   // fallas abiertas del equipo (2026-11-18)
 import * as CH from './chofer.service.js';   // CHOFER: check list / report camión pluma (2026-11-17)
 import { ChoferChecklist, ChecklistLista } from './chofer-checklist.view.js';
@@ -39,7 +39,7 @@ const LUGARES = ['TALLER FRC', 'TERRENO', 'FAENA CLIENTE'];
 
 export default {
   name: 'MecanicoApp',
-  components: { EstadoEnvios, RiesgosRf, TallerMecanico, ActividadesEquipo, EstandarBoton, PautaMantencion, EstadoEquipo, PredictivoEquipo, EntradaBoton, LevantamientosEquipo, ChoferChecklist, ChecklistLista, CrtgPrograma, CrtgPedido, CrtgUbicacion },
+  components: { EstadoEnvios, RiesgosRf, TallerMecanico, ActividadesEquipo, EstandarBoton, PautaMantencion, EstadoEquipo, PredictivoEquipo, EntradaForm, LevantamientosEquipo, ChoferChecklist, ChecklistLista, CrtgPrograma, CrtgPedido, CrtgUbicacion },
   props: { salir: { type: Function, default: null }, preview: Boolean },
   template: /* html */ `
 <div class="app-tec min-h-screen bg-slate-100 flex flex-col text-slate-800 max-w-xl mx-auto w-full shadow-xl relative">
@@ -456,7 +456,6 @@ export default {
         </div>
         <!-- PREDICTIVA: inspección pendiente pedida por Operaciones (taller y terreno) -->
         <predictivo-equipo v-if="!S.esCrtg.value" :eq="eq"></predictivo-equipo>
-        <entrada-boton v-if="!S.esCrtg.value" :eq="eq"></entrada-boton>
         <!-- CRTG: cambiar la ubicación del equipo (queda como movimiento) -->
         <crtg-ubicacion v-if="S.esCrtg.value" :eq="eq"></crtg-ubicacion>
         <button v-if="S.esCrtg.value" @click="K.afiPedido.value = eq.afi; tab = 'repuestos'; S.cerrarEquipo()" class="w-full bg-white rounded-2xl shadow-sm p-4 flex items-center gap-4 text-left"><span class="w-14 h-14 rounded-2xl bg-orange-100 text-orange-700 flex items-center justify-center text-2xl"><i class="fa-solid fa-cart-plus"></i></span><span class="flex-1"><b class="block text-lg">Pedir repuestos</b><span class="text-xs text-slate-500">Para este u otro equipo, con fotos</span></span></button>
@@ -584,6 +583,8 @@ export default {
       </section>
 
       <section v-if="tab === 'taller' && S.esTaller.value"><taller-mecanico></taller-mecanico></section>
+      <!-- ENTRADA / SALIDA DE EQUIPO (2026-12-07): desde el menú, se elige el equipo -->
+      <section v-if="tab === 'entradas'" class="p-3"><entrada-form app @guardado="tab = 'inicio'" @cerrar="tab = 'inicio'"></entrada-form></section>
 
       <section v-if="tab === 'tareas'" class="p-3"><recordatorios-view></recordatorios-view></section>
       <section v-if="tab === 'riesgos'" class="p-3"><riesgos-rf compacto></riesgos-rf></section>
@@ -656,7 +657,7 @@ export default {
     // TERRENO no tiene Taller: si quedó en esa pantalla, vuelve al menú
     watch(() => S.esTaller.value, (t) => { if (!t && tab.value === 'taller') tab.value = 'inicio'; if (t) recargarTaller(); }, { immediate: true });
     // Menú en tarjetas
-    const TITULOS = { equipos: 'Equipos', taller: 'Taller · Naves', registros: 'Mis documentos', tareas: 'Mis tareas', checklist: 'Check list / Report', progcrtg: 'Programa mantención', repuestos: 'Pedir repuestos', docschofer: 'Mis documentos', riesgos: 'Riesgos de fatalidad' };
+    const TITULOS = { equipos: 'Equipos', taller: 'Taller · Naves', registros: 'Mis documentos', tareas: 'Mis tareas', checklist: 'Check list / Report', progcrtg: 'Programa mantención', repuestos: 'Pedir repuestos', docschofer: 'Mis documentos', riesgos: 'Riesgos de fatalidad', entradas: 'Entrada / salida' };
     const irA = (t) => { tab.value = t; if (t === 'registros') S.cargarMec(); if (t === 'taller') recargarTaller(); window.scrollTo(0, 0); };
     const tarjetas = computed(() => S.esCrtg.value ? [
       { tab: 'equipos', titulo: 'Equipos CRTG', sub: S.equiposApp.value.length + ' equipos · horómetro, ubicación e intervenciones', icon: 'fa-truck-monster', color: 'bg-blue-100 text-blue-700', ancha: true },
@@ -673,6 +674,7 @@ export default {
       { tab: 'riesgos', titulo: 'Riesgos de fatalidad', sub: '31 RF Codelco · controles críticos que salvan vidas', icon: 'fa-heart-pulse', color: 'bg-orange-100 text-orange-700', ancha: true }
     ] : S.esTaller.value ? [
       { tab: 'taller', titulo: 'Taller · Naves', sub: equiposEnNaves.value + ' equipo(s) en naves · inspección, OT, intervenciones', icon: 'fa-warehouse', color: 'bg-amber-100 text-amber-700', ancha: true },
+      { tab: 'entradas', titulo: 'Entrada / salida', sub: 'Equipo que entra o sale · 4 fotos', icon: 'fa-right-left', color: 'bg-sky-100 text-sky-700', ancha: true },
       ...(K.programasCrtg.value.length ? [{ tab: 'progcrtg', titulo: 'Programa mantención', sub: K.programasCrtg.value[0].nombre_programa || 'Marcar realizado / no realizado', icon: 'fa-calendar-check', color: 'bg-emerald-100 text-emerald-700', ancha: true }] : []),
       { tab: 'equipos', titulo: 'Equipos', sub: 'Agregar a nave un equipo no programado', icon: 'fa-truck-monster', color: 'bg-emerald-100 text-emerald-700' },
       { tab: 'registros', titulo: 'Mis documentos', sub: 'Sin firma y realizados', icon: 'fa-folder-open', color: 'bg-sky-100 text-sky-700', badge: pendientesMios.value },
@@ -680,6 +682,7 @@ export default {
       { tab: 'riesgos', titulo: 'Riesgos de fatalidad', sub: '31 RF Codelco · controles críticos que salvan vidas', icon: 'fa-heart-pulse', color: 'bg-orange-100 text-orange-700', ancha: true }
     ] : [
       { tab: 'equipos', titulo: 'Equipos', sub: 'Horómetro e intervenciones', icon: 'fa-truck-monster', color: 'bg-emerald-100 text-emerald-700', ancha: true },
+      { tab: 'entradas', titulo: 'Entrada / salida', sub: 'Equipo que entra o sale · 4 fotos', icon: 'fa-right-left', color: 'bg-sky-100 text-sky-700', ancha: true },
       ...(K.programasCrtg.value.length ? [{ tab: 'progcrtg', titulo: 'Programa mantención', sub: K.programasCrtg.value[0].nombre_programa || 'Marcar realizado / no realizado', icon: 'fa-calendar-check', color: 'bg-emerald-100 text-emerald-700', ancha: true }] : []),
       { tab: 'registros', titulo: 'Mis documentos', sub: 'Sin firma y realizados', icon: 'fa-folder-open', color: 'bg-sky-100 text-sky-700', badge: pendientesMios.value },
       { tab: 'tareas', titulo: 'Mis tareas', sub: 'Recordatorios', icon: 'fa-calendar-check', color: 'bg-violet-100 text-violet-700' },

@@ -1447,3 +1447,6 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 
 ## 2026-12-07 · TIPO DE OT EDITABLE EN TALLER
 - Taller → OT unida: el tipo (CORRECTIVA / PREVENTIVA / PREDICTIVA) junto al N° de OT ahora es una lista para cambiarlo (editores, no en tótem). Se guarda al elegir (bd_ot.tipo_mantencion). APP_VERSION '2026-12-07 tipo OT editable'.
+
+## 2026-12-07 · APP TÉCNICOS: ENTRADA / SALIDA EN EL MENÚ PRINCIPAL
+- Taller y terreno: tarjeta "Entrada / salida" en el menú de inicio; ahí se elige el equipo (AFI) y se completa el registro. Se quita el botón de la ficha del equipo. APP_VERSION '2026-12-07 entrada salida en menu app'.
