@@ -854,7 +854,15 @@ export const exportarProgramaGanttExcel = async (prog) => {
       const todos = obtenerItemsPrograma(prog.id);
       const fueraRango = obtenerItemsFueraDeRangoPrograma(prog.id);
       // Hoja "Inicio" con dashboard (va primera, antes de las naves)
-      if (todos.length) await hojaInicioReparacion(wb, logo, { prog, nombre, vigencia, items: todos, naves: NAVES, det, ubicacion: ubicacionActualAfi, dias, fueraRango });
+      // 2026-12-07: equipos NO PROGRAMADOS (taller sin programa) que estuvieron en nave dentro de la vigencia, con su estado
+      const iniP = normalizarFecha(prog.fecha_inicio_programa) || '0000-01-01', finP = normalizarFecha(prog.fecha_termino_programa) || '9999-12-31';
+      const noProg = (T.dbReparaciones?.value || []).filter(r => r.programa_id == null && r.programa_item_id == null && r.estado !== T.ESTADO_REP.ESPERA)
+        .filter(r => { const ing = String(r.fecha_ingreso || '').slice(0, 10), sal = String(r.fecha_salida || '').slice(0, 10);
+          return r.estado === T.ESTADO_REP.LISTO ? (sal >= iniP && sal <= finP) : (!ing || ing <= finP); })
+        .sort((a, b) => String(a.fecha_ingreso || '').localeCompare(String(b.fecha_ingreso || '')))
+        .map(r => ({ afi: r.afi, nave: r.nave || T.ultimaNaveRep(r) || '-', reparado: r.estado === T.ESTADO_REP.LISTO,
+          estado: T.ETIQUETA_ESTADO[r.estado] || r.estado, ingreso: r.fecha_ingreso || '', salida: r.fecha_salida || '', avance: T.progresoRep(r).pct }));
+      if (todos.length) await hojaInicioReparacion(wb, logo, { prog, nombre, vigencia, items: todos, naves: NAVES, det, ubicacion: ubicacionActualAfi, dias, fueraRango, noProg });
       NAVES.forEach(nave => {
         const items = obtenerItemsProgramaPorNave(prog.id, nave);
         if (!items.length) return;
