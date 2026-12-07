@@ -2,6 +2,7 @@
 // DASHBOARD · Componente (KPIs, alertas de mantención y gráficos generales)
 // =====================================================================
 import template from './dashboard.template.js';
+import UltimosMovimientos from '../entradas/ultimos.view.js';   // últimos ingresos / salidas (2026-12-07)
 import { comunes } from '../../core/comunes.js';
 import { dbEquipos, dbIntervenciones, currentTab, datosVersion } from '../../core/store.js';
 import { esEquipoCritico, esAnualVencida, esAnualProxima, esAlertaRoja } from '../../core/horometros.js';
@@ -12,6 +13,7 @@ import { rutaDe } from '../areas/areas.service.js';   // alertas por locación (
 const { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } = Vue;
 
 export default {
+  components: { UltimosMovimientos },
   name: 'DashboardView',
   template,
   setup() {

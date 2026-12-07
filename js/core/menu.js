@@ -48,6 +48,7 @@ export const AREAS = [
       { key: 'areas', grupo: 'equipos', label: 'Áreas y Locaciones', icon: 'fa-sitemap', count: () => dbLocaciones.value.filter(n => n.tipo === 'LOCACION').length, alerta: () => lugaresNuevos.value.length },   // alerta = lugares nuevos escritos por choferes
       { key: 'cambiosEstado', grupo: 'equipos', label: 'Cambios de estado (técnicos)', icon: 'fa-power-off', alerta: () => cambiosPendientes.value },   // switch Trabajando ↔ Fuera de servicio de la app (2026-11-30)
       { key: 'sigemaRestantes', grupo: 'equipos', label: 'Equipos restantes de SIGEMA', icon: 'fa-box-archive' },   // no coinciden con la web · NO cuentan en el inventario (2026-11-30)
+      { key: 'entradasSalidas', grupo: 'equipos', label: 'Entradas y salidas', icon: 'fa-right-left' },   // registro con fotos de técnicos y Operaciones (2026-12-07)
       { key: 'movimientos', grupo: 'equipos', label: 'Movimientos', icon: 'fa-truck-ramp-box', count: () => dbMovimientos.value.length },
 
       { key: 'ot', grupo: 'mantenimiento', label: 'Órdenes de Trabajo', icon: 'fa-file-signature' },

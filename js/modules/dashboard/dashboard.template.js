@@ -60,6 +60,9 @@ export default /* html */ `
     </div>
   </div>
   
+  <!-- ÚLTIMOS INGRESOS / SALIDAS (módulo Entradas y salidas · 2026-12-07) -->
+  <ultimos-movimientos></ultimos-movimientos>
+
   <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 flex flex-wrap justify-between items-center gap-3">
     <div>
       <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2"><i class="fa-solid fa-chart-pie text-emerald-600"></i> Dashboard de Control de Equipos y Estado Operativo</h2>
