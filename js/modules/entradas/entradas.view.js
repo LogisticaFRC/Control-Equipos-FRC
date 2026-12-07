@@ -52,7 +52,7 @@ export default {
       <thead class="bg-slate-800 text-white text-[10px] uppercase"><tr><th class="p-2">Fotos</th><th class="p-2 text-left">Fecha</th><th class="p-2">Tipo</th><th class="p-2 text-left">Equipo</th><th class="p-2">Estado</th><th class="p-2 text-left">Lugar</th><th class="p-2 text-left">Observación</th><th class="p-2 text-left">Registró</th><th class="p-2"></th></tr></thead>
       <tbody class="divide-y">
         <tr v-for="r in lista" :key="r.id" class="hover:bg-slate-50 cursor-pointer" @click="ver = r">
-          <td class="p-2"><div class="flex -space-x-2"><img v-for="(ft, i) in (r.fotos || []).slice(0, 3)" :key="i" :src="ft.url" class="w-10 h-10 rounded-lg object-cover border-2 border-white"></div><div class="text-[9px] text-slate-400 text-center">{{ (r.fotos || []).length }} foto(s)</div></td>
+          <td class="p-2"><div class="flex -space-x-2"><img v-for="(ft, i) in (r.fotos || []).slice(0, 3)" :key="i" :src="ft.mini || ft.url" loading="lazy" class="w-10 h-10 rounded-lg object-cover border-2 border-white"></div><div class="text-[9px] text-slate-400 text-center">{{ (r.fotos || []).length }} foto(s)</div></td>
           <td class="p-2 font-mono whitespace-nowrap">{{ fFecha(r.fecha) }}<div class="text-slate-400">{{ String(r.hora || '').slice(0, 5) }}</div></td>
           <td class="p-2 text-center"><span :class="['px-2 py-0.5 rounded-full font-bold', E.TIPOS_ES[r.tipo].cls]"><i :class="['fa-solid mr-1', E.TIPOS_ES[r.tipo].icon]"></i>{{ E.TIPOS_ES[r.tipo].t }}</span></td>
           <td class="p-2"><b class="font-mono text-amber-700">AFI {{ r.afi }}</b><div class="text-slate-500">{{ r.equipo }} {{ r.marca }} {{ r.modelo }}</div></td>
@@ -86,7 +86,7 @@ export default {
         </div>
         <div><div class="text-[10px] uppercase text-slate-500 font-bold mb-1">Observación</div><p class="bg-slate-50 rounded-lg p-3 whitespace-pre-wrap">{{ ver.observacion || 'Sin observaciones' }}</p></div>
         <div class="grid grid-cols-2 md:grid-cols-3 gap-2">
-          <button v-for="(ft, i) in ver.fotos" :key="i" @click="fotoGrande = ft" class="border rounded-xl overflow-hidden text-left"><img :src="ft.url" class="w-full h-36 object-cover"><div class="bg-slate-900 text-white text-[11px] font-bold px-2 py-1">{{ ft.titulo }}</div></button>
+          <button v-for="(ft, i) in ver.fotos" :key="i" @click="fotoGrande = ft" class="border rounded-xl overflow-hidden text-left"><img :src="ft.mini || ft.url" class="w-full h-36 object-cover"><div class="bg-slate-900 text-white text-[11px] font-bold px-2 py-1">{{ ft.titulo }}</div></button>
         </div>
       </div>
     </div>

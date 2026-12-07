@@ -20,7 +20,7 @@ export default {
       <div class="flex items-center justify-between mb-2"><h3 class="text-xs font-bold uppercase text-slate-700"><i :class="['fa-solid mr-1', b.icon, b.c]"></i>{{ b.t }}</h3><button @click="ir" class="text-[11px] font-bold text-sky-700 hover:underline">Ver todo →</button></div>
       <p v-if="!b.l.length" class="text-xs text-slate-400 py-3 text-center">Sin registros aún.</p>
       <div v-for="r in b.l" :key="r.id" @click="ir" class="flex items-center gap-3 py-1.5 border-t first:border-t-0 cursor-pointer hover:bg-slate-50 rounded">
-        <img v-if="r.fotos && r.fotos[0]" :src="r.fotos[0].url" class="w-10 h-10 rounded-lg object-cover"><span v-else class="w-10 h-10 rounded-lg bg-slate-100"></span>
+        <img v-if="r.fotos && r.fotos[0]" :src="r.fotos[0].mini || r.fotos[0].url" loading="lazy" class="w-10 h-10 rounded-lg object-cover"><span v-else class="w-10 h-10 rounded-lg bg-slate-100"></span>
         <div class="flex-1 min-w-0 text-xs"><b class="font-mono text-amber-700">AFI {{ r.afi }}</b> <span class="text-slate-500">{{ r.equipo }}</span><div class="text-[10px] text-slate-400 truncate">{{ r.lugar || '' }}{{ r.lugar ? ' · ' : '' }}{{ r.registrado_por }}</div></div>
         <div class="text-right text-[10px]"><div class="font-mono">{{ fFecha(r.fecha) }}</div><span :class="['px-1.5 py-0.5 rounded-full font-bold', (E.ESTADOS_ES[r.estado] || {}).cls]">{{ (E.ESTADOS_ES[r.estado] || {}).t }}</span></div>
       </div>

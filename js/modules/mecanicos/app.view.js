@@ -51,7 +51,7 @@ export default {
     <button v-else-if="tab !== 'inicio'" @click="tab = 'inicio'" class="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center" aria-label="Menú"><i class="fa-solid fa-arrow-left text-lg"></i></button>
     <div v-else class="w-10 h-10 rounded-xl bg-white p-1 flex items-center justify-center"><img :src="logoSrc" @error="onLogoError" class="max-h-full max-w-full object-contain" referrerpolicy="no-referrer"></div>
     <div class="flex-1 min-w-0">
-      <div class="font-extrabold leading-tight truncate">{{ CH.formCheck.value ? 'Check list camión · ' + (CH.formCheck.value.patente || 'nuevo') : S.formInt.value ? (S.formInt.value.tipo === 'MANTENCION' ? 'Pauta mantención' : S.formInt.value.tipo === 'INSPECCION' ? 'Inspección (solo visual)' : S.formInt.value.modo === 'INSPECCION' ? 'OT Terreno' : S.formInt.value.tipo === 'ELECTRICA' ? 'Intervención eléctrica' : 'Intervención mecánica') + ' · AFI ' + S.formInt.value.afi : S.equipoSel.value ? 'AFI ' + S.equipoSel.value.afi : (TITULOS[tab] || 'Hola, ' + nombreCorto) }}</div>
+      <div class="font-extrabold leading-tight truncate">{{ CH.formCheck.value ? 'Check list camión · ' + (CH.formCheck.value.patente || 'nuevo') : S.formInt.value ? (S.formInt.value.tipo === 'MANTENCION' ? 'Pauta mantención' : S.formInt.value.tipo === 'INSPECCION' ? 'Inspección (solo visual)' : S.formInt.value.modo === 'INSPECCION' ? 'OT Terreno' : S.formInt.value.tipo === 'ELECTRICA' ? 'Intervención eléctrica' : 'Intervención mecánica') + ' · AFI ' + (S.formInt.value.afi_externo || S.formInt.value.afi) : S.equipoSel.value ? 'AFI ' + (S.equipoSel.value.afiExterno || S.equipoSel.value.afi) : (TITULOS[tab] || 'Hola, ' + nombreCorto) }}</div>
       <div class="text-[11px] text-emerald-200 truncate">{{ S.formInt.value ? 'Paso ' + S.pasoInt.value + ' de ' + pasos.length + ' · ' + pasos[S.pasoInt.value - 1] : 'App Técnicos FRC' + (S.cargoActual.value ? ' · ' + S.cargoActual.value : '') + ' · ' + (S.esChofer.value ? 'Chofer' : S.esCrtg.value ? 'Terreno CRTG' : S.esTaller.value ? 'Taller' : 'Terreno') }}</div>
     </div>
     <img v-if="S.esCrtg.value" :src="LOGO_CRTG" alt="CRTG" title="CRTG" class="h-8 w-8 object-contain bg-white rounded-lg p-0.5 shrink-0">
@@ -434,8 +434,8 @@ export default {
           <div class="p-4">
             <div class="flex items-start justify-between gap-2">
               <img v-if="eq.foto" :src="eq.foto" alt="" class="w-20 h-20 rounded-xl object-cover flex-shrink-0 border" data-foto-ficha>
-              <div class="flex-1 min-w-0"><div class="text-2xl font-black text-[#1f4d3a]">AFI {{ eq.afi }}</div><div class="font-bold text-slate-700">{{ eq.tipo }}</div><div class="text-sm text-slate-500">{{ eq.marca }} {{ eq.modelo }}</div></div>
-              <span :class="['text-[11px] font-bold px-2 py-1 rounded-full', S.enTaller(eq) ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800']">{{ textoEstado(eq.disponibilidad) }}</span>
+              <div class="flex-1 min-w-0"><div class="text-2xl font-black text-[#1f4d3a]">AFI {{ eq.externo ? eq.afiExterno : eq.afi }}</div><div class="font-bold text-slate-700">{{ eq.tipo }}</div><div class="text-sm text-slate-500">{{ eq.marca }} {{ eq.modelo }}</div></div>
+              <span v-if="eq.externo" class="text-[11px] font-black px-2 py-1 rounded-full bg-violet-100 text-violet-800">EXTERNO</span><span v-else :class="['text-[11px] font-bold px-2 py-1 rounded-full', S.enTaller(eq) ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800']">{{ textoEstado(eq.disponibilidad) }}</span>
             </div>
             <div class="text-xs text-slate-500 mt-1"><i class="fa-solid fa-location-dot mr-1"></i>{{ eq.ubicacion || '—' }}</div>
           </div>
@@ -448,21 +448,22 @@ export default {
         <div v-if="S.esChofer.value" class="bg-sky-50 border border-sky-200 rounded-2xl p-4 text-sm text-sky-900"><i class="fa-solid fa-eye mr-1"></i>Perfil <b>Chofer</b>: solo consulta. Los traslados de este equipo se registran en el <b>Check list / Report</b> del camión.</div>
         <template v-else>
         <!-- Actualizar horómetro (TALLER: solo equipos que están en una nave) -->
-        <div v-if="S.esTaller.value && !naveDeAfi(eq.afi)" class="bg-slate-50 border rounded-2xl p-4 text-sm text-slate-500"><i class="fa-solid fa-lock mr-1"></i>En taller el horómetro solo se actualiza en equipos que están dentro de una <b>nave</b>.</div>
+        <div v-if="eq.externo" class="bg-violet-50 border border-violet-200 rounded-2xl p-3 text-xs text-violet-900"><i class="fa-solid fa-building mr-1"></i>Equipo <b>externo</b> de <b>{{ eq.empresaArriendo }}</b>: no está en la base FRC. El horómetro se anota en cada intervención.</div>
+        <div v-else-if="S.esTaller.value && !naveDeAfi(eq.afi)" class="bg-slate-50 border rounded-2xl p-4 text-sm text-slate-500"><i class="fa-solid fa-lock mr-1"></i>En taller el horómetro solo se actualiza en equipos que están dentro de una <b>nave</b>.</div>
         <div v-else class="bg-white rounded-2xl shadow-sm p-4">
           <div class="lbl mb-1"><i class="fa-solid fa-gauge-high mr-1"></i>Actualizar horómetro</div>
           <div class="flex gap-2"><input v-model="S.horoForm.value.valor" inputmode="decimal" class="inp flex-1 font-mono text-lg" placeholder="Nuevo horómetro"><input type="date" v-model="S.horoForm.value.fecha" class="inp w-36 px-2"></div>
           <button @click="S.guardarHorometro(eq)" :disabled="S.guardandoHoro.value || !S.horoForm.value.valor" class="mt-2 w-full py-3 rounded-xl bg-[#1f4d3a] text-white font-extrabold disabled:opacity-40"><i :class="['fa-solid mr-1', S.guardandoHoro.value ? 'fa-spinner fa-spin' : 'fa-floppy-disk']"></i>Guardar horómetro</button>
         </div>
         <!-- PREDICTIVA: inspección pendiente pedida por Operaciones (taller y terreno) -->
-        <predictivo-equipo v-if="!S.esCrtg.value" :eq="eq"></predictivo-equipo>
+        <predictivo-equipo v-if="!S.esCrtg.value && !eq.externo" :eq="eq"></predictivo-equipo>
         <!-- CRTG: cambiar la ubicación del equipo (queda como movimiento) -->
         <crtg-ubicacion v-if="S.esCrtg.value" :eq="eq"></crtg-ubicacion>
         <button v-if="S.esCrtg.value" @click="K.afiPedido.value = eq.afi; tab = 'repuestos'; S.cerrarEquipo()" class="w-full bg-white rounded-2xl shadow-sm p-4 flex items-center gap-4 text-left"><span class="w-14 h-14 rounded-2xl bg-orange-100 text-orange-700 flex items-center justify-center text-2xl"><i class="fa-solid fa-cart-plus"></i></span><span class="flex-1"><b class="block text-lg">Pedir repuestos</b><span class="text-xs text-slate-500">Para este u otro equipo, con fotos</span></span></button>
         <!-- TALLER: solo equipos en nave tienen actividades; los demás solo se pueden agregar a una nave (no programado) -->
-        <actividades-equipo v-if="S.esTaller.value && naveDeAfi(eq.afi)" :eq="eq"></actividades-equipo>
-        <button v-if="S.esTaller.value && naveDeAfi(eq.afi)" @click="S.abrirIntervencion('MANTENCION', eq)" :disabled="!S.tienePauta(eq)" class="w-full bg-white rounded-2xl shadow-sm p-4 flex items-center gap-4 text-left active:scale-[.99] disabled:opacity-60" data-menu="pauta-taller"><span class="w-14 h-14 rounded-2xl bg-lime-100 text-lime-700 flex items-center justify-center text-2xl"><i class="fa-solid fa-oil-can"></i></span><span class="flex-1"><b class="block text-lg">Mantención (pauta)</b><span class="text-xs text-slate-500">{{ S.tienePauta(eq) ? pautaTitulo(eq) : 'Sin pauta para este tipo de equipo' }}</span></span><i class="fa-solid fa-chevron-right text-slate-300"></i></button>
-        <div v-else-if="S.esTaller.value" class="bg-white rounded-2xl shadow-sm p-4 space-y-2">
+        <actividades-equipo v-if="S.esTaller.value && !eq.externo && naveDeAfi(eq.afi)" :eq="eq"></actividades-equipo>
+        <button v-if="S.esTaller.value && !eq.externo && naveDeAfi(eq.afi)" @click="S.abrirIntervencion('MANTENCION', eq)" :disabled="!S.tienePauta(eq)" class="w-full bg-white rounded-2xl shadow-sm p-4 flex items-center gap-4 text-left active:scale-[.99] disabled:opacity-60" data-menu="pauta-taller"><span class="w-14 h-14 rounded-2xl bg-lime-100 text-lime-700 flex items-center justify-center text-2xl"><i class="fa-solid fa-oil-can"></i></span><span class="flex-1"><b class="block text-lg">Mantención (pauta)</b><span class="text-xs text-slate-500">{{ S.tienePauta(eq) ? pautaTitulo(eq) : 'Sin pauta para este tipo de equipo' }}</span></span><i class="fa-solid fa-chevron-right text-slate-300"></i></button>
+        <div v-else-if="S.esTaller.value && !eq.externo" class="bg-white rounded-2xl shadow-sm p-4 space-y-2">
           <div class="lbl"><i class="fa-solid fa-warehouse mr-1"></i>Agregar a una nave (equipo no programado)</div>
           <p class="text-xs text-slate-500">En taller solo se trabaja con equipos que están en una nave. Si este equipo llegó sin estar en el programa, ingrésalo a una nave:</p>
           <div v-if="navesLibres.length" class="grid grid-cols-2 gap-2">
@@ -472,7 +473,7 @@ export default {
         </div>
         <!-- TERRENO: opciones de siempre -->
         <div v-else class="grid grid-cols-1 gap-3">
-          <estado-equipo v-if="!S.esCrtg.value" :eq="eq"></estado-equipo>
+          <estado-equipo v-if="!S.esCrtg.value && !eq.externo" :eq="eq"></estado-equipo>
           <levantamientos-equipo :eq="eq" @reparar="x => S.abrirIntervencion(x.tipo, eq, x.falla)"></levantamientos-equipo>
           <button @click="S.abrirLevantamiento(eq)" class="bg-white rounded-2xl shadow-sm p-4 flex items-center gap-4 text-left active:scale-[.99]" data-menu="levantamiento"><span class="w-14 h-14 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center text-2xl"><i class="fa-solid fa-list-ol"></i></span><span class="flex-1"><b class="block text-lg">OT Terreno <span class="text-sm font-bold text-slate-500">(Falla/Reparación)</span></b><span class="text-xs text-slate-500">Observación del equipo y fallas enumeradas</span></span><i class="fa-solid fa-chevron-right text-slate-300"></i></button>
           <button @click="S.abrirIntervencion('INSPECCION', eq)" class="bg-white rounded-2xl shadow-sm p-4 flex items-center gap-4 text-left active:scale-[.99]" data-menu="inspeccion"><span class="w-14 h-14 rounded-2xl bg-sky-100 text-sky-700 flex items-center justify-center text-2xl"><i class="fa-solid fa-eye"></i></span><span class="flex-1"><b class="block text-lg">Inspección <span class="text-sm font-bold text-slate-500">(Solo visual)</span></b><span class="text-xs text-slate-500">Breve: descripción, puntos por realizar, tiempo y firmas</span></span><i class="fa-solid fa-chevron-right text-slate-300"></i></button>
@@ -500,7 +501,7 @@ export default {
         <div v-if="S.borradores.value.length" class="bg-white rounded-3xl shadow-sm p-4 space-y-2 border-2 border-sky-200" data-borradores>
           <b class="text-slate-800 flex items-center gap-2"><span class="w-9 h-9 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center"><i class="fa-solid fa-floppy-disk"></i></span>Actividades sin terminar <span class="ml-auto text-xs font-black px-2.5 py-1 rounded-full bg-sky-600 text-white">{{ S.borradores.value.length }}</span></b>
           <div v-for="x in S.borradores.value" :key="x.k" class="flex items-center gap-2 rounded-2xl border border-sky-200 bg-sky-50 px-3 py-2.5">
-            <span class="flex-1 min-w-0"><b class="block text-sm text-[#1f4d3a] truncate">AFI {{ x.b.afi }} · {{ S.nombreTipoBorrador(x.b) }}</b>
+            <span class="flex-1 min-w-0"><b class="block text-sm text-[#1f4d3a] truncate">AFI {{ x.b.afi_externo || x.b.afi }} · {{ S.nombreTipoBorrador(x.b) }}</b>
               <span class="block text-[11px] text-slate-600">Paso {{ x.b._paso || 1 }}{{ x.b._guardado ? ' · guardado ' + new Date(x.b._guardado).toLocaleString('es-CL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '' }}{{ (x.b.mecanicos || []).some(m => m.firma) ? ' · con firma' : '' }}</span></span>
             <button @click="S.continuarBorrador(x)" class="px-3 py-2 rounded-xl bg-sky-600 text-white text-xs font-black">Continuar</button>
             <button @click="S.descartarBorrador(x)" class="w-9 h-9 rounded-xl border border-sky-200 text-slate-400" aria-label="Descartar"><i class="fa-solid fa-trash"></i></button>
@@ -539,6 +540,17 @@ export default {
         <div class="sticky top-[64px] z-20 -mx-4 px-4 pb-2 bg-slate-100">
           <div class="relative"><i class="fa-solid fa-magnifying-glass absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"></i>
             <input v-model="S.busquedaEq.value" inputmode="search" placeholder="Buscar AFI, tipo, marca…" class="w-full pl-11 pr-4 py-3.5 rounded-2xl border-0 shadow-sm text-base"></div>
+        </div>
+        <button v-if="!S.esChofer.value" @click="S.abrirEquipoExterno()" class="w-full bg-violet-600 text-white rounded-2xl shadow-sm p-4 flex items-center gap-3 text-left active:scale-[.99]" data-eq-externo><span class="w-12 h-12 rounded-xl bg-white/20 flex items-center justify-center text-xl"><i class="fa-solid fa-building"></i></span><span class="flex-1"><b class="block text-lg">Equipo externo</b><span class="text-xs opacity-90">No está en la lista: AFI, descripción, empresa y horómetro</span></span><i class="fa-solid fa-chevron-right opacity-70"></i></button>
+        <div v-if="S.extForm.value" class="fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center p-3" @click.self="S.extForm.value = null">
+          <div class="bg-white rounded-3xl w-full max-w-md p-5 space-y-3">
+            <div class="flex items-center gap-2"><b class="text-lg text-slate-800"><i class="fa-solid fa-building text-violet-600 mr-1"></i>Equipo externo</b><button @click="S.extForm.value = null" class="ml-auto text-xl text-slate-400" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button></div>
+            <label class="block"><span class="lbl">AFI / N° interno *</span><input v-model="S.extForm.value.afi" class="inp font-mono uppercase" placeholder="Ej: EXT-01"></label>
+            <label class="block"><span class="lbl">Descripción del equipo *</span><input v-model="S.extForm.value.descripcion" class="inp uppercase" placeholder="Ej: GENERADOR CAT 150 KVA"></label>
+            <label class="block"><span class="lbl">Empresa *</span><input v-model="S.extForm.value.empresa" class="inp uppercase" placeholder="Dueño del equipo"></label>
+            <label class="block"><span class="lbl">Horómetro</span><input v-model="S.extForm.value.horometro" inputmode="decimal" class="inp font-mono" placeholder="Opcional"></label>
+            <button @click="S.confirmarEquipoExterno()" class="w-full py-3.5 rounded-2xl bg-violet-600 text-white font-extrabold text-lg">Continuar<i class="fa-solid fa-chevron-right ml-2"></i></button>
+          </div>
         </div>
         <button v-for="e in listaEquipos.slice(0, limite)" :key="e.id" @click="S.abrirEquipo(e)" class="w-full bg-white rounded-2xl shadow-sm p-4 text-left active:scale-[.99] transition">
           <div class="flex items-start justify-between gap-2">

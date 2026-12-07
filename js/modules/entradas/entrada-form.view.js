@@ -63,7 +63,7 @@ export default {
         <div class="grid grid-cols-2 gap-2 mt-1">
           <div v-for="(f, i) in r.fotos" :key="i" :class="['border-2 rounded-xl overflow-hidden', f.fija && !f.url ? 'border-rose-300' : 'border-slate-200']">
             <label class="block relative h-28 bg-slate-100 cursor-pointer">
-              <img v-if="f.url" :src="f.url" class="w-full h-full object-cover">
+              <img v-if="f.url" :src="f.mini || f.url" class="w-full h-full object-cover">
               <span v-else class="absolute inset-0 flex flex-col items-center justify-center text-slate-400"><i :class="['fa-solid text-2xl', subiendo === i ? 'fa-spinner fa-spin' : 'fa-camera']"></i><span class="text-[10px] mt-1">{{ subiendo === i ? 'Subiendo…' : 'Tomar foto' }}</span></span>
               <input type="file" accept="image/*" capture="environment" class="hidden" @change="foto(i, $event)">
             </label>

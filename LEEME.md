@@ -1450,3 +1450,7 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 
 ## 2026-12-07 · APP TÉCNICOS: ENTRADA / SALIDA EN EL MENÚ PRINCIPAL
 - Taller y terreno: tarjeta "Entrada / salida" en el menú de inicio; ahí se elige el equipo (AFI) y se completa el registro. Se quita el botón de la ficha del equipo. APP_VERSION '2026-12-07 entrada salida en menu app'.
+
+## 2026-12-07 · APP TÉCNICOS: EQUIPO EXTERNO + MINIATURAS EN ENTRADAS/SALIDAS
+- Equipos → botón "Equipo externo": pide AFI, descripción, empresa y horómetro y abre su ficha (OT Terreno, inspección, estandarización, eléctrica, mantención si hay pauta para la descripción). En la base queda con AFI "OTROS" (conjunto de equipos externos) y el nombre propio en "equipo": "DESCRIPCIÓN · AFI X · EMPRESA". En taller no exige nave. Sin actualizar horómetro, estado ni predictivo.
+- Entradas/salidas: cada foto se sube a 1280 px + miniatura 320 px (fotos[].mini); tabla, dashboard y galería usan la miniatura, el PDF y la foto grande la original. APP_VERSION '2026-12-07 equipo externo + miniaturas'.

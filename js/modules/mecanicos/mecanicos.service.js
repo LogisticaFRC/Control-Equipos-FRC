@@ -88,6 +88,21 @@ export const equipoSel = ref(null);
 export const tabApp = ref('inicio');   // 'inicio' = menú en tarjetas
 export const abrirEquipo = (e) => { equipoSel.value = e; horoForm.value = { valor: '', fecha: hoyISO() }; };
 export const cerrarEquipo = () => { equipoSel.value = null; };
+/** EQUIPO EXTERNO (2026-12-07): equipo que no está en la base FRC (de otra empresa). Se arma en memoria con
+ *  AFI / descripción / empresa / horómetro y se abre su ficha para hacer intervenciones y mantenciones. */
+export const AFI_OTROS = 'OTROS';
+export const extForm = ref(null);
+export const abrirEquipoExterno = () => { extForm.value = { afi: '', descripcion: '', empresa: '', horometro: '' }; };
+export const confirmarEquipoExterno = () => {
+  const d = extForm.value || {};
+  const afi = String(d.afi || '').trim().toUpperCase(), desc = String(d.descripcion || '').trim().toUpperCase(), emp = String(d.empresa || '').trim().toUpperCase();
+  if (!afi || !desc || !emp) return alert('Completa AFI, descripción del equipo y empresa.');
+  const h = Number(String(d.horometro || '').replace(/\./g, '').replace(',', '.')) || 0;
+  extForm.value = null;
+  // en la base queda con AFI "OTROS" (conjunto de equipos externos); el nombre propio va en "equipo"
+  abrirEquipo({ id: 'EXT-' + afi, afi: AFI_OTROS, afiExterno: afi, tipo: desc, marca: '', modelo: '', ubicacion: emp, empresaArriendo: emp, disponibilidad: '', externo: true,
+    horometros: { hTomado: h || null, fechaUltimoHorometro: h ? hoyISO() : null } });
+};
 export const enTaller = (e) => empresaDe(e) === EMPRESA_TALLER;
 
 // ---------- Horómetro ----------
@@ -211,7 +226,7 @@ export const ESTADOS_MEC = {
 const BORRADOR = () => 'frc_mec_borrador_' + String(usuarioActivo.value?.usuario || '').toLowerCase();
 /** 2026-11-27: un borrador por actividad (equipo + tipo + falla, o registro que se corrige), con firmas y el paso en que iba. */
 const BORRADOR_KEY = (afi, tipo, fallaId = null, id = null) => `${BORRADOR()}__${limpiarAfi(afi)}__${tipo}${fallaId ? '__f' + fallaId : ''}${id ? '__id' + id : ''}`;
-const claveDe = (f) => BORRADOR_KEY(f.afi, f.tipo, f.id || !f.modoFijo ? null : f.falla_id, f.id);
+const claveDe = (f) => BORRADOR_KEY(f.afi_externo ? f.afi + '-' + f.afi_externo : f.afi, f.tipo, f.id || !f.modoFijo ? null : f.falla_id, f.id);
 const leerBorrador = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (x) { return null; } };
 export const borrarBorrador = (f) => { try { if (f) localStorage.removeItem(claveDe(f)); localStorage.removeItem(BORRADOR()); } catch (e) { /* */ } refrescarBorradores(); };
 /** Lista de actividades sin terminar guardadas en este celular (menú de inicio). */
@@ -255,7 +270,7 @@ const registrarEmpresaNueva = async (nombre) => {
   catch (err) { console.warn('[Pauta] No se pudo registrar la empresa:', errMsg(err)); }
 };
 export const nuevaIntervencion = (tipo, e) => ({
-  id: null, tipo, afi: String(e.afi), equipo: [e.tipo, e.marca, e.modelo].filter(Boolean).join(' '),
+  id: null, tipo, afi: String(e.afi), afi_externo: e.externo ? e.afiExterno : '', equipo: e.externo ? `${e.tipo} · AFI ${e.afiExterno} · ${e.empresaArriendo}` : [e.tipo, e.marca, e.modelo].filter(Boolean).join(' '),
   fecha: hoyISO(), horometro: e.horometros?.hTomado ? String(e.horometros.hTomado) : '', turno: new Date().getHours() >= 20 || new Date().getHours() < 8 ? 'NOCHE' : 'DÍA',
   lugar: enTaller(e) ? 'TALLER FRC' : (e.ubicacion || empresaDe(e) || ''), hora_falla: '', hora_inicio: horaAhora(), hora_termino: '',
   uso_art: false, bloqueo: false,
@@ -283,9 +298,9 @@ export const esFallaMantencion = (h) => {
 export const abrirIntervencion = (tipo, e, falla = null) => {
   // TALLER: intervenciones solo en equipos que están en una nave · CHOFER: nunca (2026-11-17)
   if (esChofer.value) { alert('El perfil Chofer no hace intervenciones: registra el check list / report del camión.'); return; }
-  if (esTaller.value && !naveDeAfi(e.afi)) { alert(`El AFI ${e.afi} no está en una nave. En taller primero se ingresa el equipo a una nave.`); return; }
+  if (esTaller.value && !e.externo && !naveDeAfi(e.afi)) { alert(`El AFI ${e.afi} no está en una nave. En taller primero se ingresa el equipo a una nave.`); return; }
   if (tipo === 'MANTENCION' && !pautaDeEquipo(e)) { alert(`Todavía no hay una pauta de mantención para "${e.tipo || 'este tipo de equipo'}".`); return; }
-  let b = leerBorrador(BORRADOR_KEY(e.afi, tipo, falla ? falla.id : null));
+  let b = leerBorrador(BORRADOR_KEY(e.externo ? e.afi + '-' + e.afiExterno : e.afi, tipo, falla ? falla.id : null));   // externos: un borrador por equipo
   if (!b) { const v = leerBorrador(BORRADOR()); if (v && v.afi === String(e.afi) && v.tipo === tipo && !v.id) b = v; }   // borrador del formato anterior
   if (b && confirm('Tienes lo que dejaste a medias de esta actividad (con sus firmas). ¿Seguir desde ahí?\n\n"Cancelar" = empezar de nuevo.')) { formInt.value = b; pasoInt.value = b._paso || 1; asegurarFallas(); return; }
   formInt.value = nuevaIntervencion(tipo, e);

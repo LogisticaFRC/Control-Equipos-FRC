@@ -38,9 +38,12 @@ export const nuevoRegistroES = (eq = null, tipo = 'ENTRADA') => ({
 /** Sube una foto (comprimida) y la deja en f.url. */
 export const subirFotoES = async (afi, f, file) => {
   const { comprimirImagen } = await import('../inventario/fotos-equipo.js');
-  const blob = await comprimirImagen(file, 1600, 0.82);
-  const nombre = `entradas_salidas/${limpiarAfi(afi || 'SIN-AFI').replace(/[^\w-]/g, '')}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}.jpg`;
-  f.url = await subirArchivoStorage(nombre, new File([blob], nombre.split('/').pop(), { type: 'image/jpeg' }));
+  // 2026-12-07: foto 1280 px (detalle y PDF) + miniatura 320 px (tabla y dashboard) → menos almacenamiento y egress
+  const [blob, mini] = await Promise.all([comprimirImagen(file, 1280, 0.8), comprimirImagen(file, 320, 0.7)]);
+  const base = `entradas_salidas/${limpiarAfi(afi || 'SIN-AFI').replace(/[^\w-]/g, '')}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  const subir = (n, b) => subirArchivoStorage(n, new File([b], n.split('/').pop(), { type: 'image/jpeg' }));
+  const [u, m] = await Promise.all([subir(base + '.jpg', blob), subir(base + '_m.jpg', mini)]);
+  f.url = u; f.mini = m;
 };
 export const validarES = (r) => {
   if (!r.afi) return 'Elige el equipo (AFI).';
@@ -58,7 +61,7 @@ export const guardarES = async (r) => {
     fecha: r.fecha, hora: r.hora || null, estado: r.estado, lugar: String(r.lugar || '').trim() || null,
     horometro: r.horometro === '' || r.horometro == null ? null : Number(String(r.horometro).replace(',', '.')),
     observacion: String(r.observacion || '').trim() || null,
-    fotos: r.fotos.filter(f => f.url).map(f => ({ titulo: String(f.titulo || '').trim(), url: f.url, fija: Boolean(f.fija) })),
+    fotos: r.fotos.filter(f => f.url).map(f => ({ titulo: String(f.titulo || '').trim(), url: f.url, mini: f.mini || null, fija: Boolean(f.fija) })),
     registrado_por: String(r.tecnico || '').trim() || quien(), cargo: (usuarioActivo.value && usuarioActivo.value.cargo) || null
   };
   try { const [n] = await sb(supabaseClient.from(TABLA_ES).insert([fila]).select()); dbES.value = [n || fila, ...dbES.value]; return n || fila; }
