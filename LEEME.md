@@ -1454,3 +1454,6 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 ## 2026-12-07 · APP TÉCNICOS: EQUIPO EXTERNO + MINIATURAS EN ENTRADAS/SALIDAS
 - Equipos → botón "Equipo externo": pide AFI, descripción, empresa y horómetro y abre su ficha (OT Terreno, inspección, estandarización, eléctrica, mantención si hay pauta para la descripción). En la base queda con AFI "OTROS" (conjunto de equipos externos) y el nombre propio en "equipo": "DESCRIPCIÓN · AFI X · EMPRESA". En taller no exige nave. Sin actualizar horómetro, estado ni predictivo.
 - Entradas/salidas: cada foto se sube a 1280 px + miniatura 320 px (fotos[].mini); tabla, dashboard y galería usan la miniatura, el PDF y la foto grande la original. APP_VERSION '2026-12-07 equipo externo + miniaturas'.
+
+## 2026-12-07 · DASHBOARD PRIMERO
+- Inicio: primero el Dashboard de Control (KPIs y gráficos), luego Últimos ingresos / salidas y al final las Alertas de mantenimiento. APP_VERSION '2026-12-07 dashboard arriba'.
