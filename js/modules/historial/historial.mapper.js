@@ -89,6 +89,7 @@ export const mapIntervencion = (item) => {
     descripcion: String(item.descripcion || '').trim(),
     interferencia: String(item.interferencia || ''),
     empresaArriendo: String(item.empresa || ''),
+    contrato: String(item.contrato || ''),   // 2026-12-03: contrato donde se hizo (Oficina Técnica)
     costo: Number(item.costo || 0),
     numeroOC: String(item.numero_oc || ''),
     ocLista: ocsDeTexto(item.numero_oc),   // una mantención puede tener varias OC ("123, 456") → módulo OC

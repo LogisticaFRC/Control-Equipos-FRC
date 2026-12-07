@@ -127,8 +127,12 @@ export const generarPdfBlob = async (r) => {
 
   // --- Firmas ---
   const yF = yO + 20;
+  const { recortarFirma } = await import('../../core/firma-trim.js');   // firmas grandes y nítidas (2026-12-07)
+  const fr1 = await recortarFirma(r.firma), fr2 = await recortarFirma(r.sup_firma);
+  const tam = {}; await Promise.all([fr1, fr2].filter(Boolean).map(s => new Promise(ok => { const im = new Image(); im.onload = () => { tam[s] = [im.naturalWidth, im.naturalHeight]; ok(); }; im.onerror = ok; im.src = s; })));
   const firma = (img, titulo, nombre, x) => {
-    if (img && String(img).startsWith('data:image')) doc.addImage(img, 'PNG', x + 21, yF, 48, 16);
+    img = img === r.firma ? fr1 : img === r.sup_firma ? fr2 : img;
+    if (img && String(img).startsWith('data:image')) { const [w0, h0] = tam[img] || [3, 1]; const k = Math.min(70 / w0, 17 / h0); const w = w0 * k, h = h0 * k; doc.addImage(img, 'PNG', x + (90 - w) / 2, yF + 16.5 - h, w, h); }
     doc.setLineWidth(0.3); doc.line(x, yF + 17, x + 90, yF + 17);
     txt(titulo, x, yF + 19.5, 90, { size: 7.5, al: 'center' });
     txt(nombre, x, yF + 23, 90, { size: 8, bold: true, al: 'center' });

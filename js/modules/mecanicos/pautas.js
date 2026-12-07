@@ -44,7 +44,7 @@ const fecha = (iso) => { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d
 const svgX = (on) => 'data:image/svg+xml;base64,' + btoa(`<svg xmlns="http://www.w3.org/2000/svg" width="32" height="28" viewBox="0 0 16 14"><rect x="0.5" y="0.5" width="15" height="13" fill="#fff" stroke="#333" stroke-width="1"/>${on ? '<path d="M4 3 L12 11 M12 3 L4 11" stroke="#000" stroke-width="2" stroke-linecap="round"/>' : ''}</svg>`);
 const X_SI = svgX(true), X_NO = svgX(false);
 const X = (on) => `<img src="${on ? X_SI : X_NO}" width="16" height="14" style="display:block;margin:0 auto;width:16px;height:14px">`;
-const firmaImg = (src, h = 30) => (src ? `<img src="${src}" style="height:${h}px;max-width:100%;object-fit:contain">` : '');
+const firmaImg = (src, h = 30) => (src ? `<img data-firma="1" src="${src}" style="height:${h}px;max-width:100%;object-fit:contain">` : '');   // data-firma: se recorta al imprimir (2026-12-07)
 const td = 'border:1px solid #333;padding:0 5px 6px;font-size:9.5px;vertical-align:middle';
 const TD_T = 'border:1px solid #333;padding:0 5px 6px;font-size:9.5px;vertical-align:middle';   // texto del ítem centrado en la fila (html2canvas lo baja ~3px)
 const TD_X = 'border:1px solid #333;padding:2px 4px;text-align:center;vertical-align:middle';
@@ -102,9 +102,9 @@ export const hojaPauta = (r, logo = '', ancho = 794) => {
   <div style="${th};margin-top:8px">OBSERVACIONES</div>
   <div style="border:1px solid #333;border-top:0;min-height:44px;padding:3px 6px 6px;font-size:10.5px;white-space:pre-wrap">${esc(pa.observaciones)}</div>
   <table style="width:100%;border-collapse:collapse;margin-top:8px"><tr><td style="${th}">MECÁNICOS PARTICIPANTES EN MANTENCIÓN</td><td style="${th};width:160px;text-align:center">FIRMA</td></tr>
-    ${mecs.map(m => `<tr><td style="${td};height:30px;font-weight:700">${esc(m.nombre)}</td><td style="${td};text-align:center">${firmaImg(m.firma, 28)}</td></tr>`).join('')}</table>
+    ${mecs.map(m => `<tr><td style="${td};height:34px;font-weight:700">${esc(m.nombre)}</td><td style="${td};text-align:center">${firmaImg(m.firma, 32)}</td></tr>`).join('')}</table>
   <table style="width:100%;border-collapse:collapse;margin-top:14px;font-size:10px"><tr><td style="width:55%"></td>
-    <td style="text-align:center;vertical-align:bottom"><div style="height:40px">${firmaImg(sup.firma, 38)}</div>
+    <td style="text-align:center;vertical-align:bottom"><div style="height:52px">${firmaImg(sup.firma, 50)}</div>
       <div style="border-top:1px solid #333;padding-top:2px;font-weight:700">${esc(sup.nombre)}${sup.empresa ? ' · ' + esc(sup.empresa) : ''}</div>
       <div style="font-style:italic;color:${V}">Nombre y firma supervisor${sup.tipo === 'CLIENTE' ? ' (cliente)' : ''}</div></td></tr></table>
   ${r.id ? `<div style="text-align:right;font-size:8px;color:#94a3b8;margin-top:6px">Registro N° ${esc(r.id)} · llenado en la app de técnicos${r.created_at ? ' · ' + fecha(String(r.created_at).slice(0, 10)) : ''}</div>` : ''}

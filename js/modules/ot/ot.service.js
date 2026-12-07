@@ -520,10 +520,16 @@ export const otParaImprimir = (ot, modo = 'respondida') => {
   return o;
 };
 
-export const imprimirOT = (otOriginal, modo = 'respondida') => {
+export const imprimirOT = async (otOriginal, modo = 'respondida') => {
   const ot = otParaImprimir(otOriginal, modo);
   const w = window.open('', '_blank');
   if (!w) return alert('El navegador bloqueó la ventana de impresión. Permite ventanas emergentes para este sitio.');
+  // 2026-12-07: firmas recortadas al trazo → se ven grandes y nítidas en la hoja
+  try {
+    const { recortarFirma } = await import('../../core/firma-trim.js');
+    if (ot.firmas) for (const k of Object.keys(ot.firmas)) ot.firmas[k] = await recortarFirma(ot.firmas[k]);
+    for (const p of (ot.personal || [])) if (p && p.firma) p.firma = await recortarFirma(p.firma);
+  } catch (_) { /* sigue con las firmas tal cual */ }
   w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>OT ${ot.folio || ''} - ${htmlEsc(ot.afi || '')}${modo === 'formato' ? ' (formato)' : ' (respondida)'}</title>
 <style>
   @page { size: letter portrait; margin: 0.25in; }

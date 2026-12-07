@@ -150,6 +150,16 @@ export default /* html */ `
               <datalist id="dl-fm-lugar"><option v-for="x in sugLugares" :key="x" :value="x"></option></datalist>
               <datalist id="dl-fm-cdet"><option v-for="x in sugCausasDet" :key="x" :value="x"></option></datalist>
               <datalist id="dl-fm-emp"><option v-for="x in sugEmpresas" :key="x" :value="x"></option></datalist>
+              <div class="pt-2">
+                <label class="block font-bold mb-1"><i class="fa-solid fa-file-contract text-cyan-600 mr-1"></i>Contrato <span class="font-normal text-slate-400">(dónde se hizo · Oficina Técnica)</span></label>
+                <select v-model="formMant.contrato" class="w-full p-2 border rounded-lg bg-white font-semibold">
+                  <option value="">— Sin contrato —</option>
+                  <option v-if="formMant.contrato && !listaContratos.some(c => c.nombre === formMant.contrato)" :value="formMant.contrato">{{ formMant.contrato }}</option>
+                  <optgroup label="Contratos"><option v-for="c in listaContratos.filter(x => x.manual)" :key="'m' + c.nombre" :value="c.nombre">{{ c.nombre }}{{ c.cliente ? ' · ' + c.cliente : '' }}</option></optgroup>
+                  <optgroup label="Áreas de clientes"><option v-for="c in listaContratos.filter(x => !x.manual)" :key="'a' + c.nombre" :value="c.nombre">{{ c.nombre }}</option></optgroup>
+                </select>
+                <p v-if="contratoSugerido && formMant.contrato !== contratoSugerido" class="text-[10px] text-slate-500 mt-0.5">Ubicación actual del equipo: <button type="button" @click="formMant.contrato = contratoSugerido" class="text-cyan-700 font-bold underline">{{ contratoSugerido }}</button></p>
+              </div>
               <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
                 <div><label class="block font-bold mb-1">Empresa / Arriendo</label><input type="text" v-model="formMant.empresaArriendo" list="dl-fm-emp" placeholder="Empresa..." class="w-full p-2 border rounded-lg bg-white"></div>
                 <div><label class="block font-bold mb-1">Costo ($)</label><input type="number" v-model="formMant.costo" placeholder="0" class="w-full p-2 border rounded-lg bg-white font-mono"></div>

@@ -64,6 +64,12 @@ const guardarConRespaldo = async (payload, op) => {
       if (!avisoSqlRep) { avisoSqlRep = true; alert('Guardado. OJO: falta ejecutar sql/reparacion_terminada.sql en Supabase para guardar "Reparación terminada".'); }
       return;
     }
+    if (/'contrato' column|column \S*contrato\b/i.test(m) && 'contrato' in payload) {   // 2026-12-03: sin sql/contratos.sql → guarda igual sin el contrato
+      const p = { ...payload }; delete p.contrato;
+      await guardarConRespaldo(p, op);
+      alert('Guardado SIN el contrato. Falta ejecutar sql/contratos.sql en Supabase.');
+      return;
+    }
     if (!/'(art|numero_folio|causa_falla)' column|column \S*(art|numero_folio|causa_falla)\b/i.test(m)) throw err;
     const p = { ...payload }; delete p.art; delete p.numero_folio; delete p.causa_falla;
     await guardarConRespaldo(p, op);
@@ -76,7 +82,7 @@ const FORM_MANT_DEFAULT = (afiInicial = "") => ({
   id: null, afi: afiInicial || (dbEquipos.value.length > 0 ? dbEquipos.value[0].afi : ""),
   fecha: hoyISO(), lugar: "", causa: "MANTENCION", tipoMant: "PREVENTIVA 250 HRS", tipoHorasMant: "250 hrs", horometro: "",
   programaCorrespondiente: "", horaInicio: "", horaTermino: "", linkDrive: "",
-  mec1: "", mec2: "", mec3: "", mec4: "", causaDetallada: "", descripcion: "", interferencia: "", empresaArriendo: "", costo: 0, numeroOC: "", numeroOT: "",
+  mec1: "", mec2: "", mec3: "", mec4: "", causaDetallada: "", descripcion: "", interferencia: "", empresaArriendo: "", contrato: "", costo: 0, numeroOC: "", numeroOT: "",
   usoArt: "", bloqueo: "", horaFalla: "", numeroFolio: "", causaFalla: "", reparacionTerminada: false,
   filtrosLista: [],
   ...aceitesVacios()
@@ -229,6 +235,7 @@ export const guardarMantencionForm = async () => {
     descripcion: parseStr(f.descripcion),
     interferencia: parseStr(f.interferencia),
     empresa: parseStr(f.empresaArriendo),
+    ...(parseStr(f.contrato) ? { contrato: parseStr(f.contrato).toUpperCase() } : {}),   // 2026-12-03
     link: parseStr(f.linkDrive),
     [COL_FILTROS_ESCRITURA]: filtrosValidos.length > 0 ? JSON.stringify(filtrosValidos) : "",
     costo: parseNum(f.costo),

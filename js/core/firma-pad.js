@@ -8,8 +8,8 @@
 // =====================================================================
 const { ref, nextTick } = Vue;
 
-/** Tamaño con que se guarda la firma (liviano para la base de datos). */
-const ANCHO = 600, ALTO = 200;
+/** Tamaño MÁXIMO con que se guarda la firma (2026-12-07: se recorta al trazo y se guarda más grande y nítida). */
+const ANCHO = 900, ALTO = 300;
 
 export default {
   name: 'FirmaPad',
@@ -69,7 +69,7 @@ export default {
       c.height = c.clientHeight * dpr;
       ctx = c.getContext('2d');
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.lineWidth = 2.8;
+      ctx.lineWidth = 3.4;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       ctx.strokeStyle = '#0f172a';
@@ -99,12 +99,20 @@ export default {
     const guardar = () => {
       const c = lienzo.value;
       if (!c || !hayTrazo.value) return;
-      // Se reduce a 600x200 (manteniendo proporción) para que pese poco
+      // 2026-12-07: se recorta al trazo (sin el espacio en blanco) para que al imprimir la firma salga grande;
+      // se guarda hasta 900x300 manteniendo proporción (nítida y aún liviana).
+      const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+      let x0 = c.width, y0 = c.height, x1 = -1, y1 = -1;
+      for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) if (d[(y * c.width + x) * 4 + 3] > 20) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      if (x1 < 0) { x0 = 0; y0 = 0; x1 = c.width - 1; y1 = c.height - 1; }
+      const pad = Math.round(Math.max(x1 - x0, y1 - y0) * 0.04) + 6;
+      x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(c.width - 1, x1 + pad); y1 = Math.min(c.height - 1, y1 + pad);
+      const sw = x1 - x0 + 1, sh = y1 - y0 + 1;
+      const k = Math.min(1, ANCHO / sw, ALTO / sh);
       const out = document.createElement('canvas');
-      out.width = ANCHO; out.height = ALTO;
-      const k = Math.min(ANCHO / c.width, ALTO / c.height);
-      const w = c.width * k, h = c.height * k;
-      out.getContext('2d').drawImage(c, (ANCHO - w) / 2, (ALTO - h) / 2, w, h);
+      out.width = Math.round(sw * k); out.height = Math.round(sh * k);
+      const oc = out.getContext('2d'); oc.imageSmoothingQuality = 'high';
+      oc.drawImage(c, x0, y0, sw, sh, 0, 0, out.width, out.height);
       emit('guardar', out.toDataURL('image/png'));
       abierto.value = false;
     };

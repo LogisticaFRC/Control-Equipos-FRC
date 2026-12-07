@@ -719,7 +719,8 @@ export const renderHTML = async (html, ancho, html2canvas) => {
   box.innerHTML = html;
   document.body.appendChild(box);
   await Promise.all([...box.querySelectorAll('img')].map(i => (i.complete ? null : new Promise(r => { i.onload = i.onerror = r; }))));
-  try { return await html2canvas(box.firstElementChild, { scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false }); }
+  try { const { recortarFirmasEn } = await import('../../core/firma-trim.js'); await recortarFirmasEn(box); } catch (_) { /* sigue sin recortar */ }   // firmas grandes y nítidas (2026-12-07)
+  try { return await html2canvas(box.firstElementChild, { scale: 3, backgroundColor: '#ffffff', useCORS: true, logging: false }); }
   finally { box.remove(); }
 };
 const imagenDataURL = (url) => new Promise((ok, mal) => {

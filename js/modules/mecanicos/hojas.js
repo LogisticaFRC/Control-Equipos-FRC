@@ -16,7 +16,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<':
 const fecha = (iso) => { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[3]}-${m[2]}-${m[1]}` : esc(iso); };
 const caja = (v, w = 'auto', extra = '') => `<span style="display:inline-block;min-width:${w};border:1px solid #333;padding:1px 6px 5px;line-height:15px;min-height:20px;font-weight:700;color:#0f172a;${extra}">${esc(v) || '&nbsp;'}</span>`;
 const check = (on) => `<span style="display:inline-block;width:20px;height:16px;border:1px solid #333;text-align:center;line-height:15px;font-weight:900;font-size:12px;color:#0f172a">${on ? 'X' : '&nbsp;'}</span>`;
-const firmaImg = (src, h = 34) => (src ? `<img src="${src}" style="height:${h}px;max-width:100%;object-fit:contain">` : '');
+const firmaImg = (src, h = 34) => (src ? `<img data-firma="1" src="${src}" style="height:${h}px;max-width:100%;object-fit:contain">` : '');   // data-firma: se recorta al imprimir (2026-12-07)
 const lineasTexto = (texto, n, h = 19) => {
   const t = esc(texto || '');
   return `<div style="position:relative;border:1px solid #333;border-top:0;min-height:${n * h}px;background:repeating-linear-gradient(to bottom,transparent 0,transparent ${h - 1}px,#999 ${h - 1}px,#999 ${h}px)">
@@ -135,7 +135,7 @@ export const hojaIntervencion = (r, logo) => {
     <td style="vertical-align:top">
       <table style="width:100%;border-collapse:collapse">
         <tr><td style="text-align:center;font-weight:700;font-style:italic;color:${V};font-size:10px">${elec ? 'NOMBRE(S) ELECTRICISTA(S)' : 'NOMBRE MECANICO RESPONSABLE(S)'}</td><td style="width:110px;text-align:center;font-weight:700;font-style:italic;color:${V};font-size:10px">FIRMA</td></tr>
-        ${mecs.map(m => `<tr><td style="border-bottom:1px solid #333;height:26px;padding:0 6px;font-weight:700">${esc(m.nombre)}</td><td style="border-bottom:1px solid #333;text-align:center">${firmaImg(m.firma, 24)}</td></tr>`).join('')}
+        ${mecs.map(m => `<tr><td style="border-bottom:1px solid #333;height:32px;padding:0 6px;font-weight:700">${esc(m.nombre)}</td><td style="border-bottom:1px solid #333;text-align:center">${firmaImg(m.firma, 30)}</td></tr>`).join('')}
       </table>
     </td></tr></table>`}
   ${nuevo ? bloqueNuevo(r, elec) : elec ? `
@@ -182,12 +182,12 @@ export const hojaIntervencion = (r, logo) => {
   ${lev ? `<div style="margin-top:16px;font-size:10px;color:#475569;border-top:1px solid #cbd5e1;padding-top:6px">OT Terreno creada por <b>${esc(resp.nombre || r.creado_por || '')}</b>${r.created_at ? ' · ' + fecha(String(r.created_at).slice(0, 10)) : ''}. Cada falla se repara en su propio report (con tiempos, ART, bloqueo y firmas).</div>` : `
   <table style="width:100%;border-collapse:collapse;margin-top:${elec ? 26 : 16}px;font-size:10px"><tr>
     <td style="width:44%;text-align:center;vertical-align:bottom">
-      <div style="height:42px">${firmaImg(resp.firma, 40)}</div>
+      <div style="height:56px">${firmaImg(resp.firma, 54)}</div>
       <div style="border-top:1px solid #333;padding-top:2px;font-weight:700">${esc(resp.nombre)}</div>
       <div style="font-style:italic;color:${V}">${elec ? 'Nombre y firma encargado' : 'Nombre y firma mecanico responsable'}</div></td>
     <td></td>
     <td style="width:44%;text-align:center;vertical-align:bottom">
-      <div style="height:42px">${firmaImg(sup.firma, 40)}</div>
+      <div style="height:56px">${firmaImg(sup.firma, 54)}</div>
       <div style="border-top:1px solid #333;padding-top:2px;font-weight:700">${esc(sup.nombre)}${sup.empresa ? ' · ' + esc(sup.empresa) : ''}</div>
       <div style="font-style:italic;color:${V}">Nombre y firma supervisor${sup.tipo === 'CLIENTE' ? ' (cliente)' : ''}</div></td>
   </tr></table>`}

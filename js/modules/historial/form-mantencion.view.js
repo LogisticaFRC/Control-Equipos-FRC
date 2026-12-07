@@ -13,6 +13,7 @@ import { programasDelAfi, programaEsReparacion } from '../programas/programas.se
 import { dbOC, isAdmin, dbProgramasCalendarios } from '../../core/store.js';
 import { dbOT, cargarOT, otsAbiertasDeAfi, textoOT, estadoOT, otPorFolio, otAbierta, mantencionesDeOT, ETIQUETA_ESTADO_OT } from '../ot/ot.service.js';
 import * as A from './form-ayudas.js';
+import { listaContratos, contratoDeEquipo, cargarContratos } from '../oficina/contratos.service.js';   // contrato de la mantención (2026-12-03)
 import { colaIds, colaPos } from './historial.service.js';
 import { fmtCLP, ocNuevaFormMant, ocsFormMant, totalOcsFormMant, agregarOCFormMant, quitarOCFormMant, ocsSugeridasFormMant } from '../oc/oc.service.js';
 
@@ -43,7 +44,15 @@ export default {
       const p = progSinPrograma.value;
       return { ubicacion: m.ubicacionRep(activa), valor: p ? (p.nombre_programa || p.mes) : '', nombre: p ? (p.nombre_programa || p.mes) : '', rep: rep || activa };
     };
+    // Contrato: se carga la lista y, si está vacío, se propone el de la ubicación actual del equipo
+    cargarContratos();
+    const contratoSugerido = Vue.computed(() => contratoDeEquipo(equipoFormMant.value));
+    Vue.watch(() => [showFormMantencionModal.value, formMant.value && formMant.value.afi, contratoSugerido.value], () => {
+      const f = formMant.value;
+      if (showFormMantencionModal.value && f && !isEditingMantencion.value && !f.contrato && contratoSugerido.value) f.contrato = contratoSugerido.value;
+    });
     return {
+      listaContratos, contratoSugerido,
       tallerSinPrograma,
       otsAbiertasDeAfi, textoOT, estadoOT, dbOTCargadas, otCerradaForm,
       ...comunes(), ...A, colaIds, colaPos,
