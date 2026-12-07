@@ -411,6 +411,17 @@ export default {
           <span><b class="block text-base">✓ {{ f.modo === 'INSPECCION' ? 'OT Terreno terminada' : 'Reparación terminada' }}</b>
             <span class="text-xs text-slate-600">{{ f.modo === 'INSPECCION' ? ((f.fallas || []).filter(x => String(x.descripcion || '').trim()).length + ' falla(s) quedarán abiertas en el equipo.') : (f.falla_id ? 'La falla queda REPARADA en el equipo al enviar.' : 'Queda registrada como reparación (falla nueva).') }}</span></span>
         </label>
+        <!-- OT ABIERTAS DEL EQUIPO (2026-12-07): se marcan las que este report cierra -->
+        <div v-if="f.modo !== 'INSPECCION' && f.tipo !== 'INSPECCION' && S.otsAbiertasInt.value.length" class="bg-white border-2 border-indigo-200 rounded-2xl p-3 space-y-2" data-ots-abiertas>
+          <b class="text-sm text-indigo-900 flex items-center gap-2"><i class="fa-solid fa-clipboard-list"></i>OT abiertas del equipo ({{ S.otsAbiertasInt.value.length }})</b>
+          <p class="text-[11px] text-slate-500">Marca las OT que quedan terminadas con este trabajo: se cierran al enviar.</p>
+          <button v-for="o in S.otsAbiertasInt.value" :key="o.id" type="button" @click="S.alternarOT(f, o)" :data-ot-cerrar="o.folio"
+            :class="['w-full flex items-center gap-3 rounded-xl border-2 px-3 py-2.5 text-left', S.otMarcada(f, o) ? 'border-indigo-600 bg-indigo-50' : 'border-slate-200 bg-white']">
+            <i :class="['fa-solid text-xl', S.otMarcada(f, o) ? 'fa-square-check text-indigo-600' : 'fa-square text-slate-300']"></i>
+            <span class="flex-1"><b class="font-mono text-rose-700">OT N° {{ o.folio }}</b><span class="block text-[11px] text-slate-500">{{ o.tipo_mantencion || 'Sin tipo' }} · {{ formatDateForDisplay(o.fecha) }}</span></span>
+            <span v-if="S.otMarcada(f, o)" class="text-[10px] font-black text-indigo-700">SE CIERRA</span>
+          </button>
+        </div>
         <div v-if="S.faltantes(f).length" class="bg-amber-50 border border-amber-200 rounded-2xl p-3 text-sm text-amber-900">
           <b><i class="fa-solid fa-triangle-exclamation mr-1"></i>Falta:</b> {{ S.faltantes(f).join(' · ') }}
         </div>

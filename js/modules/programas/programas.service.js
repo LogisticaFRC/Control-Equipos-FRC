@@ -533,7 +533,18 @@ export const cambiarEstadoRealizadoItem = async (item) => {
   }
 
   // REPARACIÓN: al quedar REPARADO se cierran sus OT; al desmarcar, solo el Admin las reabre
-  if (!esMant) { await cerrarOTsDeItem(item, Boolean(item.realizado)); return; }
+  if (!esMant) {
+    // 2026-12-07: el ✓ del Admin deja el equipo REPARADO de inmediato también en el Taller (sale de la nave como LISTO)
+    if (item.realizado) {
+      try {
+        const T = await import('../taller/taller.service.js');
+        await T.cargarReparaciones();
+        const rep = T.repDeItem(item);
+        if (rep && rep.estado !== T.ESTADO_REP.LISTO) await T.sacarDeNave(rep, { reparado: true });
+      } catch (err) { console.warn('[Programas] No se pudo dejar LISTO en el taller:', errMsg(err)); }
+    }
+    await cerrarOTsDeItem(item, Boolean(item.realizado)); return;
+  }
   try {
     if (item.realizado) { if (descuenta) await consumirKitParaItem(item); }
     else await devolverKitDeItem(item);   // si se había descontado un kit, se devuelve aunque el switch esté en OFF

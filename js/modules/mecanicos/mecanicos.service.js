@@ -247,6 +247,24 @@ export const continuarBorrador = (x) => {
   const e = dbEquipos.value.find(q => mismoAfi(q.afi, x.b.afi));
   if (e) equipoSel.value = e;
   formInt.value = x.b; pasoInt.value = x.b._paso || 1; asegurarFallas();
+  if (x.b.tipo !== 'INSPECCION') cargarOTsAbiertas(x.b.afi);
+};
+// ---------- OT ABIERTAS DEL EQUIPO (2026-12-07) ----------
+// Al registrar una mantención / intervención en la app se muestran las OT abiertas del AFI; las marcadas
+// (f.ots_cerrar = [{ id, folio }]) se cierran al enviar y su N° queda en el Historial. sql/ot_abiertas_app.sql
+export const otsAbiertasInt = ref([]);
+export const cargarOTsAbiertas = async (afi) => {
+  otsAbiertasInt.value = [];
+  if (!afi || String(afi).toUpperCase() === 'OTROS') return;
+  try {
+    const d = await sb(supabaseClient.rpc('frc_ot_abiertas_afi', { p_afi: limpiarAfi(afi) }));
+    otsAbiertasInt.value = Array.isArray(d) ? d : [];
+  } catch (err) { console.warn('[Mecánicos] OT abiertas:', errMsg(err)); }   // sin señal o sin el SQL: no se muestran
+};
+export const otMarcada = (f, o) => (f.ots_cerrar || []).some(x => String(x.id) === String(o.id));
+export const alternarOT = (f, o) => {
+  const l = f.ots_cerrar || [];
+  f.ots_cerrar = otMarcada(f, o) ? l.filter(x => String(x.id) !== String(o.id)) : [...l, { id: o.id, folio: o.folio }];
 };
 export const descartarBorrador = (x) => { if (!confirm(`¿Descartar lo que llevabas de ${nombreTipoBorrador(x.b)} · AFI ${x.b.afi}? Se borra de este celular.`)) return; try { localStorage.removeItem(x.k); } catch (e) { /* */ } refrescarBorradores(); };
 const horaAhora = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
@@ -298,6 +316,7 @@ export const esFallaMantencion = (h) => {
 export const abrirIntervencion = (tipo, e, falla = null) => {
   // TALLER: intervenciones solo en equipos que están en una nave · CHOFER: nunca (2026-11-17)
   if (esChofer.value) { alert('El perfil Chofer no hace intervenciones: registra el check list / report del camión.'); return; }
+  if (tipo !== 'INSPECCION' && !esChofer.value) cargarOTsAbiertas(e.afi);
   if (esTaller.value && !e.externo && !naveDeAfi(e.afi)) { alert(`El AFI ${e.afi} no está en una nave. En taller primero se ingresa el equipo a una nave.`); return; }
   if (tipo === 'MANTENCION' && !pautaDeEquipo(e)) { alert(`Todavía no hay una pauta de mantención para "${e.tipo || 'este tipo de equipo'}".`); return; }
   let b = leerBorrador(BORRADOR_KEY(e.externo ? e.afi + '-' + e.afiExterno : e.afi, tipo, falla ? falla.id : null));   // externos: un borrador por equipo
@@ -616,14 +635,24 @@ const procesarIntervencion = async (f, { ui = true, alInsertar = null } = {}) =>
   fila.motivo_rechazo = null;
   let reg;
   fila.plantilla = PLANTILLA_INT;   // 2026-11-20: versión del formato (sql/pdf_al_momento.sql)
+  const otsCerrar = esLev ? [] : (f.ots_cerrar || []).filter(x => x && x.id != null);
+  if (otsCerrar.length) fila.ots_cerradas = otsCerrar.map(x => x.folio);   // 2026-12-07: N° de las OT que cierra este report
   const guardar = () => f.id ? sb(supabaseClient.from(TABLA_MEC).update(fila).eq('id', f.id).select())
     : sb(supabaseClient.from(TABLA_MEC).insert([{ ...fila, creado_por: f._usuario || usuarioActivo.value?.usuario || null }]).select());
   try {
     try { reg = (await guardar())[0]; }
-    catch (e1) { if (!/plantilla/i.test(errMsg(e1))) throw e1; delete fila.plantilla; reg = (await guardar())[0]; }   // sin el SQL nuevo
+    catch (e1) {   // sin el SQL nuevo (plantilla / ots_cerradas): se guarda sin esa columna
+      if (/ots_cerradas/i.test(errMsg(e1))) delete fila.ots_cerradas; else if (/plantilla/i.test(errMsg(e1))) delete fila.plantilla; else throw e1;
+      try { reg = (await guardar())[0]; }
+      catch (e2) { if (/plantilla/i.test(errMsg(e2))) { delete fila.plantilla; reg = (await guardar())[0]; } else if (/ots_cerradas/i.test(errMsg(e2))) { delete fila.ots_cerradas; reg = (await guardar())[0]; } else throw e2; }
+    }
   } catch (err) { if (err && typeof err === 'object') err.antesDeGuardar = true; throw err; }
   if (reg && alInsertar) await alInsertar(reg.id);
   if (reg && fila.supervisor?.tipo === 'CLIENTE') await guardarContacto(fila.supervisor);
+  if (reg && otsCerrar.length) {   // 2026-12-07: cierra las OT abiertas marcadas
+    try { await sb(supabaseClient.rpc('frc_ot_cerrar_app', { p_ids: otsCerrar.map(x => Number(x.id)), p_afi: limpiarAfi(f.afi) })); }
+    catch (err) { avisar('El report se envió, pero no se pudieron cerrar las OT ' + otsCerrar.map(x => x.folio).join(', ') + ': ' + errMsg(err)); }
+  }
   if (reg && f.tipo === 'MANTENCION') await registrarEmpresaNueva(fila.usuario_arriendo);   // 2026-11-26: empresa escrita a mano → queda en Áreas   // 2026-11-20: agenda de supervisores de otras empresas
   // Fallas del equipo (2026-11-18): la inspección las deja abiertas · la reparación cierra la elegida
   let avisoFallas = '';
@@ -933,6 +962,7 @@ export const pasarAHistorial = async (r, opciones = {}) => {
       payload.causa_falla = '';
     }
     if (r.modo === 'REPARACION' && r.ot_fallas_folio) payload.numero_ot = 'OTT-' + r.ot_fallas_folio;   // N° OT del Historial = OT Terreno
+    else if ((r.ots_cerradas || []).length) payload.numero_ot = r.ots_cerradas.join(' / ');   // 2026-12-07: OT cerradas con este report
     let data;
     if (r.historial_id) {   // ya estaba en el Historial (enviada sin firma): solo se cambia el documento
       // 2026-11-20: además deja/quita la marca FALTA FIRMA (sql/firma_pendiente.sql); sin ese SQL, solo el documento

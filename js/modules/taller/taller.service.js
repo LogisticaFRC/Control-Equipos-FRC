@@ -731,7 +731,7 @@ export const cargarProblemas = async () => {
     else console.warn('[Taller] No se pudieron leer los problemas:', errMsg(err));
   }
 };
-export const problemasDeRep = (rep) => (rep ? dbProblemas.value.filter(p => String(p.reparacion_id) === String(rep.id)) : []);
+export const problemasDeRep = (rep) => (rep ? dbProblemas.value.filter(p => String(p.reparacion_id) === String(rep.id) && p.estado !== 'OT_CERRADA') : []);   // OT cerrada: no se muestran (2026-12-07)
 export const problemasPendientesRep = (rep) => problemasDeRep(rep).filter(p => p.estado === 'PENDIENTE');
 /** Problemas que el Admin aún no procesa (todo el taller). */
 export const problemasPendientes = computed(() => dbProblemas.value.filter(p => p.estado === 'PENDIENTE' && p.reparacion_id != null));
@@ -779,7 +779,8 @@ export const ESTADO_HALLAZGO = {
   PENDIENTE: { t: 'Esperando OT', c: 'bg-amber-100 text-amber-800 border-amber-300' },
   AGREGADO: { t: 'En OT', c: 'bg-emerald-100 text-emerald-800 border-emerald-300' },
   RECHAZADO: { t: 'Descartado', c: 'bg-slate-100 text-slate-500 border-slate-300' },
-  REPARADO: { t: 'Reparada', c: 'bg-sky-100 text-sky-800 border-sky-300' }   // 2026-11-18: cerrada con una intervención (report de reparación)
+  REPARADO: { t: 'Reparada', c: 'bg-sky-100 text-sky-800 border-sky-300' },   // 2026-11-18: cerrada con una intervención (report de reparación)
+  OT_CERRADA: { t: 'OT cerrada', c: 'bg-slate-700 text-white border-slate-700' }   // 2026-12-07: su OT se cerró (vuelve a "En OT" si se reabre)
 };
 export const hallazgoVacio = () => ({ sistema: '', descripcion: '', foto: null, necesita_repuesto: false, repuesto: '', cantidad: '' });
 /** Texto de la actividad de la OT que sale de un hallazgo. */

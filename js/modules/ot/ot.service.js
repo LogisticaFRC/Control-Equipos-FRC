@@ -145,7 +145,19 @@ export const cerrarOTs = async (ids, cerrar = true) => {
   await sb(supabaseClient.from(TABLA_OT).update({ estado: cerrar ? 'CERRADA' : 'ABIERTA' }).in('id', lista.map(o => o.id)));
   lista.forEach(o => { o.estado = cerrar ? 'CERRADA' : 'ABIERTA'; });
   if (otActual.value && lista.some(o => o.id === otActual.value.id)) otActual.value.estado = cerrar ? 'CERRADA' : 'ABIERTA';
+  await estadoHallazgosDeOTs(lista.map(o => o.id), cerrar);
   return lista.length;
+};
+/** 2026-12-07: OT CERRADA → sus hallazgos / fallas "En OT" pasan a OT_CERRADA (no se ven en ninguna lista);
+ *  al REABRIR la OT vuelven a "En OT". sql/ot_cerrada_hallazgos.sql */
+export const estadoHallazgosDeOTs = async (ids, cerrar) => {
+  if (!ids || !ids.length) return;
+  const [de, a] = cerrar ? ['AGREGADO', 'OT_CERRADA'] : ['OT_CERRADA', 'AGREGADO'];
+  try {
+    await sb(supabaseClient.rpc('frc_ot_problemas_cierre', { p_ot_ids: ids.map(Number), p_cerrar: Boolean(cerrar) }));
+    const T = await import('../taller/taller.service.js');
+    T.dbProblemas.value.forEach(p => { if (p.ot_id != null && ids.some(id => String(id) === String(p.ot_id)) && p.estado === de) p.estado = a; });
+  } catch (err) { console.warn('[OT] Hallazgos de la OT sin cambiar (¿falta sql/ot_cerrada_hallazgos.sql?):', errMsg(err)); }
 };
 /** Botón del editor de OT: Cerrar (Admin/Subadmin) · Reabrir (solo Admin). */
 export const alternarCierreOT = async (ot) => {

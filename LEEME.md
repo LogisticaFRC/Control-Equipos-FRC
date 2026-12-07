@@ -1467,3 +1467,12 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 
 ## 2026-12-07 · APP TALLER: SIN TEXTOS DE "OT TERRENO"
 - Equipo en nave (taller): la tarjeta de fallas se llama "Fallas y hallazgos del equipo"; "Hallazgos abiertos" (antes "Otras fallas abiertas"); carpetas "Levantamiento N°". Terreno sigue igual (OT Terreno). APP_VERSION '2026-12-07 taller sin textos OT terreno'.
+
+## 2026-12-07 · APP TÉCNICOS: OT ABIERTAS DEL EQUIPO AL REGISTRAR
+- Pauta de mantención, intervención mecánica / eléctrica (no OT Terreno ni inspección visual): en el último paso aparecen las OT abiertas del AFI (RPC frc_ot_abiertas_afi) con ✓; las marcadas se cierran al enviar (frc_ot_cerrar_app) y su N° queda en ots_cerradas → N° OT del Historial.
+- Requiere sql/ot_abiertas_app.sql. APP_VERSION '2026-12-07 OT abiertas en app'.
+
+## 2026-12-07 · OT CERRADA OCULTA SUS HALLAZGOS · ✓ DEL PROGRAMA = REPARADO EN TALLER
+- Cerrar una OT (listado de OT, programa o app): sus hallazgos/fallas "En OT" pasan a OT_CERRADA y no se ven en la app (fallas y hallazgos), ni en Hallazgos del taller, ni cuentan como abiertas. Al reabrir la OT vuelven a "En OT". Las OT ya cerradas se ajustan con el SQL.
+- Programa de reparación: el ✓ (REPARADO) del Admin deja la reparación del taller LISTA de inmediato (sale de la nave, equipo Disponible, OT cerradas).
+- Requiere sql/ot_cerrada_hallazgos.sql. APP_VERSION '2026-12-07 OT cerrada oculta hallazgos'.
