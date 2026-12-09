@@ -1,5 +1,6 @@
 -- =====================================================================
 -- FRC · % PROGRAMA DE REPARACIÓN IGUAL EN TALLER, PROGRAMA/EXCEL Y COMPITE (2026-12-09)
+-- 2026-12-09 (v2): en REPARACIÓN se mide solo el programa vigente principal (más equipos), igual que el Taller.
 -- Regla única: reparado = ✓ en el programa (o salió LISTO del taller); se cuentan TODOS los equipos del
 -- programa de reparación (camionetas incluidas si están en él). Mantención sigue sin camionetas.
 -- =====================================================================
@@ -31,6 +32,17 @@ begin
     (select array_agg(p.id) from progs p, ult where (ult.sub is not null and p.sub = ult.sub) or p.id = ult.id))
   into v_ids;
 
+  -- 2026-12-09: REPARACIÓN = solo el programa vigente PRINCIPAL (el que tiene más equipos), igual que el Resumen del Taller
+  if v_rep and coalesce(array_length(v_ids, 1), 0) > 1 then
+    select array[c.id] into v_ids
+      from public.bd_programas_calendarios c
+      join public.bd_programas_items i on i.programa_id::text = c.id::text
+     where c.id = any(v_ids)
+     group by c.id
+     order by count(*) desc, c.id desc
+     limit 1;
+  end if;
+
   select jsonb_agg(jsonb_build_object('programa', x.nombre, 'realizados', x.r, 'total', x.t, 'pct', round(100.0 * x.r / x.t, 1)) order by x.nombre),
          round(avg(100.0 * x.r / x.t), 1)
   into v_det, v_prom
@@ -51,3 +63,8 @@ begin
   return jsonb_build_object('valor', v_prom, 'programas', coalesce(v_det, '[]'::jsonb));
 end $$;
 revoke all on function public.frc_compite_programas(text, date) from public, anon;
+
+-- 3) Texto del indicador (ya no dice "sin camionetas")
+update public.bd_compite_indicadores
+   set calculo = '% de avance (reparados ÷ programados) del programa de reparación vigente principal (el de más equipos, el mismo del Resumen del Taller), camionetas incluidas si están en el programa. Automático: se congela cada martes 18:15.'
+ where auto = 'REPARACION';

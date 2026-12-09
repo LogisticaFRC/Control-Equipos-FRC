@@ -1534,3 +1534,6 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 
 ## 2026-12-09 · ESTANDARIZACIÓN MANUAL DESDE LA WEB
 - Perfil del equipo → Estandarización: botón "Estandarizar manual" ("Check list manual" en vehículos) para usuarios con edición. Abre el mismo check list de la app a pantalla completa; la firma es opcional y el registro queda marcado "[Ingreso manual web · usuario]" en observaciones. APP_VERSION '2026-12-09 estandarizar manual web'.
+
+## 2026-12-09 · COMPITE REPARACIÓN = RESUMEN DEL TALLER
+- COMPITE (indicador de reparación) mide solo el programa de reparación vigente PRINCIPAL (el de más equipos), ya no el promedio de todos los vigentes. El Taller abre por defecto ese mismo programa → ambos muestran el mismo %. Texto del indicador actualizado. Requiere correr de nuevo sql/compite_reparacion.sql. APP_VERSION '2026-12-09 compite = taller'.

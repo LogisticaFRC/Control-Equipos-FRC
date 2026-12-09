@@ -110,8 +110,11 @@ export const programasReparacion = computed(() => dbProgramasCalendarios.value
   .filter(p => carpetaDe(p) === 'REPARACION')
   .sort((a, b) => ini(b).localeCompare(ini(a))));
 
+// 2026-12-09: por defecto el programa vigente PRINCIPAL (el que tiene más equipos) = el mismo que mide COMPITE
+const programaPrincipal = () => programasReparacion.value.filter(programaVigente)
+  .sort((a, b) => obtenerItemsPrograma(b.id).length - obtenerItemsPrograma(a.id).length)[0] || null;
 export const programaTaller = computed(() =>
-  obtenerProgObj(programaTallerId.value) || programasReparacion.value.find(programaVigente) || programasReparacion.value[0] || null);
+  obtenerProgObj(programaTallerId.value) || programaPrincipal() || programasReparacion.value[0] || null);
 
 export const nombreProg = (p) => (p ? (p.nombre_programa || p.mes || 'Programa') : '');
 export const nombreProgId = (id) => nombreProg(obtenerProgObj(id));
