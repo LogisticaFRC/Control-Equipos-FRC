@@ -1518,3 +1518,6 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 
 ## 2026-12-09 · RESUMEN DE COMPRAS: TEXTO CENTRADO
 - PDF Resumen de compras: celdas con texto centrado verticalmente (html2canvas lo dibujaba abajo). APP_VERSION '2026-12-09 resumen compras centrado'.
+
+## 2026-12-09 · RESUMEN DE COMPRAS: PDF DIRECTO (SIN PÁGINA NEGRA)
+- compras-ot.js pdfResumen(): el PDF se arma con jsPDF (texto real y links nativos), ya no con html2canvas (que en algunos equipos dejaba la página negra). Tablas con salto de página, logo con su proporción, "Página n de m". APP_VERSION '2026-12-09 resumen compras jsPDF'.

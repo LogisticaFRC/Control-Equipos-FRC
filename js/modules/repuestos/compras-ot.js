@@ -131,15 +131,134 @@ export const pdfConLinks = async (html) => {
 };
 
 // ---------------------------------------------------------------------
+// PDF DIRECTO con jsPDF (texto real, links nativos, sin html2canvas) · 2026-12-09
+// (la versión dibujada con html2canvas podía salir NEGRA en algunos equipos)
+// ---------------------------------------------------------------------
+const L1 = (v) => String(v ?? '').replace(/[—–]/g, '-').replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/[^\x00-\xFF]/g, '');   // fuente estándar = Latin-1
+export const pdfResumen = async (ot, d, logo = '') => {
+  await cargarScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js', 'jspdf');
+  const pdf = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const M = 12, W = 210 - 2 * M, ALTO = 297 - 14;
+  const VERDE = [15, 122, 61], GRIS = [100, 116, 139], NEGRO = [15, 23, 42], BORDE = [203, 213, 225];
+  let y = M;
+  const nuevaPagina = () => { pdf.addPage(); y = M; };
+  const espacio = (h) => { if (y + h > ALTO) nuevaPagina(); };
+  const txt = (t, x, yy, o = {}) => { pdf.setFont('helvetica', o.b ? 'bold' : 'normal'); pdf.setFontSize(o.s || 9); pdf.setTextColor(...(o.c || NEGRO)); pdf.text(L1(t), x, yy, { align: o.al || 'left', baseline: 'middle' }); };
+  const e = buscarEquipoPorAfi(ot.afi) || {};
+  const equipo = [e.tipo, e.marca, e.modelo].filter(Boolean).join(' ') || ot.equipo || '';
+  const nombreOT = ot.tipo === 'OTT' ? `OT TERRENO OTT-${ot.folio}` : `OT N° ${ot.folio}`;
+  // Encabezado
+  pdf.setDrawColor(...NEGRO); pdf.setLineWidth(0.5); pdf.rect(M, y, W, 22);
+  pdf.line(M + 40, y, M + 40, y + 22); pdf.line(M + W - 52, y, M + W - 52, y + 22);
+  const lg = typeof logo === 'string' ? { url: logo, ratio: 2 } : logo;
+  if (lg && lg.url) { try { const r = lg.ratio || 2, lw = Math.min(32, 16 * r), lh = lw / r; pdf.addImage(lg.url, 'PNG', M + 20 - lw / 2, y + 11 - lh / 2, lw, lh, undefined, 'FAST'); } catch (_) { txt('FRC', M + 20, y + 11, { b: true, s: 16, al: 'center' }); } }
+  else txt('FRC', M + 20, y + 11, { b: true, s: 16, al: 'center' });
+  txt('RESUMEN DE COMPRAS', M + 40 + (W - 92) / 2, y + 8, { b: true, s: 14, c: VERDE, al: 'center' });
+  txt(`${nombreOT} · Pedido ${d.refs.join(' / ')}`, M + 40 + (W - 92) / 2, y + 15, { b: true, s: 9, al: 'center' });
+  txt('Fecha: ' + fecha(new Date().toISOString()), M + W - 50, y + 5.5, { s: 8 });
+  txt('AFI: ' + (ot.afi || ''), M + W - 50, y + 11, { s: 8, b: true });
+  txt(pdf.splitTextToSize(L1('Equipo: ' + equipo), 48)[0] || '', M + W - 50, y + 16.5, { s: 7.5 });
+  y += 26;
+  // KPI
+  const kpis = [['TOTAL COMPRADO (OC)', fmtCLP(d.total), 70], ['OC', String(d.ocs.length), 36], ['COTIZACIONES', String(d.cots.length), 40], ['REPUESTOS PEDIDOS', String(d.repuestos.length), W - 146]];
+  let x = M;
+  kpis.forEach(([t, v, w], i) => {
+    pdf.setDrawColor(...BORDE); pdf.setLineWidth(0.3);
+    if (i === 0) { pdf.setFillColor(236, 253, 245); pdf.rect(x, y, w, 14, 'FD'); } else pdf.rect(x, y, w, 14);
+    txt(t, x + w / 2, y + 4, { s: 6.5, b: true, c: i === 0 ? [4, 120, 87] : GRIS, al: 'center' });
+    txt(v, x + w / 2, y + 10, { s: i === 0 ? 13 : 12, b: true, c: i === 0 ? [6, 95, 70] : NEGRO, al: 'center' });
+    x += w;
+  });
+  y += 19;
+  const titulo = (t) => { espacio(14); txt(t, M, y, { b: true, s: 11, c: VERDE }); pdf.setDrawColor(...VERDE); pdf.setLineWidth(0.6); pdf.line(M, y + 3, M + W, y + 3); y += 7; };
+  /** Tabla: cols = [{ t, w, al }] · filas = [[celda, …]] (celda = texto | { t, b, c, link }) */
+  const tabla = (cols, filas) => {
+    const fila = (celdas, cab) => {
+      const lineas = celdas.map((c, i) => pdf.splitTextToSize(L1(typeof c === 'object' && c ? c.t : c), cols[i].w - 3));
+      const h = Math.max(6, ...lineas.map(l => l.length * 3.8 + 2.4));
+      espacio(h);
+      let xx = M;
+      celdas.forEach((c, i) => {
+        const w = cols[i].w, o = (typeof c === 'object' && c) || {};
+        pdf.setLineWidth(0.25);
+        if (cab) { pdf.setFillColor(...VERDE); pdf.setDrawColor(11, 94, 47); pdf.rect(xx, y, w, h, 'FD'); }
+        else { pdf.setDrawColor(...BORDE); pdf.rect(xx, y, w, h); }
+        const al = cols[i].al || 'left', tx = al === 'right' ? xx + w - 1.5 : al === 'center' ? xx + w / 2 : xx + 1.5;
+        pdf.setFont('helvetica', cab || o.b ? 'bold' : 'normal'); pdf.setFontSize(cab ? 7.5 : 8);
+        pdf.setTextColor(...(cab ? [255, 255, 255] : o.link ? [29, 78, 216] : (o.c || NEGRO)));
+        const ls = lineas[i], y0 = y + h / 2 - ((ls.length - 1) * 3.8) / 2;
+        ls.forEach((l, k) => pdf.text(l, tx, y0 + k * 3.8, { align: al, baseline: 'middle' }));
+        if (o.link) { const tw = Math.min(pdf.getTextWidth(ls[0] || ''), w - 3); pdf.link(al === 'right' ? tx - tw : tx, y + 0.5, tw, h - 1, { url: o.link }); pdf.setDrawColor(29, 78, 216); pdf.line(tx, y0 + 1.6, tx + tw, y0 + 1.6); }
+        xx += w;
+      });
+      y += h;
+    };
+    fila(cols.map(c => c.t), true);
+    filas.forEach(f => fila(f, false));
+    y += 4;
+  };
+  const vacio = (t) => { espacio(7); txt(t, M, y + 1, { s: 8.5, c: GRIS }); y += 7; };
+  /** Links de documentos en una línea (cada nombre se abre desde el PDF). */
+  const docs = (arch) => {
+    espacio(7); txt('Documentos:', M + 2, y + 2, { b: true, s: 8.5 }); let xx = M + 22;
+    if (!arch.length) { txt('-', xx, y + 2, { s: 8.5 }); y += 7; return; }
+    arch.forEach((a, i) => {
+      const n = L1(a.nombre || 'Documento ' + (i + 1)); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(8.5);
+      const tw = pdf.getTextWidth(n);
+      if (xx + tw > M + W) { y += 5; espacio(7); xx = M + 22; }
+      pdf.setTextColor(29, 78, 216); pdf.textWithLink(n, xx, y + 2, { url: a.url, baseline: 'middle' });
+      pdf.setDrawColor(29, 78, 216); pdf.setLineWidth(0.2); pdf.line(xx, y + 3.8, xx + tw, y + 3.8);
+      xx += tw + 6;
+    });
+    y += 8;
+  };
+  // 1. Repuestos
+  titulo('1. Repuestos pedidos en la OT');
+  if (d.repuestos.length) tabla([{ t: 'N°', w: 10, al: 'center' }, { t: 'Repuesto', w: 88 }, { t: 'Cant.', w: 16, al: 'center' }, { t: 'Estado', w: 28 }, { t: 'Pidió', w: W - 142 }],
+    d.repuestos.map((h, i) => [String(i + 1), { t: (h.repuesto || h.descripcion || '') + (h.repuesto && h.descripcion ? ' - ' + h.descripcion : ''), b: true }, String(h.cantidad || ''), h.repuesto_estado || 'PENDIENTE', h.reportado_por || '']));
+  else vacio('Sin repuestos registrados en la OT.');
+  // 2. OC
+  titulo('2. Órdenes de compra');
+  if (!d.ocs.length) vacio('Aún no hay OC.');
+  d.ocs.forEach(o => {
+    espacio(18);
+    txt(`OC N° ${o.numero}`, M, y + 1, { b: true, s: 10 }); txt(`${o.proveedor || 'Sin proveedor'} · ${fecha(o.fecha)}`, M + 30, y + 1, { s: 9 });
+    txt(fmtCLP(o.precio), M + W, y + 1, { b: true, s: 11, c: [6, 95, 70], al: 'right' }); y += 5;
+    const items = o.raw.items || [];
+    if (items.length) tabla([{ t: 'Ítem', w: 80 }, { t: 'Cant.', w: 14, al: 'center' }, { t: 'Unitario', w: 26, al: 'right' }, { t: 'Monto', w: 28, al: 'right' }, { t: 'Origen', w: W - 148 }],
+      items.map(it => [it.descripcion, String(it.cantidad || 1), it.unitario ? fmtCLP(it.unitario) : '-', { t: it.monto ? fmtCLP(it.monto) : '-', b: true }, it.pedido_key || it.problema_id ? 'Pedido de la OT' : { t: 'Añadido', b: true, c: [180, 83, 9] }]));
+    docs(archivosDe(o));
+  });
+  // 3. Añadido
+  const agregados = d.ocs.flatMap(o => (o.raw.items || []).filter(it => !it.pedido_key && !it.problema_id).map(it => ({ ...it, oc: o.numero, proveedor: o.proveedor })));
+  let n = 3;
+  if (agregados.length) {
+    titulo(`${n++}. Añadido (no estaba en el pedido de la OT)`);
+    tabla([{ t: 'Ítem', w: 80 }, { t: 'OC', w: 24 }, { t: 'Proveedor', w: 52 }, { t: 'Monto', w: W - 156, al: 'right' }],
+      agregados.map(a => [a.descripcion, String(a.oc), a.proveedor || '', { t: a.monto ? fmtCLP(a.monto) : '-', b: true }]));
+  }
+  // 4. Cotizaciones
+  titulo(`${n}. Cotizaciones`);
+  if (d.cots.length) tabla([{ t: 'Proveedor', w: 50 }, { t: 'N°', w: 20 }, { t: 'Fecha', w: 22 }, { t: 'Monto', w: 28, al: 'right' }, { t: 'Documento', w: W - 120 }],
+    d.cots.flatMap(c => { const a = archivosDe(c); return (a.length ? a : [null]).map((f, i) => [i ? '' : { t: c.proveedor || '-', b: true }, i ? '' : (c.numero || '-'), i ? '' : fecha(c.fecha), i ? '' : (c.monto ? fmtCLP(c.monto) : '-'), f ? { t: f.nombre || 'Documento', link: f.url, b: true } : '-']); }));
+  else vacio('Sin cotizaciones.');
+  espacio(8);
+  txt(`Generado por ${usuarioActivo.value?.nombre || usuarioActivo.value?.usuario || ''} · Sistema FRC · Los nombres en azul abren el documento.`, M, y + 2, { s: 7, c: GRIS });
+  const total = pdf.getNumberOfPages();
+  for (let p = 1; p <= total; p++) { pdf.setPage(p); txt(`Página ${p} de ${total}`, 210 - M, 297 - 7, { s: 7, c: GRIS, al: 'right' }); }
+  return pdf.output('blob');
+};
+
+// ---------------------------------------------------------------------
 // Crear el resumen: PDF → se sube → queda ADJUNTO a la OT (reemplaza el anterior) → opcionalmente se descarga
 // ---------------------------------------------------------------------
 export const crearResumenOT = async (ot, { descargar = true, silencioso = false } = {}) => {
   const d = await cargarCompras(ot);
   if (!d.ocs.length && !d.cots.length && !d.repuestos.length) { if (!silencioso) alert('Esta OT no tiene repuestos, cotizaciones ni OC para resumir.'); return null; }
   if (silencioso && !d.ocs.length) return null;   // al cerrar la OT: solo si hubo compras
-  let logo = '';
-  try { logo = (await (await import('../../core/excel.js')).logoDataURL())?.url || ''; } catch (_) { /* sin logo */ }
-  const blob = await pdfConLinks(htmlResumen(ot, d, logo));
+  let logo = null;
+  try { logo = await (await import('../../core/excel.js')).logoDataURL(); } catch (_) { /* sin logo */ }
+  const blob = await pdfResumen(ot, d, logo);
   const nombre = `Resumen_compras_${ot.tipo === 'OTT' ? 'OTT-' : 'OT-'}${ot.folio}.pdf`;
   if (descargar) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 3000); }
   // adjuntar a la OT
