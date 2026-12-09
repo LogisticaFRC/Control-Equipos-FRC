@@ -12,6 +12,7 @@ import { dbProblemas, cargarProblemas } from '../taller/taller.service.js';
 import { pedidosPendientes } from '../../core/avisos-taller.js';
 import { ESTADOS_PEDIDO } from '../mecanicos/crtg.service.js';
 import { mapOC, claveOC } from '../oc/oc.mapper.js';
+import { montosDe } from '../../core/ocr-documentos.js';   // montos sin confundir códigos de producto (2026-12-09)
 
 const { ref, computed } = Vue;
 export { ESTADOS_PEDIDO };
@@ -138,9 +139,6 @@ export const quitarLinea = (f, i) => { f.lineas.splice(i, 1); recalcularMonto(f)
 // Parecido entre textos (palabras de 3+ letras en común)
 const palabras = (s) => String(s || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Z0-9 ]/g, ' ').split(/\s+/).filter(w => w.length >= 3).map(w => w.replace(/(ES|S)$/, ''));
 const parecido = (a, b) => { const A = palabras(a), B = new Set(palabras(b)); if (!A.length || !B.size) return 0; return A.filter(w => B.has(w)).length / Math.min(A.length, B.size); };
-/** Montos de una línea de texto ("$ 45.000", "45.000", "1.234.567,00"); se ignoran números chicos (cantidades, medidas). */
-const montosDe = (l) => [...String(l || '').matchAll(/\$?\s?(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d{4,9}(?:,\d{1,2})?)/g)]
-  .map(m => Number(m[1].replace(/\./g, '').replace(/,\d{1,2}$/, ''))).filter(n => n >= 100);
 /** Busca en el texto del documento la línea que más se parece al ítem y saca su monto (el último de la línea = total). */
 const precioEnTexto = (texto, desc) => {
   const lineas = String(texto || '').split(/\n/).map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);

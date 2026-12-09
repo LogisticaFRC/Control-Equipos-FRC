@@ -197,6 +197,21 @@ export const datosOCDeTexto = (txt) => {
   }
   return { numero, total, neto, proveedor: proveedor.toUpperCase(), items: itemsDeTexto(txt) };
 };
+/** Montos de dinero de una línea, sin confundirlos con códigos de producto (2026-12-09):
+ *  vale "$ 18.990", "18.990", "1.234.567,00", "$18990"; un número sin puntos ni $ solo si la línea no trae otro
+ *  monto y no está pegado a letras / guiones (P550160, PE-2200, 80AH) ni es el 1er dato de la línea (código / ítem). */
+export const montosDe = (l) => {
+  const toks = String(l || '').replace(/\$\s+/g, '$').split(/\s+/).map(t => t.replace(/[;:)]+$/, '').replace(/[.,]$/, ''));
+  const dinero = [], planos = [];
+  const primeraPalabra = toks.findIndex(t => /[A-Za-zÁÉÍÓÚÑáéíóúñ]{2,}/.test(t));   // los códigos suelen ir ANTES de la descripción
+  toks.forEach((t, i) => {
+    const pesos = t.startsWith('$'); const n = t.replace(/^\$/, '');
+    if (/^\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(n)) dinero.push(Number(n.replace(/\./g, '').replace(/,\d+$/, '')));
+    else if (pesos && /^\d{3,9}(,\d{1,2})?$/.test(n)) dinero.push(Number(n.replace(/,\d+$/, '')));
+    else if (i > 0 && primeraPalabra >= 0 && i > primeraPalabra && /^[1-9]\d{2,6}$/.test(n) && !/[A-Za-z\-\/]/.test(toks[i - 1].slice(-1) || '')) planos.push(Number(n));
+  });
+  return (dinero.length ? dinero : planos).filter(n => n >= 100);
+};
 /** Líneas de detalle (ítems) de una cotización / OC: "descripción  cant  precio unit.  total" o "descripción  total". */
 export const itemsDeTexto = (txt) => {
   const out = [];
@@ -204,6 +219,7 @@ export const itemsDeTexto = (txt) => {
   String(txt || '').split(/\n/).map(l => l.replace(/\s+/g, ' ').trim()).forEach(l => {
     if (l.length < 6 || NO.test(sinTildes(l))) return;
     let m = l.match(/^(?:\d{1,3}[.)]?\s+)?(.*?[A-Za-zÁÉÍÓÚÑáéíóúñ].*?)\s+(\d{1,4}(?:[.,]\d{1,2})?)\s+(?:UN|UND|UNID|C\/U|PZA|KIT|LT|LTS)?\s*\$?\s*([\d.]{3,}(?:,\d{1,2})?)\s+\$?\s*([\d.]{3,}(?:,\d{1,2})?)$/i);
+    if (m && !montosDe(l).includes(aMonto(m[4]))) m = null;   // el "total" era un código, no un monto
     if (m) { const total = aMonto(m[4]), unit = aMonto(m[3]); if (total >= 100) out.push({ descripcion: m[1].trim(), cantidad: Number(String(m[2]).replace(',', '.')) || 1, unitario: unit, total }); return; }
     m = l.match(/^(?:\d{1,3}[.)]?\s+)?(.*?[A-Za-zÁÉÍÓÚÑáéíóúñ]{3,}.*?)\s+\$\s*([\d.]{4,}(?:,\d{1,2})?)$/);   // "descripción  $ 45.000"
     if (m) { const total = aMonto(m[2]); if (total >= 100) out.push({ descripcion: m[1].trim(), cantidad: 1, unitario: total, total }); }

@@ -1503,3 +1503,6 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 
 ## 2026-12-09 · PEDIDA: DOCUMENTO A LA VISTA AL SUBIR COTIZACIÓN / OC
 - Al agregar archivos, la ventana se abre en dos columnas: a la izquierda el documento (PDF o foto) con pestañas por archivo y botón Abrir; a la derecha los ítems y datos. APP_VERSION '2026-12-09 pedida documento a la vista'.
+
+## 2026-12-09 · PEDIDA: NO LEER CÓDIGOS COMO MONTO
+- core/ocr-documentos.js montosDe(): monto = con $ o con puntos de miles (18.990); un número sin formato solo si la línea no trae otro monto, va DESPUÉS de la descripción y no está pegado a letras/guiones (P550160, PE-2200, 80AH). Los ítems leídos y la búsqueda por nombre usan esta regla. APP_VERSION '2026-12-09 pedida montos sin codigos'.
