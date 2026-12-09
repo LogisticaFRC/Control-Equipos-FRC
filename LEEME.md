@@ -1476,3 +1476,7 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 - Cerrar una OT (listado de OT, programa o app): sus hallazgos/fallas "En OT" pasan a OT_CERRADA y no se ven en la app (fallas y hallazgos), ni en Hallazgos del taller, ni cuentan como abiertas. Al reabrir la OT vuelven a "En OT". Las OT ya cerradas se ajustan con el SQL.
 - Programa de reparación: el ✓ (REPARADO) del Admin deja la reparación del taller LISTA de inmediato (sale de la nave, equipo Disponible, OT cerradas).
 - Requiere sql/ot_cerrada_hallazgos.sql. APP_VERSION '2026-12-07 OT cerrada oculta hallazgos'.
+
+## 2026-12-09 · % PROGRAMA DE REPARACIÓN UNIFICADO (TALLER = PROGRAMA = COMPITE)
+- Regla única: reparado = ✓ del programa (el SQL pone el ✓ a los que ya salieron LISTOS del taller y COMPITE también cuenta el LISTO). Reparación cuenta todos los equipos del programa, camionetas incluidas; Mantención sigue sin camionetas. COMPITE promedia si hay varios programas vigentes.
+- Requiere sql/compite_reparacion.sql. APP_VERSION '2026-12-09 % reparación unificado'.

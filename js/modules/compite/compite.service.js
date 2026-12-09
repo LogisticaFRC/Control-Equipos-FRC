@@ -153,7 +153,8 @@ export const programasDe = (tipo, mes) => {
     .filter(p => carpetaProg(p) === tipo)
     .filter(p => { const a = f10(p.fecha_inicio_programa), b = f10(p.fecha_termino_programa); return a && a <= fin && (!b || b >= ini); })
     .map(p => {
-      const items = dbProgramasItems.value.filter(i => String(i.programa_id) === String(p.id) && afiEntra(i.afi)).map(i => {
+      // 2026-12-09: REPARACIÓN cuenta TODOS los equipos del programa (camionetas incluidas si están en él); MANTENCIÓN sin camionetas
+      const items = dbProgramasItems.value.filter(i => String(i.programa_id) === String(p.id) && (tipo === 'REPARACION' || afiEntra(i.afi))).map(i => {
         const e = dbEquipos.value.find(x => claveAfi(x.afi) === claveAfi(i.afi)) || {};
         const prog = f10(i.fecha_programada || i.fecha_inicio), hecho = esRealizado(i);
         return { id: i.id, afi: i.afi, tipo: e.tipo || '', prog, real: hecho ? f10(i.fecha_fin) : '', hecho, atrasado: !hecho && prog && prog < h, nave: i.nave || '' };
