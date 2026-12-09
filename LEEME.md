@@ -1483,3 +1483,6 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 
 ## 2026-12-09 · PEDIDA DE REPUESTOS: NAVES vs TERRENO
 - Repuestos y compras → Pedida de repuestos: pestañas Naves · Programa de reparación (hallazgos de equipos del taller, con reparacion_id) / Terreno (fallas de OT Terreno + pedidos desde la app, CRTG) / Todos, con cuántos abiertos tiene cada una; los contadores y la tabla son del ámbito elegido. APP_VERSION '2026-12-09 pedida naves vs terreno'.
+
+## 2026-12-09 · PEDIDA DE REPUESTOS: AGRUPADA POR REPORT + VENTANA DEL REPORT
+- Los repuestos del mismo report de OT Terreno (o de la misma reparación del taller) van juntos bajo una fila de título (Report N°, AFI, equipo, cantidad) con borde de color. "Ver report" (o clic en la etiqueta TERRENO) abre una ventana con todos los repuestos de ese report y la hoja completa del report (botón PDF). APP_VERSION '2026-12-09 pedida agrupada por report'.

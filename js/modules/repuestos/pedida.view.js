@@ -57,10 +57,22 @@ export default {
         <tr><th class="p-2.5">Origen</th><th class="p-2.5">Fecha</th><th class="p-2.5">AFI / equipo</th><th class="p-2.5">Repuesto / descripción</th><th class="p-2.5">Fotos</th><th class="p-2.5">Pidió</th><th class="p-2.5">Estado</th><th class="p-2.5">Llega aprox.</th><th class="p-2.5">Nota</th><th v-if="isAdmin" class="p-2.5"></th></tr>
       </thead>
       <tbody class="divide-y">
-        <tr v-for="p in P.pedidosFiltrados.value" :key="p.key" class="align-top hover:bg-slate-50">
+        <template v-for="g in P.gruposPedidos.value" :key="g.key">
+        <!-- 2026-12-09: los pedidos del mismo report / reparación van juntos bajo una fila de título -->
+        <tr v-if="g.tipo !== 'SUELTO'" :class="['border-t-4 border-white', g.ambito === 'NAVES' ? 'bg-amber-50' : 'bg-sky-50']" :data-grupo="g.key">
+          <td colspan="10" class="px-2.5 py-2">
+            <div class="flex flex-wrap items-center gap-2">
+              <span :class="['px-2 py-0.5 rounded-full text-[10px] font-black text-white', g.ambito === 'NAVES' ? 'bg-amber-500' : 'bg-sky-600']"><i :class="['fa-solid mr-1', g.tipo === 'REPORT' ? 'fa-file-lines' : 'fa-warehouse']"></i>{{ g.tipo === 'REPORT' ? 'Report N° ' + g.repId : (g.lugar || 'Taller') }}</span>
+              <b class="text-slate-800">AFI {{ g.afi }}</b><span class="text-slate-500">{{ g.equipo }}</span>
+              <span class="text-slate-500">· {{ g.items.length }} repuesto{{ g.items.length === 1 ? '' : 's' }} · {{ formatDateForDisplay(g.fecha) }}</span>
+              <button v-if="g.tipo === 'REPORT'" @click="P.abrirReport(g.repId)" class="ml-auto px-3 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-bold" :data-ver-report="g.repId"><i class="fa-solid fa-eye mr-1"></i>Ver report</button>
+            </div>
+          </td>
+        </tr>
+        <tr v-for="p in g.items" :key="p.key" :class="['align-top hover:bg-slate-50', g.items.length > 1 ? 'border-l-4 ' + (g.ambito === 'NAVES' ? 'border-l-amber-400' : 'border-l-sky-400') : '']">
           <td class="p-2.5 whitespace-nowrap">
             <span v-if="p.origen === 'TALLER' && p.ambito === 'NAVES'" class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-bold"><i class="fa-solid fa-warehouse mr-1"></i>NAVES<span v-if="p.lugar"> · {{ p.lugar }}</span></span>
-            <span v-else-if="p.origen === 'TALLER'" class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-900 border border-sky-300 text-[10px] font-bold"><i class="fa-solid fa-truck-pickup mr-1"></i>TERRENO<span v-if="p.lugar"> · {{ p.lugar }}</span></span>
+            <span v-else-if="p.origen === 'TALLER'" @click="P.abrirReport(p.raw.intervencion_id)" :title="p.raw.intervencion_id != null ? 'Ver el report' : ''" class="cursor-pointer hover:ring-2 hover:ring-sky-300 px-2 py-0.5 rounded-full bg-sky-100 text-sky-900 border border-sky-300 text-[10px] font-bold"><i class="fa-solid fa-truck-pickup mr-1"></i>TERRENO<span v-if="p.lugar"> · {{ p.lugar }}</span></span>
             <span v-else class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 text-blue-900 border border-blue-200 text-[10px] font-bold"><img src="icons/logo-crtg.png" class="h-3.5">{{ p.origen }}</span>
           </td>
           <td class="p-2.5 font-mono whitespace-nowrap">{{ formatDateForDisplay(p.fecha) }}</td>
@@ -78,9 +90,36 @@ export default {
           <td class="p-2.5"><input :value="p.nota" :disabled="!puedeEditar" @change="P.guardarPedido(p, { nota: $event.target.value })" placeholder="Ej: pedido a proveedor X" class="p-1.5 border rounded w-44"></td>
           <td v-if="isAdmin" class="p-2.5"><button v-if="p.origen !== 'TALLER'" @click="P.eliminarPedido(p)" class="text-slate-300 hover:text-rose-600" title="Eliminar"><i class="fa-solid fa-trash"></i></button></td>
         </tr>
+        </template>
         <tr v-if="!P.pedidosFiltrados.value.length"><td colspan="10" class="p-8 text-center text-slate-400 font-bold">No hay pedidos con esos filtros.</td></tr>
       </tbody>
     </table>
+  </div>
+
+  <!-- Ventana: report de la OT Terreno + todo lo pedido en él (2026-12-09) -->
+  <div v-if="P.reportVer.value" class="fixed inset-0 z-[70] bg-black/60 flex items-center justify-center p-3" @click.self="P.reportVer.value = null" data-modal-report>
+    <div class="bg-white rounded-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden">
+      <div class="px-4 py-3 bg-slate-900 text-white flex items-center gap-2">
+        <i class="fa-solid fa-file-lines text-sky-300"></i>
+        <b>{{ P.reportVer.value.folio ? 'OT Terreno N° ' + P.reportVer.value.folio + ' · ' : '' }}Report N° {{ P.reportVer.value.repId }}</b>
+        <span v-if="P.reportVer.value.r" class="text-slate-300 text-xs">· AFI {{ P.reportVer.value.r.afi }} · {{ formatDateForDisplay(P.reportVer.value.r.fecha) }}</span>
+        <button v-if="P.reportVer.value.r" @click="P.pdfReport()" class="ml-auto px-3 py-1.5 rounded-lg bg-rose-600 text-xs font-bold"><i class="fa-solid fa-file-pdf mr-1"></i>PDF</button>
+        <button @click="P.reportVer.value = null" :class="['text-xl px-2', P.reportVer.value.r ? '' : 'ml-auto']" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="overflow-auto p-4 space-y-4 bg-slate-100">
+        <div class="bg-white rounded-xl border p-3">
+          <b class="text-xs uppercase text-slate-600"><i class="fa-solid fa-cart-flatbed text-orange-500 mr-1"></i>Repuestos pedidos en este report ({{ P.reportVer.value.pedidos.length }})</b>
+          <div v-for="p in P.reportVer.value.pedidos" :key="p.key" class="flex items-center gap-3 py-2 border-b last:border-0 text-xs">
+            <div class="flex-1"><b class="text-slate-800">{{ p.descripcion }}</b><span v-if="p.detalle" class="block text-slate-500">{{ p.detalle }}</span></div>
+            <a v-for="(u, i) in p.fotos" :key="i" :href="u" target="_blank" rel="noopener"><img :src="u" class="w-10 h-10 object-cover rounded border"></a>
+            <span :class="['px-2 py-0.5 rounded border text-[10px] font-bold', P.ESTADOS_PEDIDO[p.estado]?.c]">{{ P.ESTADOS_PEDIDO[p.estado]?.l }}</span>
+          </div>
+        </div>
+        <p v-if="P.reportVer.value.cargando" class="text-center text-slate-500 py-6"><i class="fa-solid fa-spinner fa-spin mr-1"></i>Cargando report…</p>
+        <p v-else-if="P.reportVer.value.error" class="text-center text-rose-600 font-bold py-6">{{ P.reportVer.value.error }}</p>
+        <div v-else class="overflow-x-auto"><div class="mx-auto bg-white shadow" style="width:794px" v-html="P.reportVer.value.html"></div></div>
+      </div>
+    </div>
   </div>
 </section>`,
   setup() {

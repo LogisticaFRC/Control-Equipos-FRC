@@ -65,6 +65,36 @@ export const pedidosFiltrados = computed(() => {
     (!f.estado || (f.estado === 'ABIERTOS' ? ['PENDIENTE', 'PEDIDO'].includes(p.estado) : p.estado === f.estado)) &&
     (!q || [p.afi, p.equipo, p.descripcion, p.detalle, p.solicitante, p.nota].join(' ').toUpperCase().includes(q)));
 });
+// ---------- Agrupar por report (2026-12-09) ----------
+/** Clave de grupo: mismo report de OT Terreno · misma reparación del taller · o suelto. */
+const claveGrupo = (p) => (p.origen === 'TALLER' && p.raw.intervencion_id != null ? 'R' + p.raw.intervencion_id
+  : p.origen === 'TALLER' && p.raw.reparacion_id != null ? 'N' + p.raw.reparacion_id : 'S' + p.key);
+export const gruposPedidos = computed(() => {
+  const m = new Map();
+  pedidosFiltrados.value.forEach(p => {
+    const k = claveGrupo(p);
+    if (!m.has(k)) m.set(k, { key: k, tipo: k[0] === 'R' ? 'REPORT' : k[0] === 'N' ? 'NAVE' : 'SUELTO', repId: p.raw.intervencion_id ?? null, afi: p.afi, equipo: p.equipo, lugar: p.lugar, ambito: p.ambito, fecha: p.fecha, items: [] });
+    const g = m.get(k); g.items.push(p); if (String(p.fecha) > String(g.fecha)) g.fecha = p.fecha;
+  });
+  return [...m.values()].sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
+});
+// ---------- Ventana con el report de la OT Terreno ----------
+export const reportVer = ref(null);   // { cargando, error, r, html, folio, pedidos }
+export const abrirReport = async (repId) => {
+  if (repId == null) return;
+  const pedidos = pedidosTodos.value.filter(p => p.origen === 'TALLER' && String(p.raw.intervencion_id) === String(repId));
+  reportVer.value = { cargando: true, error: '', r: null, html: '', folio: '', repId, pedidos };
+  try {
+    const M = await import('../mecanicos/mecanicos.service.js');
+    let r = (M.dbMec.value || []).find(x => String(x.id) === String(repId));
+    if (!r) [r] = await sb(supabaseClient.from(M.TABLA_MEC).select('*').eq('id', repId));
+    if (!r) throw new Error('No se encontró el report N° ' + repId);
+    let logo = '';
+    try { logo = (await (await import('../../core/excel.js')).logoDataURL())?.url || ''; } catch (_) { /* sin logo */ }
+    if (reportVer.value && String(reportVer.value.repId) === String(repId)) Object.assign(reportVer.value, { cargando: false, r, html: M.htmlHoja(r, logo), folio: M.folioOF(r) });
+  } catch (err) { if (reportVer.value) Object.assign(reportVer.value, { cargando: false, error: errMsg(err) }); }
+};
+export const pdfReport = async () => { if (!reportVer.value?.r) return; const M = await import('../mecanicos/mecanicos.service.js'); M.descargarPDF(reportVer.value.r); };
 export const resumenPedidos = computed(() => {
   const l = pedidosAmbito.value; const c = (e) => l.filter(p => p.estado === e).length;
   return { total: l.length, PENDIENTE: c('PENDIENTE'), PEDIDO: c('PEDIDO'), RECIBIDO: c('RECIBIDO'), RECHAZADO: c('RECHAZADO') };
