@@ -30,6 +30,7 @@ export default {
       <div class="text-right"><div :class="['text-xl font-black leading-none', pct >= 90 ? 'text-emerald-300' : pct >= 70 ? 'text-amber-300' : 'text-rose-300']">{{ pct }}%</div><div class="text-[10px] text-emerald-200">{{ marcados }}/{{ f.items.length }}</div></div>
     </div>
     <div class="max-w-xl mx-auto p-4 pb-32 space-y-3">
+      <p v-if="f.manual" class="text-xs bg-sky-50 border border-sky-200 text-sky-900 rounded-xl p-2.5" data-est="aviso-manual"><i class="fa-solid fa-desktop mr-1"></i><b>Ingreso manual desde la web</b> (sin tablet): la firma es opcional y el registro queda marcado como ingreso manual.</p>
       <p v-if="!E.tieneEstandarPropio(eq)" class="text-xs bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-2.5"><i class="fa-solid fa-circle-info mr-1"></i>Este tipo de equipo usa por ahora el estándar de generadores y torres. Marca <b>N/A</b> lo que no aplique.</p>
       <div class="bg-white rounded-2xl shadow-sm p-4 grid grid-cols-2 gap-3">
         <label class="block"><span class="lbl">Fecha</span><input type="date" v-model="f.fecha" class="inp"></label>

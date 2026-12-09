@@ -6,7 +6,8 @@
 import * as E from './estandarizacion.service.js';
 import { montarEquipo3D, figuraDe } from './equipo3d.js';
 import { formatDateForDisplay } from '../../core/utils.js';
-import { isAdmin } from '../../core/store.js';
+import { isAdmin, puedeEditar } from '../../core/store.js';
+import EstandarBoton from './estandar-form.view.js';   // 2026-12-09: estandarizar MANUAL desde la web (mismo formulario de la app)
 
 const { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } = Vue;
 const peor = (a, b) => (a === 'MALO' || b === 'MALO' ? 'MALO' : a || b);
@@ -14,8 +15,11 @@ const peor = (a, b) => (a === 'MALO' || b === 'MALO' ? 'MALO' : a || b);
 export default {
   name: 'EstandarEquipo',
   props: { eq: { type: Object, required: true } },
+  components: { EstandarBoton },
   template: /* html */ `
 <div class="space-y-5" data-est="perfil">
+  <!-- formulario de la app (se abre a pantalla completa); su tarjeta queda oculta aquí -->
+  <estandar-boton :eq="eq" class="hidden"></estandar-boton>
   <p v-if="E.faltaTabla.value" class="text-xs text-rose-700 font-semibold bg-rose-50 border border-rose-200 rounded-lg p-2">{{ E.SQL_EST }}</p>
   <div class="grid grid-cols-1 lg:grid-cols-5 gap-4">
     <!-- Figura 3D -->
@@ -43,7 +47,8 @@ export default {
         <div class="flex items-start justify-between gap-2">
           <div><p class="text-[10px] font-black uppercase tracking-wider text-slate-500">{{ esVeh ? 'Último check list' : 'Última estandarización' }}<span v-if="ult && E.tipoInspeccionDe(ult)" class="ml-1 normal-case tracking-normal px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">{{ E.tipoInspeccionDe(ult) }}</span></p>
             <p v-if="ult" class="font-bold text-slate-800">{{ formatDateForDisplay(ult.fecha) }} <span class="text-xs text-slate-500 font-semibold">· {{ responsables(ult) }}</span></p>
-            <p v-else class="text-sm text-slate-500">Este equipo aún no tiene estandarización. La hace el mecánico desde la app.</p></div>
+            <p v-else class="text-sm text-slate-500">Este equipo aún no tiene estandarización. La hace el mecánico desde la app o aquí, manual.</p>
+            <button v-if="puedeEditar" @click="manual" class="mt-2 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold" data-est="manual"><i class="fa-solid fa-pen-to-square mr-1"></i>{{ esVeh ? 'Check list manual' : 'Estandarizar manual' }}</button></div>
           <div v-if="ult" class="text-right"><div :class="['text-3xl font-black leading-none', E.colorPct(ult.cumplimiento)]">{{ ult.cumplimiento }}%</div><div class="text-[10px] text-slate-500">{{ nBuenos }} bueno · {{ nMalos }} malo</div></div>
         </div>
         <div v-if="ult" class="mt-2 h-2 rounded-full bg-slate-100 overflow-hidden"><div class="h-full bg-emerald-500" :style="{ width: ult.cumplimiento + '%' }"></div></div>
@@ -120,6 +125,8 @@ export default {
     watch(() => props.eq.afi, async () => { await E.cargarEstandarizaciones(props.eq.afi); montar(); });
     watch(ult, () => { vis && vis.actualizar(estados3d()); });
     onBeforeUnmount(() => { vis && vis.destruir(); });
-    return { E, esVeh, conNombres, alternarNombres, VISTAS, host3d, error3d, sel, abierto, lista, ult, nBuenos, nMalos, malos, responsables, elegir, hover, vista, isAdmin, formatDateForDisplay, figuraDe };
+    /** 2026-12-09: estandarización MANUAL en la web (sin tablet): mismo check list, firma opcional, queda marcada como ingreso manual. */
+    const manual = () => { E.abrirEstandarizacion(props.eq); if (E.formEst.value) E.formEst.value.manual = true; };
+    return { manual, puedeEditar, E, esVeh, conNombres, alternarNombres, VISTAS, host3d, error3d, sel, abierto, lista, ult, nBuenos, nMalos, malos, responsables, elegir, hover, vista, isAdmin, formatDateForDisplay, figuraDe };
   }
 };

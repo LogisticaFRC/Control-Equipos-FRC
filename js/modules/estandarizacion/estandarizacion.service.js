@@ -156,7 +156,7 @@ export const guardarEstandarizacion = async () => {
   if (f.vehiculo && !f.tipoInspeccion) { alert('Marca si es Inspección programada o no programada.'); return false; }
   const resp = f.responsables.filter(r => String(r.nombre || '').trim());
   if (!resp.length) { alert('Escribe el nombre del trabajador responsable.'); return false; }
-  if (!resp[0].firma) { alert('Falta la firma del responsable.'); return false; }
+  if (!resp[0].firma && !f.manual) { alert('Falta la firma del responsable.'); return false; }   // 2026-12-09: ingreso manual en la web → firma opcional
   guardandoEst.value = true;
   try {
     const responsables = [];
@@ -172,7 +172,7 @@ export const guardarEstandarizacion = async () => {
       afi: f.afi, equipo: f.equipo || null, fecha: f.fecha, plantilla: f.plantilla,
       horometro: f.horometro === '' ? null : Number(f.horometro) || null,
       items: f.items.map(({ k, t, cant, encontrada, estado, obs, ley }) => ({ k, t, cant, encontrada: encontrada === '' ? null : Number(encontrada), estado, obs: String(obs || '').trim() || null, ...(ley ? { ley: true } : {}) })),
-      observaciones: String(f.observaciones || '').trim() || null,
+      observaciones: (f.manual ? `[Ingreso manual web · ${usuarioActivo.value?.nombre || usuarioActivo.value?.usuario || ''}] ` : '') + String(f.observaciones || '').trim() || null,
       responsables, cumplimiento: cumplimiento(f.items), usuario: quien()
     };
     if (f.tipoInspeccion) fila.tipo_inspeccion = f.tipoInspeccion;

@@ -1531,3 +1531,6 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 
 ## 2026-12-09 · PEDIDA: COTIZACIONES / OC / CERRAR SOLO ADMIN O SUBADMIN DE OPERACIONES
 - Subir, editar, quitar, borrar cotizaciones y OC de un pedido y cerrarlo: solo Admin o Subadmin del área Operaciones (y Admin general); el resto solo ve. Reabrir: Admin general. Protegido también en la base (sql/pedido_cierre.sql actualizado). APP_VERSION '2026-12-09 pedida solo operaciones'.
+
+## 2026-12-09 · ESTANDARIZACIÓN MANUAL DESDE LA WEB
+- Perfil del equipo → Estandarización: botón "Estandarizar manual" ("Check list manual" en vehículos) para usuarios con edición. Abre el mismo check list de la app a pantalla completa; la firma es opcional y el registro queda marcado "[Ingreso manual web · usuario]" en observaciones. APP_VERSION '2026-12-09 estandarizar manual web'.
