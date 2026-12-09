@@ -132,21 +132,53 @@ const numCLP = (v) => Number(String(v ?? '').replace(/\./g, '').replace(',', '.'
 /** Suma de los ítems marcados. */
 export const totalLineas = (f) => (f ? f.lineas.filter(l => l.sel).reduce((s, l) => s + numCLP(l.monto), 0) : 0);
 /** Recalcula el monto del documento con los ítems (si no se escribió a mano). */
-export const recalcularMonto = (f) => { if (f && !f.precioManual) { const t = totalLineas(f); if (t) f.precio = String(t); } };
+export const recalcularMonto = (f) => { if (f) f.precio = String(totalLineas(f) || ''); };   // total = solo la suma de los ítems con ✓
 export const agregarLinea = (f) => { f.lineas.push({ key: null, descripcion: '', cantidad: 1, unitario: '', monto: '', sel: true, origen: 'MANUAL' }); };
 export const quitarLinea = (f, i) => { f.lineas.splice(i, 1); recalcularMonto(f); };
 // Parecido entre textos (palabras de 3+ letras en común)
 const palabras = (s) => String(s || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Z0-9 ]/g, ' ').split(/\s+/).filter(w => w.length >= 3).map(w => w.replace(/(ES|S)$/, ''));
 const parecido = (a, b) => { const A = palabras(a), B = new Set(palabras(b)); if (!A.length || !B.size) return 0; return A.filter(w => B.has(w)).length / Math.min(A.length, B.size); };
-/** Ítems leídos del documento → precio en el repuesto que corresponde; los que no calzan se agregan como ítems nuevos. */
-export const aplicarItemsLeidos = (f, items) => {
-  (items || []).forEach(it => {
-    const libre = f.lineas.filter(l => !l.monto).map(l => ({ l, p: parecido(l.descripcion, it.descripcion) })).sort((a, b) => b.p - a.p)[0];
-    if (libre && libre.p >= 0.5) Object.assign(libre.l, { monto: String(it.total), unitario: String(it.unitario || ''), cantidad: it.cantidad || libre.l.cantidad, sel: true, leido: it.descripcion });
-    else f.lineas.push({ key: null, descripcion: it.descripcion, cantidad: it.cantidad || 1, unitario: String(it.unitario || ''), monto: String(it.total), sel: true, origen: 'DOC' });
+/** Montos de una línea de texto ("$ 45.000", "45.000", "1.234.567,00"); se ignoran números chicos (cantidades, medidas). */
+const montosDe = (l) => [...String(l || '').matchAll(/\$?\s?(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d{4,9}(?:,\d{1,2})?)/g)]
+  .map(m => Number(m[1].replace(/\./g, '').replace(/,\d{1,2}$/, ''))).filter(n => n >= 100);
+/** Busca en el texto del documento la línea que más se parece al ítem y saca su monto (el último de la línea = total). */
+const precioEnTexto = (texto, desc) => {
+  const lineas = String(texto || '').split(/\n/).map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  let mejor = null;
+  lineas.forEach((l, i) => {
+    if (/(SUB\s*TOTAL|^TOTAL|NETO|IVA)/i.test(l)) return;
+    const p = parecido(desc, l);
+    if (p >= 0.6 && (!mejor || p > mejor.p)) mejor = { p, i, l };
   });
-  // los repuestos del pedido que el documento no trae quedan sin marcar (no se cotizaron / compraron aquí)
-  if ((items || []).length) f.lineas.forEach(l => { if (l.origen === 'PEDIDO' && !l.monto) l.sel = false; });
+  if (!mejor) return null;
+  // monto en la misma línea; si no tiene, en la siguiente (tablas que parten la fila en dos)
+  for (const k of [mejor.i, mejor.i + 1]) {
+    const m = montosDe(lineas[k]);
+    if (m.length) return { total: m[m.length - 1], unitario: m.length >= 2 ? m[m.length - 2] : m[0], linea: mejor.l };
+  }
+  return null;
+};
+/** Lo leído del documento → precio en cada repuesto que aparece; lo que no calza se agrega como ítem nuevo. */
+export const aplicarItemsLeidos = (f, items, texto = '') => {
+  const usados = new Set();
+  // 1) líneas de detalle reconocidas (descripción · cant · unitario · total)
+  (items || []).forEach((it, k) => {
+    const libre = f.lineas.filter(l => !l.monto).map(l => ({ l, p: parecido(l.descripcion, it.descripcion) })).sort((a, b) => b.p - a.p)[0];
+    if (libre && libre.p >= 0.5) { usados.add(k); Object.assign(libre.l, { monto: String(it.total), unitario: String(it.unitario || ''), cantidad: it.cantidad || libre.l.cantidad, sel: true, leido: it.descripcion }); }
+  });
+  // 2) repuestos del pedido que aún no tienen precio: se buscan por nombre en todo el texto ("parada de emergencia" → su línea y su monto)
+  f.lineas.filter(l => !l.monto && l.origen === 'PEDIDO').forEach(l => {
+    const r = precioEnTexto(texto, l.descripcion);
+    if (r) Object.assign(l, { monto: String(r.total), unitario: String(r.unitario || ''), sel: true, leido: r.linea });
+  });
+  // 3) líneas del documento que no son ningún repuesto del pedido → ítems nuevos (si no están ya)
+  (items || []).forEach((it, k) => {
+    if (usados.has(k) || f.lineas.some(l => parecido(l.descripcion, it.descripcion) >= 0.5)) return;
+    f.lineas.push({ key: null, descripcion: it.descripcion, cantidad: it.cantidad || 1, unitario: String(it.unitario || ''), monto: String(it.total), sel: true, origen: 'DOC' });
+  });
+  // los repuestos que el documento no trae quedan sin ✓ (no se cotizaron / compraron aquí)
+  if ((items || []).length || texto) f.lineas.forEach(l => { if (l.origen === 'PEDIDO' && !l.monto) l.sel = false; });
+  recalcularMonto(f);
 };
 const subirUno = async (f, file) => {
   const limpio = file.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9._-]+/g, '_');
@@ -174,8 +206,7 @@ export const subirArchivoDoc = async (e) => {
     f.leido = d; f.leyendo = '';
     if (!f.numero && d.numero) f.numero = d.numero;
     if (!f.proveedor && d.proveedor) f.proveedor = d.proveedor;
-    aplicarItemsLeidos(f, d.items);
-    if (!f.precioManual) f.precio = String(d.total || totalLineas(f) || d.neto || '');
+    aplicarItemsLeidos(f, d.items, d.texto);
   } catch (err) { if (docForm.value) { f.leyendo = ''; f.leido = { error: errMsg(err) }; } }
 };
 export const quitarArchivoDoc = (i) => { if (docForm.value) docForm.value.archivos.splice(i, 1); };
@@ -184,7 +215,7 @@ export const guardarDoc = async () => {
   const numero = String(f.numero || '').replace(/^\s*(O\.?\s*C\.?)\s*[-:#]?\s*/i, '').trim();
   if (f.tipo === 'OC' && !numero) return alert('Escribe el N° de OC.');
   if (!f.archivos.length) return alert('Sube al menos un archivo (PDF o foto).');
-  const precio = numCLP(f.precio) || totalLineas(f);
+  const precio = totalLineas(f);   // total = suma de los ítems con ✓
   const proveedor = String(f.proveedor || '').trim().toUpperCase();
   const items = f.lineas.filter(l => l.sel && String(l.descripcion || '').trim()).map(l => ({ descripcion: String(l.descripcion).trim(), cantidad: Number(l.cantidad) || 1,
     unitario: numCLP(l.unitario) || null, monto: numCLP(l.monto) || null, problema_id: l.pedido && l.pedido.origen === 'TALLER' ? l.pedido.id : null, pedido_key: l.key || null }));

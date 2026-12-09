@@ -1497,3 +1497,6 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 
 ## 2026-12-09 · PEDIDA DE REPUESTOS: ÍTEMS CON PRECIO EN COTIZACIÓN / OC
 - La ventana de Cotización / OC lista los repuestos del pedido como ítems (✓ = se cotizó / compró a este proveedor) con cantidad y monto. Al subir el documento se leen sus líneas (descripción, cantidad, precio unitario, total): el precio va al repuesto que coincide; las líneas que no coinciden se agregan como ítems nuevos; los repuestos que no trae quedan sin ✓. El monto del documento = suma de ítems (o el total leído; editable). Se guardan en items (bd_pedidos_docs / bd_oc). En OC solo los ítems marcados pasan a "Pedido". Requiere sql/pedido_oc.sql (actualizado). APP_VERSION '2026-12-09 pedida items con precio'.
+
+## 2026-12-09 · PEDIDA: TOTAL = ÍTEMS CON ✓ · PRECIO POR NOMBRE DEL REPUESTO
+- El monto de la cotización / OC es solo la suma de los ítems con ✓ (ya no se escribe a mano ni se toma el total del documento). Al leer el documento, cada repuesto del pedido se busca por su nombre en todo el texto (ej. "Parada de emergencia" → "PE-22 PARADA DE EMERGENCIA 22MM ROJA … $18.990") y se pone su monto, aunque la tabla del documento venga en otro formato. APP_VERSION '2026-12-09 pedida total con ticket'.
