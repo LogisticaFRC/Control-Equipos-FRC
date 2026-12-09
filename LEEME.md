@@ -1491,3 +1491,6 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 - Cada grupo tiene N° de PEDIDO que viene de la OT: OTT-<folio> (terreno), OT-<folio> (naves, hallazgos en OT), TALLER-<reparación> (sin OT aún), PED-<id> (pedido suelto de la app).
 - "Subir OC" por pedido (no por repuesto): documento PDF/foto + N° OC, proveedor (lista de proveedores usados), monto, fecha. Se lee el documento (texto del PDF; OCR si es escaneado) y sugiere N° OC, proveedor y total. Queda en bd_oc (módulo OC) con el AFI y pedido_ref; si la OC ya existía se enlaza. Opción: marcar los repuestos pendientes como "Pedido". El grupo muestra sus OC y el total comprado.
 - Requiere sql/pedido_oc.sql. APP_VERSION '2026-12-09 pedida con OC'.
+
+## 2026-12-09 · PEDIDA DE REPUESTOS: COTIZACIÓN y OC APARTE (5 ARCHIVOS CADA UNA)
+- Por pedido: botones "Cotización" y "OC". Cada documento admite hasta 5 archivos (PDF o fotos). Cotizaciones en bd_pedidos_docs (proveedor, monto cotizado, N°); OC en bd_oc (módulo OC) con archivos jsonb. Chips COT / OC en el título del grupo abren sus archivos. El total del pedido suma solo las OC. Requiere sql/pedido_oc.sql (actualizado). APP_VERSION '2026-12-09 pedida cotizacion y OC'.

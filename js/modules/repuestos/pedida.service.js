@@ -39,6 +39,7 @@ export const cargarPedidos = async () => {
 export const folioLev = ref({});   // id report OT Terreno → folio OTT
 export const folioOT = ref({});    // id OT → folio
 export const dbOCPedidos = ref([]);
+export const dbCotizaciones = ref([]);   // bd_pedidos_docs (tipo COTIZACION)
 export const faltaSqlOCPedido = ref(false);
 const cargarRefs = async () => {
   const levIds = [...new Set(dbProblemas.value.filter(h => h.intervencion_id != null).map(h => h.intervencion_id))];
@@ -49,8 +50,10 @@ const cargarRefs = async () => {
     otIds.length ? sb(supabaseClient.from('bd_ot').select('id,folio').in('id', otIds))
       .then(d => { folioOT.value = Object.fromEntries((d || []).map(r => [String(r.id), r.folio])); }).catch(() => {}) : null,
     sb(supabaseClient.from('bd_oc').select('*').not('pedido_ref', 'is', null).order('fecha', { ascending: false }))
-      .then(d => { dbOCPedidos.value = (d || []).map(mapOC); faltaSqlOCPedido.value = false; })
+      .then(d => { dbOCPedidos.value = (d || []).map(r => ({ ...mapOC(r), raw: r })); faltaSqlOCPedido.value = false; })
       .catch(err => { faltaSqlOCPedido.value = /pedido_ref/i.test(errMsg(err)); }),
+    sb(supabaseClient.from('bd_pedidos_docs').select('*').order('id', { ascending: false }))
+      .then(d => { dbCotizaciones.value = (d || []).filter(x => x.tipo === 'COTIZACION'); }).catch(() => { dbCotizaciones.value = []; }),
     sb(supabaseClient.from('bd_oc').select('proveedor').limit(2000))
       .then(d => { proveedoresOC.value = [...new Set((d || []).map(r => String(r.proveedor || '').trim().toUpperCase()).filter(Boolean))].sort(); }).catch(() => {})
   ]);
@@ -110,31 +113,41 @@ export const gruposPedidos = computed(() => {
     if (!m.has(k)) m.set(k, { key: k, ref: refDe(k, p), tipo: k[0] === 'R' ? 'REPORT' : k[0] === 'S' ? 'SUELTO' : 'NAVE', repId: p.raw.intervencion_id ?? null, afi: p.afi, equipo: p.equipo, lugar: p.lugar, ambito: p.ambito, fecha: p.fecha, items: [] });
     const g = m.get(k); g.items.push(p); if (String(p.fecha) > String(g.fecha)) g.fecha = p.fecha;
   });
-  return [...m.values()].map(g => { const ocs = dbOCPedidos.value.filter(o => o.pedidoRef === g.ref); return { ...g, ocs, total: ocs.reduce((s, o) => s + (o.precio || 0), 0) }; })
+  return [...m.values()].map(g => { const ocs = dbOCPedidos.value.filter(o => o.pedidoRef === g.ref); const cots = dbCotizaciones.value.filter(c => c.pedido_ref === g.ref); return { ...g, ocs, cots, total: ocs.reduce((s, o) => s + (o.precio || 0), 0) }; })
     .sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
 });
 
-// ---------- Subir OC / documentos al pedido (2026-12-09) ----------
+// ---------- Documentos del pedido: COTIZACIÓN y OC, cada una con hasta 5 archivos (2026-12-09) ----------
+export const MAX_ARCHIVOS_DOC = 5;
+export const TIPOS_DOC = { COTIZACION: { t: 'Cotización', i: 'fa-file-lines' }, OC: { t: 'Orden de compra (OC)', i: 'fa-file-invoice-dollar' } };
 export const docForm = ref(null);
-export const abrirDoc = (g) => {
-  docForm.value = { ref: g.ref, afi: g.afi, equipo: g.equipo, numero: '', proveedor: '', fecha: new Date().toISOString().slice(0, 10), precio: '',
-    descripcion: `Pedida de repuestos ${g.ref}: ` + g.items.map(p => p.descripcion).join(' · '), link: '', archivoNombre: '',
+export const abrirDoc = (g, tipo = 'OC') => {
+  docForm.value = { tipo, ref: g.ref, afi: g.afi, equipo: g.equipo, numero: '', proveedor: '', fecha: new Date().toISOString().slice(0, 10), precio: '',
+    descripcion: `Pedida de repuestos ${g.ref}: ` + g.items.map(p => p.descripcion).join(' · '), archivos: [],
     marcarPedido: true, items: g.items, leyendo: '', leido: null, subiendo: false, guardando: false };
 };
+const subirUno = async (f, file) => {
+  const limpio = file.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9._-]+/g, '_');
+  const carpeta = f.tipo === 'OC' ? 'oc' : 'cotizaciones';
+  const url = await subirArchivoStorage(`${carpeta}/${Date.now()}_${f.ref.replace(/[^A-Za-z0-9-]/g, '')}_${limpio}`, file);
+  return { url, nombre: file.name, imagen: /^image\//.test(file.type) };
+};
+/** Sube 1 o varios archivos (máx. 5 por documento). El primero se lee para sugerir N°, proveedor y monto. */
 export const subirArchivoDoc = async (e) => {
-  const file = e.target.files && e.target.files[0]; e.target.value = '';
-  const f = docForm.value; if (!file || !f) return;
+  const f = docForm.value; const files = [...((e.target && e.target.files) || [])]; if (e.target) e.target.value = '';
+  if (!f || !files.length) return;
+  const libres = MAX_ARCHIVOS_DOC - f.archivos.length;
+  if (libres <= 0) return alert(`Máximo ${MAX_ARCHIVOS_DOC} archivos por ${TIPOS_DOC[f.tipo].t.toLowerCase()}.`);
+  if (files.length > libres) alert(`Solo se suben ${libres} más (máximo ${MAX_ARCHIVOS_DOC} por documento).`);
+  const lista = files.slice(0, libres);
   f.subiendo = true;
-  try {
-    const limpio = file.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9._-]+/g, '_');
-    f.link = await subirArchivoStorage(`oc/${Date.now()}_${f.ref.replace(/[^A-Za-z0-9-]/g, '')}_${limpio}`, file);
-    f.archivoNombre = file.name;
-  } catch (err) { alert('No se pudo subir el documento: ' + errMsg(err)); f.subiendo = false; return; }
-  f.subiendo = false;
-  // Lee el documento para sugerir N° OC, proveedor y monto (se pueden corregir)
+  try { for (const file of lista) f.archivos.push(await subirUno(f, file)); }
+  catch (err) { alert('No se pudo subir el archivo: ' + errMsg(err)); }
+  finally { f.subiendo = false; }
+  if (f.leido) return;   // ya se leyó el primero
   try {
     const { leerDatosOC } = await import('../../core/ocr-documentos.js');
-    const d = await leerDatosOC(file, (t) => { if (docForm.value) docForm.value.leyendo = t; });
+    const d = await leerDatosOC(lista[0], (t) => { if (docForm.value) docForm.value.leyendo = t; });
     if (!docForm.value) return;
     f.leido = d; f.leyendo = '';
     if (!f.numero && d.numero) f.numero = d.numero;
@@ -142,30 +155,35 @@ export const subirArchivoDoc = async (e) => {
     if (!f.precio && (d.total || d.neto)) f.precio = String(d.total || d.neto);
   } catch (err) { if (docForm.value) { f.leyendo = ''; f.leido = { error: errMsg(err) }; } }
 };
+export const quitarArchivoDoc = (i) => { if (docForm.value) docForm.value.archivos.splice(i, 1); };
 export const guardarDoc = async () => {
   const f = docForm.value; if (!f || !soloEditor()) return;
   const numero = String(f.numero || '').replace(/^\s*(O\.?\s*C\.?)\s*[-:#]?\s*/i, '').trim();
-  if (!numero) return alert('Escribe el N° de OC.');
-  if (!f.link) return alert('Sube el documento de la OC.');
+  if (f.tipo === 'OC' && !numero) return alert('Escribe el N° de OC.');
+  if (!f.archivos.length) return alert('Sube al menos un archivo (PDF o foto).');
   const precio = Number(String(f.precio || '').replace(/\./g, '').replace(',', '.')) || 0;
+  const proveedor = String(f.proveedor || '').trim().toUpperCase();
   f.guardando = true;
   try {
-    // ¿ya está registrada en el módulo OC? → se enlaza al pedido (no se duplica)
-    const existentes = await sb(supabaseClient.from('bd_oc').select('*').limit(5000));
-    const ya = (existentes || []).find(o => claveOC(o.numero_oc) === claveOC(numero));
-    const payload = { numero_oc: numero, fecha: f.fecha || null, afi: f.afi, proveedor: String(f.proveedor || '').trim().toUpperCase(),
-      descripcion: f.descripcion, precio, link: f.link, archivo_nombre: f.archivoNombre, pedido_ref: f.ref };
-    if (ya) {
-      if (!confirm(`La OC N° ${ya.numero_oc} ya está en el módulo OC${ya.pedido_ref ? ' (pedido ' + ya.pedido_ref + ')' : ''}. ¿Actualizarla con estos datos y dejarla en el pedido ${f.ref}?`)) { f.guardando = false; return; }
-      await sb(supabaseClient.from('bd_oc').update(payload).eq('id', ya.id));
+    if (f.tipo === 'COTIZACION') {
+      await sb(supabaseClient.from('bd_pedidos_docs').insert([{ pedido_ref: f.ref, tipo: 'COTIZACION', afi: f.afi, numero: numero || null, proveedor: proveedor || null,
+        monto: precio, fecha: f.fecha || null, descripcion: f.descripcion, archivos: f.archivos, creado_por: usuarioActivo.value?.nombre || '' }]));
     } else {
-      await sb(supabaseClient.from('bd_oc').insert([{ ...payload, creado_por: usuarioActivo.value?.nombre || '' }]));
+      // ¿ya está registrada en el módulo OC? → se enlaza al pedido (no se duplica)
+      const existentes = await sb(supabaseClient.from('bd_oc').select('*').limit(5000));
+      const ya = (existentes || []).find(o => claveOC(o.numero_oc) === claveOC(numero));
+      const payload = { numero_oc: numero, fecha: f.fecha || null, afi: f.afi, proveedor, descripcion: f.descripcion, precio,
+        link: f.archivos[0].url, archivo_nombre: f.archivos[0].nombre, archivos: f.archivos, pedido_ref: f.ref };
+      if (ya && !confirm(`La OC N° ${ya.numero_oc} ya está en el módulo OC${ya.pedido_ref ? ' (pedido ' + ya.pedido_ref + ')' : ''}. ¿Actualizarla con estos datos y dejarla en el pedido ${f.ref}?`)) { f.guardando = false; return; }
+      const guardar = (pl) => (ya ? sb(supabaseClient.from('bd_oc').update(pl).eq('id', ya.id)) : sb(supabaseClient.from('bd_oc').insert([{ ...pl, creado_por: usuarioActivo.value?.nombre || '' }])));
+      try { await guardar(payload); }
+      catch (e1) { if (!/archivos/i.test(errMsg(e1))) throw e1; const { archivos, ...sinArch } = payload; await guardar(sinArch); }   // sin la columna nueva: solo el 1er archivo
+      if (f.marcarPedido) for (const p of f.items.filter(x => x.estado === 'PENDIENTE')) await guardarPedido(p, { estado: 'PEDIDO' });
     }
-    if (f.marcarPedido) for (const p of f.items.filter(x => x.estado === 'PENDIENTE')) await guardarPedido(p, { estado: 'PEDIDO' });
     docForm.value = null;
     await cargarRefs();
   } catch (err) {
-    alert(/pedido_ref/i.test(errMsg(err)) ? 'Falta ejecutar sql/pedido_oc.sql en Supabase.' : 'No se pudo guardar la OC: ' + errMsg(err));
+    alert(/pedido_ref|bd_pedidos_docs|schema cache/i.test(errMsg(err)) ? 'Falta ejecutar sql/pedido_oc.sql en Supabase.' : 'No se pudo guardar: ' + errMsg(err));
     if (docForm.value) docForm.value.guardando = false;
   }
 };
@@ -175,6 +193,18 @@ export const quitarOCPedido = async (oc) => {
   try { await sb(supabaseClient.from('bd_oc').update({ pedido_ref: null }).eq('id', oc.id)); await cargarRefs(); }
   catch (err) { alert('No se pudo quitar: ' + errMsg(err)); }
 };
+/** Borra una cotización del pedido. */
+export const borrarCotizacion = async (c) => {
+  if (!soloEditor() || !confirm(`¿Borrar la cotización${c.proveedor ? ' de ' + c.proveedor : ''}?`)) return;
+  try { await sb(supabaseClient.from('bd_pedidos_docs').delete().eq('id', c.id)); await cargarRefs(); }
+  catch (err) { alert('No se pudo borrar: ' + errMsg(err)); }
+};
+/** Ventana con los archivos de un documento (cotización u OC). */
+export const docVer = ref(null);
+export const verArchivos = (titulo, archivos) => { docVer.value = { titulo, archivos: archivos || [] }; };
+/** Archivos de una OC (columna archivos; si no, el link de siempre). */
+export const archivosOC = (o) => (Array.isArray(o.raw?.archivos) && o.raw.archivos.length ? o.raw.archivos : o.link ? [{ url: o.link, nombre: o.archivoNombre || 'Documento', imagen: /\.(jpe?g|png|webp)$/i.test(o.link) }] : []);
+
 // ---------- Ventana con el report de la OT Terreno ----------
 export const reportVer = ref(null);   // { cargando, error, r, html, folio, pedidos }
 export const abrirReport = async (repId) => {

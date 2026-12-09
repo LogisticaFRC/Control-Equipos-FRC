@@ -69,11 +69,15 @@ export default {
               <b class="text-slate-800">AFI {{ g.afi }}</b><span class="text-slate-500">{{ g.equipo }}</span>
               <span class="text-slate-500">· {{ g.items.length }} repuesto{{ g.items.length === 1 ? '' : 's' }} · {{ formatDateForDisplay(g.fecha) }}</span>
               <span class="ml-auto flex flex-wrap items-center gap-1.5">
-                <a v-for="o in g.ocs" :key="o.id" :href="o.link || null" target="_blank" rel="noopener" class="px-2 py-0.5 rounded-lg bg-white border border-emerald-300 text-emerald-800 text-[10px] font-bold hover:bg-emerald-50" :title="(o.proveedor || '') + ' · ' + (o.archivoNombre || '')">
-                  <i class="fa-solid fa-file-invoice-dollar mr-1"></i>OC {{ o.numero }}<span v-if="o.proveedor" class="font-normal"> · {{ o.proveedor }}</span> · {{ P.fmtCLP(o.precio) }}
-                  <button v-if="puedeEditar" @click.prevent.stop="P.quitarOCPedido(o)" class="ml-1 text-slate-400 hover:text-rose-600" title="Quitar del pedido"><i class="fa-solid fa-xmark"></i></button></a>
+                <span v-for="c in g.cots" :key="'c' + c.id" @click="P.verArchivos('Cotización' + (c.proveedor ? ' · ' + c.proveedor : ''), c.archivos)" class="cursor-pointer px-2 py-0.5 rounded-lg bg-white border border-violet-300 text-violet-800 text-[10px] font-bold hover:bg-violet-50" :data-cot="c.id">
+                  <i class="fa-solid fa-file-lines mr-1"></i>COT<span v-if="c.proveedor"> · {{ c.proveedor }}</span><span v-if="c.monto"> · {{ P.fmtCLP(c.monto) }}</span> <span class="font-normal">({{ (c.archivos || []).length }})</span>
+                  <button v-if="puedeEditar" @click.stop="P.borrarCotizacion(c)" class="ml-1 text-slate-400 hover:text-rose-600" title="Borrar cotización"><i class="fa-solid fa-xmark"></i></button></span>
+                <span v-for="o in g.ocs" :key="o.id" @click="P.verArchivos('OC ' + o.numero + (o.proveedor ? ' · ' + o.proveedor : ''), P.archivosOC(o))" class="cursor-pointer px-2 py-0.5 rounded-lg bg-white border border-emerald-300 text-emerald-800 text-[10px] font-bold hover:bg-emerald-50">
+                  <i class="fa-solid fa-file-invoice-dollar mr-1"></i>OC {{ o.numero }}<span v-if="o.proveedor" class="font-normal"> · {{ o.proveedor }}</span> · {{ P.fmtCLP(o.precio) }} <span class="font-normal">({{ P.archivosOC(o).length }})</span>
+                  <button v-if="puedeEditar" @click.stop="P.quitarOCPedido(o)" class="ml-1 text-slate-400 hover:text-rose-600" title="Quitar del pedido"><i class="fa-solid fa-xmark"></i></button></span>
                 <b v-if="g.ocs.length" class="text-emerald-800 text-xs" data-total-pedido>Total {{ P.fmtCLP(g.total) }}</b>
-                <button v-if="puedeEditar" @click="P.abrirDoc(g)" class="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold" :data-subir-oc="g.ref"><i class="fa-solid fa-file-arrow-up mr-1"></i>Subir OC</button>
+                <button v-if="puedeEditar" @click="P.abrirDoc(g, 'COTIZACION')" class="px-3 py-1 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-[11px] font-bold" :data-subir-cot="g.ref"><i class="fa-solid fa-file-arrow-up mr-1"></i>Cotización</button>
+                <button v-if="puedeEditar" @click="P.abrirDoc(g, 'OC')" class="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold" :data-subir-oc="g.ref"><i class="fa-solid fa-file-arrow-up mr-1"></i>OC</button>
                 <button v-if="g.tipo === 'REPORT'" @click="P.abrirReport(g.repId)" class="px-3 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-bold" :data-ver-report="g.repId"><i class="fa-solid fa-eye mr-1"></i>Ver report</button>
               </span>
             </div>
@@ -132,31 +136,54 @@ export default {
     </div>
   </div>
 
-  <!-- Subir OC al pedido (2026-12-09): queda en el módulo OC con el N° de pedido -->
+  <!-- Subir COTIZACIÓN u OC al pedido (2026-12-09): hasta 5 archivos cada una -->
   <div v-if="P.docForm.value" class="fixed inset-0 z-[70] bg-black/60 flex items-center justify-center p-3" @click.self="P.docForm.value = null" data-modal-oc>
     <div class="bg-white rounded-2xl w-full max-w-lg max-h-[92vh] overflow-auto">
-      <div class="px-4 py-3 bg-emerald-700 text-white flex items-center gap-2"><i class="fa-solid fa-file-invoice-dollar"></i><b>Subir OC · Pedido {{ P.docForm.value.ref }}</b><button @click="P.docForm.value = null" class="ml-auto text-xl" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button></div>
+      <div :class="['px-4 py-3 text-white flex items-center gap-2', P.docForm.value.tipo === 'OC' ? 'bg-emerald-700' : 'bg-violet-700']"><i :class="['fa-solid', P.TIPOS_DOC[P.docForm.value.tipo].i]"></i><b>{{ P.TIPOS_DOC[P.docForm.value.tipo].t }} · Pedido {{ P.docForm.value.ref }}</b><button @click="P.docForm.value = null" class="ml-auto text-xl" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button></div>
       <div class="p-4 space-y-3 text-xs">
-        <p class="text-slate-600"><b>AFI {{ P.docForm.value.afi }}</b> {{ P.docForm.value.equipo }} · {{ P.docForm.value.items.length }} repuesto(s). La OC queda también en el módulo <b>OC</b>, con el equipo y este N° de pedido.</p>
-        <label class="block border-2 border-dashed rounded-xl p-3 text-center cursor-pointer hover:bg-slate-50">
-          <input type="file" accept=".pdf,image/*" class="hidden" @change="P.subirArchivoDoc">
-          <span v-if="P.docForm.value.subiendo"><i class="fa-solid fa-spinner fa-spin mr-1"></i>Subiendo…</span>
-          <span v-else-if="P.docForm.value.archivoNombre" class="text-emerald-700 font-bold"><i class="fa-solid fa-file-circle-check mr-1"></i>{{ P.docForm.value.archivoNombre }} (cambiar)</span>
-          <span v-else class="font-bold text-slate-600"><i class="fa-solid fa-file-arrow-up mr-1"></i>Elegir documento de la OC (PDF o foto)</span>
-        </label>
+        <div class="grid grid-cols-2 gap-2">
+          <button v-for="(t, k) in P.TIPOS_DOC" :key="k" @click="P.docForm.value.tipo = k" :class="['py-2 rounded-xl border-2 font-black', P.docForm.value.tipo === k ? (k === 'OC' ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-violet-600 text-white border-violet-600') : 'bg-white text-slate-600 border-slate-200']"><i :class="['fa-solid mr-1', t.i]"></i>{{ t.t }}</button>
+        </div>
+        <p class="text-slate-600"><b>AFI {{ P.docForm.value.afi }}</b> {{ P.docForm.value.equipo }} · {{ P.docForm.value.items.length }} repuesto(s).<template v-if="P.docForm.value.tipo === 'OC'"> La OC queda también en el módulo <b>OC</b>, con el equipo y este N° de pedido.</template></p>
+        <div>
+          <span class="font-bold text-slate-600">Archivos (PDF o fotos) · {{ P.docForm.value.archivos.length }} de {{ P.MAX_ARCHIVOS_DOC }}</span>
+          <div class="grid grid-cols-5 gap-2 mt-1">
+            <div v-for="(a, i) in P.docForm.value.archivos" :key="a.url" class="relative border rounded-lg overflow-hidden h-16 bg-slate-50 flex items-center justify-center">
+              <img v-if="a.imagen" :src="a.url" class="w-full h-full object-cover"><span v-else class="text-[9px] font-bold text-slate-600 px-1 text-center break-all"><i class="fa-solid fa-file-pdf text-rose-600 text-lg block"></i>{{ a.nombre.slice(0, 18) }}</span>
+              <button @click="P.quitarArchivoDoc(i)" class="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-white/90 text-rose-600 text-[10px]" aria-label="Quitar"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <label v-if="P.docForm.value.archivos.length < P.MAX_ARCHIVOS_DOC" class="border-2 border-dashed rounded-lg h-16 flex flex-col items-center justify-center cursor-pointer hover:bg-slate-50 text-slate-500 font-bold">
+              <input type="file" accept=".pdf,image/*" multiple class="hidden" @change="P.subirArchivoDoc">
+              <i :class="['fa-solid', P.docForm.value.subiendo ? 'fa-spinner fa-spin' : 'fa-plus']"></i><span class="text-[9px]">{{ P.docForm.value.subiendo ? 'Subiendo' : 'Agregar' }}</span>
+            </label>
+          </div>
+        </div>
         <p v-if="P.docForm.value.leyendo" class="text-sky-700 font-bold"><i class="fa-solid fa-spinner fa-spin mr-1"></i>{{ P.docForm.value.leyendo }}</p>
-        <p v-else-if="P.docForm.value.leido && !P.docForm.value.leido.error" class="bg-sky-50 border border-sky-200 rounded-lg p-2 text-sky-900"><i class="fa-solid fa-wand-magic-sparkles mr-1"></i>Leído del documento: {{ [P.docForm.value.leido.numero && 'OC ' + P.docForm.value.leido.numero, P.docForm.value.leido.proveedor, P.docForm.value.leido.total ? 'total ' + P.fmtCLP(P.docForm.value.leido.total) : '', P.docForm.value.leido.neto ? 'neto ' + P.fmtCLP(P.docForm.value.leido.neto) : ''].filter(Boolean).join(' · ') || 'no se encontraron datos, complétalos a mano' }}. Revisa antes de guardar.</p>
+        <p v-else-if="P.docForm.value.leido && !P.docForm.value.leido.error" class="bg-sky-50 border border-sky-200 rounded-lg p-2 text-sky-900"><i class="fa-solid fa-wand-magic-sparkles mr-1"></i>Leído del documento: {{ [P.docForm.value.leido.numero && 'N° ' + P.docForm.value.leido.numero, P.docForm.value.leido.proveedor, P.docForm.value.leido.total ? 'total ' + P.fmtCLP(P.docForm.value.leido.total) : '', P.docForm.value.leido.neto ? 'neto ' + P.fmtCLP(P.docForm.value.leido.neto) : ''].filter(Boolean).join(' · ') || 'no se encontraron datos, complétalos a mano' }}. Revisa antes de guardar.</p>
         <p v-else-if="P.docForm.value.leido && P.docForm.value.leido.error" class="text-amber-700">No se pudo leer el documento ({{ P.docForm.value.leido.error }}). Completa los datos a mano.</p>
         <div class="grid grid-cols-2 gap-2">
-          <label class="block"><span class="font-bold text-slate-600">N° OC *</span><input v-model="P.docForm.value.numero" class="w-full p-2 border rounded-lg font-mono font-bold" placeholder="Ej: 4521"></label>
+          <label class="block"><span class="font-bold text-slate-600">{{ P.docForm.value.tipo === 'OC' ? 'N° OC *' : 'N° cotización' }}</span><input v-model="P.docForm.value.numero" class="w-full p-2 border rounded-lg font-mono font-bold" :placeholder="P.docForm.value.tipo === 'OC' ? 'Ej: 4521' : 'Opcional'"></label>
           <label class="block"><span class="font-bold text-slate-600">Fecha</span><input type="date" v-model="P.docForm.value.fecha" class="w-full p-2 border rounded-lg"></label>
           <label class="block col-span-2"><span class="font-bold text-slate-600">Proveedor</span><input v-model="P.docForm.value.proveedor" list="dl-prov-oc" class="w-full p-2 border rounded-lg uppercase" placeholder="Escribe o elige"><datalist id="dl-prov-oc"><option v-for="x in P.proveedoresOC.value" :key="x" :value="x"></option></datalist></label>
-          <label class="block col-span-2"><span class="font-bold text-slate-600">Monto comprado ($)</span><input v-model="P.docForm.value.precio" inputmode="numeric" class="w-full p-2 border rounded-lg font-mono font-bold text-base" placeholder="Ej: 350000"></label>
+          <label class="block col-span-2"><span class="font-bold text-slate-600">{{ P.docForm.value.tipo === 'OC' ? 'Monto comprado ($)' : 'Monto cotizado ($)' }}</span><input v-model="P.docForm.value.precio" inputmode="numeric" class="w-full p-2 border rounded-lg font-mono font-bold text-base" placeholder="Ej: 350000"></label>
           <label class="block col-span-2"><span class="font-bold text-slate-600">Descripción</span><textarea v-model="P.docForm.value.descripcion" rows="2" class="w-full p-2 border rounded-lg"></textarea></label>
         </div>
-        <label class="flex items-center gap-2 font-bold text-slate-700"><input type="checkbox" v-model="P.docForm.value.marcarPedido" class="w-4 h-4 accent-emerald-600">Marcar los repuestos pendientes de este pedido como "Pedido"</label>
-        <button @click="P.guardarDoc()" :disabled="P.docForm.value.guardando || P.docForm.value.subiendo" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black disabled:opacity-50"><i :class="['fa-solid mr-1', P.docForm.value.guardando ? 'fa-spinner fa-spin' : 'fa-floppy-disk']"></i>Guardar OC en el pedido</button>
+        <label v-if="P.docForm.value.tipo === 'OC'" class="flex items-center gap-2 font-bold text-slate-700"><input type="checkbox" v-model="P.docForm.value.marcarPedido" class="w-4 h-4 accent-emerald-600">Marcar los repuestos pendientes de este pedido como "Pedido"</label>
+        <button @click="P.guardarDoc()" :disabled="P.docForm.value.guardando || P.docForm.value.subiendo" :class="['w-full py-3 rounded-xl text-white font-black disabled:opacity-50', P.docForm.value.tipo === 'OC' ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-violet-600 hover:bg-violet-700']"><i :class="['fa-solid mr-1', P.docForm.value.guardando ? 'fa-spinner fa-spin' : 'fa-floppy-disk']"></i>Guardar {{ P.docForm.value.tipo === 'OC' ? 'OC' : 'cotización' }} en el pedido</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Archivos de una cotización / OC -->
+  <div v-if="P.docVer.value" class="fixed inset-0 z-[75] bg-black/70 flex items-center justify-center p-3" @click.self="P.docVer.value = null">
+    <div class="bg-white rounded-2xl w-full max-w-2xl p-4 space-y-3">
+      <div class="flex items-center"><b class="text-slate-800">{{ P.docVer.value.titulo }}</b><button @click="P.docVer.value = null" class="ml-auto text-xl text-slate-400" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button></div>
+      <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+        <a v-for="a in P.docVer.value.archivos" :key="a.url" :href="a.url" target="_blank" rel="noopener" class="border rounded-xl overflow-hidden hover:shadow">
+          <img v-if="a.imagen" :src="a.url" class="w-full h-32 object-cover"><div v-else class="h-32 flex flex-col items-center justify-center bg-slate-50"><i class="fa-solid fa-file-pdf text-rose-600 text-3xl"></i></div>
+          <div class="px-2 py-1 text-[11px] font-bold text-slate-700 truncate">{{ a.nombre }}</div></a>
+      </div>
+      <p v-if="!P.docVer.value.archivos.length" class="text-slate-400 text-sm">Sin archivos.</p>
     </div>
   </div>
 </section>`,
