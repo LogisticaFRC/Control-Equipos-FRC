@@ -181,19 +181,34 @@ const aMonto = (s) => Number(String(s || '').replace(/[.,](\d{3})/g, '$1').repla
 /** Datos de una ORDEN DE COMPRA desde su texto: N°, total, neto y proveedor (lo que se encuentre). */
 export const datosOCDeTexto = (txt) => {
   const t = sinTildes(txt);
-  const numero = (t.match(/ORDEN\s+DE\s+COMPRA[^0-9\n]{0,25}(\d{3,10})/) || t.match(/\bO\.?\s?C\.?\s*N?\s*[°º:#]?\s*(\d{3,10})/) || [])[1] || '';
+  const numero = (t.match(/ORDEN\s+DE\s+COMPRA[^0-9\n]{0,25}(\d{3,10})/) || t.match(/\bO\.?\s?C\.?\s*N?\s*[°º:#]?\s*(\d{3,10})/)
+    || t.match(/COTIZACION[^0-9\n]{0,15}(\d{2,10})/) || [])[1] || '';
   // TOTAL final (no SUBTOTAL / TOTAL NETO): se toma el mayor monto que aparece en líneas "TOTAL"
   const totales = [...t.matchAll(/(^|[^B])TOTAL(?!\s*NETO)[^0-9\n]{0,25}\$?\s*([\d.,]{4,})/g)].map(m => aMonto(m[2]));
   const neto = aMonto((t.match(/(?:VALOR\s+NETO|TOTAL\s+NETO|NETO|SUBTOTAL)[^0-9\n]{0,20}\$?\s*([\d.,]{4,})/) || [])[1]);
   const total = totales.length ? Math.max(...totales) : 0;
   const lineas = String(txt || '').split(/\n/).map(l => l.trim()).filter(Boolean);
   let proveedor = '';
-  const iProv = lineas.findIndex(l => /^(PROVEEDOR|SE[ÑN]OR(ES)?|RAZ[OÓ]N SOCIAL)\b/i.test(sinTildes(l)));
+  const PROV = /^(PROVEEDOR|SE[ÑN]OR\s*\(?(ES)?\)?|SR(ES)?\.?|RAZ[OÓ]N SOCIAL|CLIENTE PROVEEDOR)\s*[:.]?\s*/i;
+  const iProv = lineas.findIndex(l => /^(PROVEEDOR|SENOR|SR\b|SRES|RAZON SOCIAL)/.test(sinTildes(l)));
   if (iProv >= 0) {
-    const resto = lineas[iProv].replace(/^(PROVEEDOR|SE[ÑN]OR(ES)?|RAZ[OÓ]N SOCIAL)\s*[:.]?\s*/i, '').trim();
+    const resto = lineas[iProv].replace(PROV, '').trim();
     proveedor = (resto.length > 2 ? resto : (lineas[iProv + 1] || '')).replace(/\s{2,}.*/, '').slice(0, 60);
   }
-  return { numero, total, neto, proveedor: proveedor.toUpperCase() };
+  return { numero, total, neto, proveedor: proveedor.toUpperCase(), items: itemsDeTexto(txt) };
+};
+/** Líneas de detalle (ítems) de una cotización / OC: "descripción  cant  precio unit.  total" o "descripción  total". */
+export const itemsDeTexto = (txt) => {
+  const out = [];
+  const NO = /(SUB\s*TOTAL|TOTAL|NETO|I\.?V\.?A|DESCUENTO|EXENTO|RUT|FONO|TEL[EÉ]FONO|FECHA|P[AÁ]GINA|DIRECCI[OÓ]N|GIRO|CONDICI[OÓ]N|VENCIMIENTO)/i;
+  String(txt || '').split(/\n/).map(l => l.replace(/\s+/g, ' ').trim()).forEach(l => {
+    if (l.length < 6 || NO.test(sinTildes(l))) return;
+    let m = l.match(/^(?:\d{1,3}[.)]?\s+)?(.*?[A-Za-zÁÉÍÓÚÑáéíóúñ].*?)\s+(\d{1,4}(?:[.,]\d{1,2})?)\s+(?:UN|UND|UNID|C\/U|PZA|KIT|LT|LTS)?\s*\$?\s*([\d.]{3,}(?:,\d{1,2})?)\s+\$?\s*([\d.]{3,}(?:,\d{1,2})?)$/i);
+    if (m) { const total = aMonto(m[4]), unit = aMonto(m[3]); if (total >= 100) out.push({ descripcion: m[1].trim(), cantidad: Number(String(m[2]).replace(',', '.')) || 1, unitario: unit, total }); return; }
+    m = l.match(/^(?:\d{1,3}[.)]?\s+)?(.*?[A-Za-zÁÉÍÓÚÑáéíóúñ]{3,}.*?)\s+\$\s*([\d.]{4,}(?:,\d{1,2})?)$/);   // "descripción  $ 45.000"
+    if (m) { const total = aMonto(m[2]); if (total >= 100) out.push({ descripcion: m[1].trim(), cantidad: 1, unitario: total, total }); }
+  });
+  return out.slice(0, 40);
 };
 /** Lee una OC (PDF o foto): primero el texto del PDF (exacto y rápido); si es escaneado, OCR de las 2 primeras páginas. */
 export const leerDatosOC = async (file, onProgreso = () => {}) => {

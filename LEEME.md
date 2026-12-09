@@ -1494,3 +1494,6 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 
 ## 2026-12-09 · PEDIDA DE REPUESTOS: COTIZACIÓN y OC APARTE (5 ARCHIVOS CADA UNA)
 - Por pedido: botones "Cotización" y "OC". Cada documento admite hasta 5 archivos (PDF o fotos). Cotizaciones en bd_pedidos_docs (proveedor, monto cotizado, N°); OC en bd_oc (módulo OC) con archivos jsonb. Chips COT / OC en el título del grupo abren sus archivos. El total del pedido suma solo las OC. Requiere sql/pedido_oc.sql (actualizado). APP_VERSION '2026-12-09 pedida cotizacion y OC'.
+
+## 2026-12-09 · PEDIDA DE REPUESTOS: ÍTEMS CON PRECIO EN COTIZACIÓN / OC
+- La ventana de Cotización / OC lista los repuestos del pedido como ítems (✓ = se cotizó / compró a este proveedor) con cantidad y monto. Al subir el documento se leen sus líneas (descripción, cantidad, precio unitario, total): el precio va al repuesto que coincide; las líneas que no coinciden se agregan como ítems nuevos; los repuestos que no trae quedan sin ✓. El monto del documento = suma de ítems (o el total leído; editable). Se guardan en items (bd_pedidos_docs / bd_oc). En OC solo los ítems marcados pasan a "Pedido". Requiere sql/pedido_oc.sql (actualizado). APP_VERSION '2026-12-09 pedida items con precio'.

@@ -69,10 +69,10 @@ export default {
               <b class="text-slate-800">AFI {{ g.afi }}</b><span class="text-slate-500">{{ g.equipo }}</span>
               <span class="text-slate-500">· {{ g.items.length }} repuesto{{ g.items.length === 1 ? '' : 's' }} · {{ formatDateForDisplay(g.fecha) }}</span>
               <span class="ml-auto flex flex-wrap items-center gap-1.5">
-                <span v-for="c in g.cots" :key="'c' + c.id" @click="P.verArchivos('Cotización' + (c.proveedor ? ' · ' + c.proveedor : ''), c.archivos)" class="cursor-pointer px-2 py-0.5 rounded-lg bg-white border border-violet-300 text-violet-800 text-[10px] font-bold hover:bg-violet-50" :data-cot="c.id">
+                <span v-for="c in g.cots" :key="'c' + c.id" @click="P.verArchivos('Cotización' + (c.proveedor ? ' · ' + c.proveedor : ''), c.archivos, c.items)" class="cursor-pointer px-2 py-0.5 rounded-lg bg-white border border-violet-300 text-violet-800 text-[10px] font-bold hover:bg-violet-50" :data-cot="c.id">
                   <i class="fa-solid fa-file-lines mr-1"></i>COT<span v-if="c.proveedor"> · {{ c.proveedor }}</span><span v-if="c.monto"> · {{ P.fmtCLP(c.monto) }}</span> <span class="font-normal">({{ (c.archivos || []).length }})</span>
                   <button v-if="puedeEditar" @click.stop="P.borrarCotizacion(c)" class="ml-1 text-slate-400 hover:text-rose-600" title="Borrar cotización"><i class="fa-solid fa-xmark"></i></button></span>
-                <span v-for="o in g.ocs" :key="o.id" @click="P.verArchivos('OC ' + o.numero + (o.proveedor ? ' · ' + o.proveedor : ''), P.archivosOC(o))" class="cursor-pointer px-2 py-0.5 rounded-lg bg-white border border-emerald-300 text-emerald-800 text-[10px] font-bold hover:bg-emerald-50">
+                <span v-for="o in g.ocs" :key="o.id" @click="P.verArchivos('OC ' + o.numero + (o.proveedor ? ' · ' + o.proveedor : ''), P.archivosOC(o), o.raw && o.raw.items)" class="cursor-pointer px-2 py-0.5 rounded-lg bg-white border border-emerald-300 text-emerald-800 text-[10px] font-bold hover:bg-emerald-50">
                   <i class="fa-solid fa-file-invoice-dollar mr-1"></i>OC {{ o.numero }}<span v-if="o.proveedor" class="font-normal"> · {{ o.proveedor }}</span> · {{ P.fmtCLP(o.precio) }} <span class="font-normal">({{ P.archivosOC(o).length }})</span>
                   <button v-if="puedeEditar" @click.stop="P.quitarOCPedido(o)" class="ml-1 text-slate-400 hover:text-rose-600" title="Quitar del pedido"><i class="fa-solid fa-xmark"></i></button></span>
                 <b v-if="g.ocs.length" class="text-emerald-800 text-xs" data-total-pedido>Total {{ P.fmtCLP(g.total) }}</b>
@@ -161,14 +161,33 @@ export default {
         <p v-if="P.docForm.value.leyendo" class="text-sky-700 font-bold"><i class="fa-solid fa-spinner fa-spin mr-1"></i>{{ P.docForm.value.leyendo }}</p>
         <p v-else-if="P.docForm.value.leido && !P.docForm.value.leido.error" class="bg-sky-50 border border-sky-200 rounded-lg p-2 text-sky-900"><i class="fa-solid fa-wand-magic-sparkles mr-1"></i>Leído del documento: {{ [P.docForm.value.leido.numero && 'N° ' + P.docForm.value.leido.numero, P.docForm.value.leido.proveedor, P.docForm.value.leido.total ? 'total ' + P.fmtCLP(P.docForm.value.leido.total) : '', P.docForm.value.leido.neto ? 'neto ' + P.fmtCLP(P.docForm.value.leido.neto) : ''].filter(Boolean).join(' · ') || 'no se encontraron datos, complétalos a mano' }}. Revisa antes de guardar.</p>
         <p v-else-if="P.docForm.value.leido && P.docForm.value.leido.error" class="text-amber-700">No se pudo leer el documento ({{ P.docForm.value.leido.error }}). Completa los datos a mano.</p>
+        <!-- ÍTEMS: qué se cotizó / compró a este proveedor y a qué precio (se llenan solos al leer el documento) -->
+        <div class="border rounded-xl overflow-hidden" data-lineas>
+          <div class="px-3 py-2 bg-slate-50 flex items-center gap-2"><b class="text-slate-700">Ítems {{ P.docForm.value.tipo === 'OC' ? 'comprados' : 'cotizados' }} a este proveedor</b>
+            <span class="text-slate-400">· marca los que van en este documento</span>
+            <button @click="P.agregarLinea(P.docForm.value)" class="ml-auto text-[11px] font-bold text-emerald-700"><i class="fa-solid fa-plus mr-1"></i>Ítem</button></div>
+          <div v-for="(l, i) in P.docForm.value.lineas" :key="i" :class="['flex items-center gap-2 px-3 py-1.5 border-t', l.sel ? '' : 'opacity-50']">
+            <input type="checkbox" v-model="l.sel" @change="P.recalcularMonto(P.docForm.value)" class="w-4 h-4 accent-emerald-600 shrink-0">
+            <div class="flex-1 min-w-0">
+              <input v-model="l.descripcion" class="w-full p-1 border rounded text-[11px] font-bold" placeholder="Descripción del ítem">
+              <span v-if="l.origen === 'DOC'" class="text-[9px] font-bold text-sky-700">leído del documento</span>
+              <span v-else-if="l.leido" class="text-[9px] text-sky-700" :title="l.leido">precio leído: "{{ l.leido.slice(0, 30) }}"</span>
+            </div>
+            <input v-model="l.cantidad" inputmode="decimal" class="w-12 p-1 border rounded text-[11px] text-center" title="Cantidad">
+            <input v-model="l.monto" @input="P.recalcularMonto(P.docForm.value)" inputmode="numeric" class="w-24 p-1 border rounded text-[11px] font-mono font-bold text-right" placeholder="$ total">
+            <button v-if="l.origen !== 'PEDIDO'" @click="P.quitarLinea(P.docForm.value, i)" class="text-slate-300 hover:text-rose-600" aria-label="Quitar"><i class="fa-solid fa-xmark"></i></button>
+            <span v-else class="w-3"></span>
+          </div>
+          <div class="px-3 py-1.5 border-t bg-slate-50 text-right font-bold text-slate-700">Suma ítems: {{ P.fmtCLP(P.totalLineas(P.docForm.value)) }}<span v-if="P.docForm.value.leido && P.docForm.value.leido.total" class="text-slate-500 font-normal"> · total del documento {{ P.fmtCLP(P.docForm.value.leido.total) }}</span></div>
+        </div>
         <div class="grid grid-cols-2 gap-2">
           <label class="block"><span class="font-bold text-slate-600">{{ P.docForm.value.tipo === 'OC' ? 'N° OC *' : 'N° cotización' }}</span><input v-model="P.docForm.value.numero" class="w-full p-2 border rounded-lg font-mono font-bold" :placeholder="P.docForm.value.tipo === 'OC' ? 'Ej: 4521' : 'Opcional'"></label>
           <label class="block"><span class="font-bold text-slate-600">Fecha</span><input type="date" v-model="P.docForm.value.fecha" class="w-full p-2 border rounded-lg"></label>
           <label class="block col-span-2"><span class="font-bold text-slate-600">Proveedor</span><input v-model="P.docForm.value.proveedor" list="dl-prov-oc" class="w-full p-2 border rounded-lg uppercase" placeholder="Escribe o elige"><datalist id="dl-prov-oc"><option v-for="x in P.proveedoresOC.value" :key="x" :value="x"></option></datalist></label>
-          <label class="block col-span-2"><span class="font-bold text-slate-600">{{ P.docForm.value.tipo === 'OC' ? 'Monto comprado ($)' : 'Monto cotizado ($)' }}</span><input v-model="P.docForm.value.precio" inputmode="numeric" class="w-full p-2 border rounded-lg font-mono font-bold text-base" placeholder="Ej: 350000"></label>
+          <label class="block col-span-2"><span class="font-bold text-slate-600">{{ P.docForm.value.tipo === 'OC' ? 'Monto comprado ($)' : 'Monto cotizado ($)' }}</span><input v-model="P.docForm.value.precio" @input="P.docForm.value.precioManual = true" inputmode="numeric" class="w-full p-2 border rounded-lg font-mono font-bold text-base" placeholder="Ej: 350000"></label>
           <label class="block col-span-2"><span class="font-bold text-slate-600">Descripción</span><textarea v-model="P.docForm.value.descripcion" rows="2" class="w-full p-2 border rounded-lg"></textarea></label>
         </div>
-        <label v-if="P.docForm.value.tipo === 'OC'" class="flex items-center gap-2 font-bold text-slate-700"><input type="checkbox" v-model="P.docForm.value.marcarPedido" class="w-4 h-4 accent-emerald-600">Marcar los repuestos pendientes de este pedido como "Pedido"</label>
+        <label v-if="P.docForm.value.tipo === 'OC'" class="flex items-center gap-2 font-bold text-slate-700"><input type="checkbox" v-model="P.docForm.value.marcarPedido" class="w-4 h-4 accent-emerald-600">Marcar como "Pedido" los repuestos marcados en esta OC</label>
         <button @click="P.guardarDoc()" :disabled="P.docForm.value.guardando || P.docForm.value.subiendo" :class="['w-full py-3 rounded-xl text-white font-black disabled:opacity-50', P.docForm.value.tipo === 'OC' ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-violet-600 hover:bg-violet-700']"><i :class="['fa-solid mr-1', P.docForm.value.guardando ? 'fa-spinner fa-spin' : 'fa-floppy-disk']"></i>Guardar {{ P.docForm.value.tipo === 'OC' ? 'OC' : 'cotización' }} en el pedido</button>
       </div>
     </div>
@@ -184,6 +203,10 @@ export default {
           <div class="px-2 py-1 text-[11px] font-bold text-slate-700 truncate">{{ a.nombre }}</div></a>
       </div>
       <p v-if="!P.docVer.value.archivos.length" class="text-slate-400 text-sm">Sin archivos.</p>
+      <div v-if="(P.docVer.value.items || []).length" class="border rounded-xl overflow-hidden text-xs">
+        <div v-for="(it, i) in P.docVer.value.items" :key="i" class="flex gap-2 px-3 py-1.5 border-b last:border-0"><span class="flex-1 font-bold text-slate-700">{{ it.descripcion }}</span><span class="text-slate-500">x{{ it.cantidad }}</span><b class="font-mono w-24 text-right">{{ it.monto ? P.fmtCLP(it.monto) : '—' }}</b></div>
+        <div class="px-3 py-1.5 bg-slate-50 text-right font-black">Total ítems {{ P.fmtCLP(P.docVer.value.items.reduce((s, x) => s + (Number(x.monto) || 0), 0)) }}</div>
+      </div>
     </div>
   </div>
 </section>`,

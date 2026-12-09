@@ -32,3 +32,7 @@ create policy pdocs_ins on public.bd_pedidos_docs for insert to authenticated wi
 create policy pdocs_upd on public.bd_pedidos_docs for update to authenticated using (public.frc_es_miembro()) with check (public.frc_es_miembro());
 create policy pdocs_del on public.bd_pedidos_docs for delete to authenticated using (public.frc_es_miembro());
 grant select, insert, update, delete on public.bd_pedidos_docs to authenticated;
+
+-- 2026-12-09: ítems de cada cotización / OC (descripción, cantidad, precio) — se llenan leyendo el documento
+alter table public.bd_pedidos_docs add column if not exists items jsonb;
+alter table public.bd_oc add column if not exists items jsonb;
