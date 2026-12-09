@@ -34,6 +34,8 @@ const descEquipo = (afi, guardado) => { const e = buscarEquipoPorAfi(afi); retur
 /** Lista unificada (más nuevos primero). */
 export const pedidosTodos = computed(() => {
   const taller = dbProblemas.value.filter(h => h.necesita_repuesto && h.estado !== 'RECHAZADO').map(h => ({
+    // 2026-12-09: ámbito NAVES = hallazgo de un equipo del taller (programa de reparación) · TERRENO = falla de OT Terreno
+    ambito: h.reparacion_id != null ? 'NAVES' : 'TERRENO',
     key: 'T' + h.id, origen: 'TALLER', id: h.id, afi: h.afi, equipo: descEquipo(h.afi), fecha: String(h.created_at || '').slice(0, 10),
     descripcion: [h.repuesto, h.cantidad ? '(' + h.cantidad + ')' : '', h.codigo_repuesto ? '· Cód. ' + h.codigo_repuesto : '', h.serie_motor ? '· Serie motor ' + h.serie_motor : ''].filter(Boolean).join(' '), detalle: h.descripcion,
     fotos: Array.isArray(h.fotos) && h.fotos.length ? h.fotos : h.foto_url ? [h.foto_url] : [], solicitante: h.reportado_por || '',
@@ -41,6 +43,7 @@ export const pedidosTodos = computed(() => {
     estado: h.repuesto_estado || 'PENDIENTE', fecha_aprox: h.fecha_aprox_repuesto || '', nota: h.nota_admin || '', raw: h
   }));
   const otros = dbPedidos.value.map(p => ({
+    ambito: 'TERRENO',   // pedidos hechos desde la app (CRTG / terreno)
     key: 'P' + p.id, origen: p.origen || 'CRTG', id: p.id, afi: p.afi, equipo: descEquipo(p.afi, p.equipo), fecha: p.fecha,
     descripcion: p.descripcion, detalle: '', fotos: Array.isArray(p.fotos) ? p.fotos : [], solicitante: p.solicitante || p.usuario || '', lugar: '',
     estado: p.estado || 'PENDIENTE', fecha_aprox: p.fecha_aprox || '', nota: p.nota || '', raw: p
@@ -50,16 +53,20 @@ export const pedidosTodos = computed(() => {
 const actualizarAviso = () => { pedidosPendientes.value = pedidosTodos.value.filter(p => p.estado === 'PENDIENTE').length; };
 
 // ---------- Filtros ----------
-export const filtroPedidos = ref({ origen: '', estado: 'ABIERTOS', texto: '' });
+export const filtroPedidos = ref({ ambito: 'NAVES', origen: '', estado: 'ABIERTOS', texto: '' });
+/** Naves (programa de reparación) vs Terreno · 2026-12-09 */
+export const AMBITOS = { NAVES: { t: 'Naves · Programa de reparación', i: 'fa-warehouse', c: 'amber' }, TERRENO: { t: 'Terreno', i: 'fa-truck-pickup', c: 'sky' } };
+export const pedidosAmbito = computed(() => pedidosTodos.value.filter(p => !filtroPedidos.value.ambito || p.ambito === filtroPedidos.value.ambito));
+export const abiertosAmbito = (a) => pedidosTodos.value.filter(p => (!a || p.ambito === a) && ['PENDIENTE', 'PEDIDO'].includes(p.estado)).length;
 export const pedidosFiltrados = computed(() => {
   const f = filtroPedidos.value, q = String(f.texto || '').trim().toUpperCase();
-  return pedidosTodos.value.filter(p =>
+  return pedidosAmbito.value.filter(p =>
     (!f.origen || p.origen === f.origen) &&
     (!f.estado || (f.estado === 'ABIERTOS' ? ['PENDIENTE', 'PEDIDO'].includes(p.estado) : p.estado === f.estado)) &&
     (!q || [p.afi, p.equipo, p.descripcion, p.detalle, p.solicitante, p.nota].join(' ').toUpperCase().includes(q)));
 });
 export const resumenPedidos = computed(() => {
-  const l = pedidosTodos.value; const c = (e) => l.filter(p => p.estado === e).length;
+  const l = pedidosAmbito.value; const c = (e) => l.filter(p => p.estado === e).length;
   return { total: l.length, PENDIENTE: c('PENDIENTE'), PEDIDO: c('PEDIDO'), RECIBIDO: c('RECIBIDO'), RECHAZADO: c('RECHAZADO') };
 });
 

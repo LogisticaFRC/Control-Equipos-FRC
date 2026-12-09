@@ -1480,3 +1480,6 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 ## 2026-12-09 · % PROGRAMA DE REPARACIÓN UNIFICADO (TALLER = PROGRAMA = COMPITE)
 - Regla única: reparado = ✓ del programa (el SQL pone el ✓ a los que ya salieron LISTOS del taller y COMPITE también cuenta el LISTO). Reparación cuenta todos los equipos del programa, camionetas incluidas; Mantención sigue sin camionetas. COMPITE promedia si hay varios programas vigentes.
 - Requiere sql/compite_reparacion.sql. APP_VERSION '2026-12-09 % reparación unificado'.
+
+## 2026-12-09 · PEDIDA DE REPUESTOS: NAVES vs TERRENO
+- Repuestos y compras → Pedida de repuestos: pestañas Naves · Programa de reparación (hallazgos de equipos del taller, con reparacion_id) / Terreno (fallas de OT Terreno + pedidos desde la app, CRTG) / Todos, con cuántos abiertos tiene cada una; los contadores y la tabla son del ámbito elegido. APP_VERSION '2026-12-09 pedida naves vs terreno'.

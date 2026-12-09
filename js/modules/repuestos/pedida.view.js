@@ -16,9 +16,22 @@ export default {
     <div class="flex flex-wrap justify-between items-center gap-3">
       <div>
         <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2"><i class="fa-solid fa-cart-flatbed text-orange-500"></i> PEDIDA DE REPUESTOS</h2>
-        <p class="text-xs text-slate-500 mt-1">Lo que piden el <b>taller</b> (Programa de Reparación) y el personal de <b>CRTG</b> desde la app. Cambia el estado, la fecha aproximada de llegada y deja una nota: el que pidió lo ve en su celular.</p>
+        <p class="text-xs text-slate-500 mt-1">Separado en <b>Naves</b> (equipos del Programa de Reparación en el taller) y <b>Terreno</b> (OT Terreno y pedidos desde la app, como CRTG). Cambia el estado, la fecha aproximada de llegada y deja una nota: el que pidió lo ve en su celular.</p>
       </div>
       <button @click="P.cargarPedidos" :disabled="P.cargandoPedidos.value" class="px-3 py-2 rounded-lg border text-xs font-bold text-slate-600 hover:bg-slate-50"><i :class="['fa-solid mr-1', P.cargandoPedidos.value ? 'fa-spinner fa-spin' : 'fa-rotate']"></i>Actualizar</button>
+    </div>
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2" data-ambitos>
+      <button v-for="(a, k) in P.AMBITOS" :key="k" @click="P.filtroPedidos.value.ambito = k" :data-ambito="k"
+        :class="['rounded-xl border-2 p-3 text-left flex items-center gap-3', P.filtroPedidos.value.ambito === k ? (k === 'NAVES' ? 'border-amber-500 bg-amber-50' : 'border-sky-500 bg-sky-50') : 'border-slate-200 bg-white hover:bg-slate-50']">
+        <span :class="['w-10 h-10 rounded-lg flex items-center justify-center text-lg', k === 'NAVES' ? 'bg-amber-100 text-amber-700' : 'bg-sky-100 text-sky-700']"><i :class="['fa-solid', a.i]"></i></span>
+        <span class="flex-1"><b class="block text-sm text-slate-800">{{ a.t }}</b><span class="text-[11px] text-slate-500">{{ k === 'NAVES' ? 'Hallazgos de equipos en el taller' : 'OT Terreno y pedidos desde la app' }}</span></span>
+        <span class="text-right"><b class="block text-xl text-slate-800">{{ P.abiertosAmbito(k) }}</b><span class="text-[10px] text-slate-500">abiertos</span></span>
+      </button>
+      <button @click="P.filtroPedidos.value.ambito = ''" :class="['rounded-xl border-2 p-3 text-left flex items-center gap-3', !P.filtroPedidos.value.ambito ? 'border-slate-700 bg-slate-50' : 'border-slate-200 bg-white hover:bg-slate-50']">
+        <span class="w-10 h-10 rounded-lg flex items-center justify-center text-lg bg-slate-100 text-slate-600"><i class="fa-solid fa-layer-group"></i></span>
+        <span class="flex-1"><b class="block text-sm text-slate-800">Todos</b><span class="text-[11px] text-slate-500">Naves y terreno juntos</span></span>
+        <span class="text-right"><b class="block text-xl text-slate-800">{{ P.abiertosAmbito('') }}</b><span class="text-[10px] text-slate-500">abiertos</span></span>
+      </button>
     </div>
     <div v-if="P.faltaSqlPedidos.value" class="bg-amber-50 border border-amber-300 text-amber-900 rounded-lg p-3 text-xs">Para los pedidos de CRTG falta ejecutar <b>sql/crtg.sql</b> en Supabase.</div>
     <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center text-xs">
@@ -46,7 +59,8 @@ export default {
       <tbody class="divide-y">
         <tr v-for="p in P.pedidosFiltrados.value" :key="p.key" class="align-top hover:bg-slate-50">
           <td class="p-2.5 whitespace-nowrap">
-            <span v-if="p.origen === 'TALLER'" class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-bold"><i class="fa-solid fa-warehouse mr-1"></i>TALLER<span v-if="p.lugar"> · {{ p.lugar }}</span></span>
+            <span v-if="p.origen === 'TALLER' && p.ambito === 'NAVES'" class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-bold"><i class="fa-solid fa-warehouse mr-1"></i>NAVES<span v-if="p.lugar"> · {{ p.lugar }}</span></span>
+            <span v-else-if="p.origen === 'TALLER'" class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-900 border border-sky-300 text-[10px] font-bold"><i class="fa-solid fa-truck-pickup mr-1"></i>TERRENO<span v-if="p.lugar"> · {{ p.lugar }}</span></span>
             <span v-else class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 text-blue-900 border border-blue-200 text-[10px] font-bold"><img src="icons/logo-crtg.png" class="h-3.5">{{ p.origen }}</span>
           </td>
           <td class="p-2.5 font-mono whitespace-nowrap">{{ formatDateForDisplay(p.fecha) }}</td>
