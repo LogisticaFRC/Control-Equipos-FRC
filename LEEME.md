@@ -1525,3 +1525,6 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 ## 2026-12-09 · PEDIDA: EDITAR COTIZACIÓN / OC · CANTIDAD × UNITARIO
 - Lápiz en cada chip COT / OC: abre la misma ventana con sus datos, ítems y archivos; al guardar se actualiza (bd_pedidos_docs / bd_oc), sin duplicar.
 - Ítems: Cant. × P. unitario = Total del ítem (se calcula solo); el total del documento suma los ítems con ✓. Al leer el documento, si solo se encuentra un monto se toma como total y el unitario = total ÷ cantidad. APP_VERSION '2026-12-09 editar cotizacion OC'.
+
+## 2026-12-09 · PEDIDA: CERRAR PEDIDO
+- Botón "Cerrar pedido" (cuando tiene cotización u OC): queda CERRADO (quién y cuándo) y sus cotizaciones y OC ya no se pueden editar, quitar, borrar ni subir otras. Solo el Admin general ve "Reabrir" y puede editarlas. Protegido también en la base (políticas restrictivas en bd_pedidos_docs y bd_oc, también desde el módulo OC). Requiere sql/pedido_cierre.sql. APP_VERSION '2026-12-09 cerrar pedido'.

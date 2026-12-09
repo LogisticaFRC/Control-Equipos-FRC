@@ -7,7 +7,7 @@
 // Operaciones cambia el estado (Pendiente → Pedido → Recibido / Rechazado), la fecha aprox. de llegada y una nota.
 // =====================================================================
 import { supabaseClient, sb, errMsg, subirArchivoStorage } from '../../core/supabase.js';
-import { buscarEquipoPorAfi, soloEditor, usuarioActivo } from '../../core/store.js';
+import { buscarEquipoPorAfi, soloEditor, usuarioActivo, esAdminGeneral } from '../../core/store.js';
 import { dbProblemas, cargarProblemas } from '../taller/taller.service.js';
 import { pedidosPendientes } from '../../core/avisos-taller.js';
 import { ESTADOS_PEDIDO } from '../mecanicos/crtg.service.js';
@@ -41,6 +41,7 @@ export const folioLev = ref({});   // id report OT Terreno → folio OTT
 export const folioOT = ref({});    // id OT → folio
 export const dbOCPedidos = ref([]);
 export const dbCotizaciones = ref([]);   // bd_pedidos_docs (tipo COTIZACION)
+export const dbCierres = ref({});         // pedido_ref → { cerrado_por, cerrado_at } (bd_pedidos_cierre) · 2026-12-09
 export const faltaSqlOCPedido = ref(false);
 const cargarRefs = async () => {
   const levIds = [...new Set(dbProblemas.value.filter(h => h.intervencion_id != null).map(h => h.intervencion_id))];
@@ -53,6 +54,8 @@ const cargarRefs = async () => {
     sb(supabaseClient.from('bd_oc').select('*').not('pedido_ref', 'is', null).order('fecha', { ascending: false }))
       .then(d => { dbOCPedidos.value = (d || []).map(r => ({ ...mapOC(r), raw: r })); faltaSqlOCPedido.value = false; })
       .catch(err => { faltaSqlOCPedido.value = /pedido_ref/i.test(errMsg(err)); }),
+    sb(supabaseClient.from('bd_pedidos_cierre').select('*'))
+      .then(d => { dbCierres.value = Object.fromEntries((d || []).map(r => [r.pedido_ref, r])); }).catch(() => { dbCierres.value = {}; }),
     sb(supabaseClient.from('bd_pedidos_docs').select('*').order('id', { ascending: false }))
       .then(d => { dbCotizaciones.value = (d || []).filter(x => x.tipo === 'COTIZACION'); }).catch(() => { dbCotizaciones.value = []; }),
     sb(supabaseClient.from('bd_oc').select('proveedor').limit(2000))
@@ -123,6 +126,7 @@ export const MAX_ARCHIVOS_DOC = 5;
 export const TIPOS_DOC = { COTIZACION: { t: 'Cotización', i: 'fa-file-lines' }, OC: { t: 'Orden de compra (OC)', i: 'fa-file-invoice-dollar' } };
 export const docForm = ref(null);
 export const abrirDoc = (g, tipo = 'OC') => {
+  if (bloqueado(g.ref)) return;
   docForm.value = { tipo, ref: g.ref, afi: g.afi, equipo: g.equipo, numero: '', proveedor: '', fecha: new Date().toISOString().slice(0, 10), precio: '',
     descripcion: `Pedida de repuestos ${g.ref}: ` + g.items.map(p => p.descripcion).join(' · '), archivos: [],
     marcarPedido: true, items: g.items, leyendo: '', leido: null, subiendo: false, guardando: false, precioManual: false, verIdx: 0,
@@ -138,6 +142,7 @@ export const calcLinea = (f, l) => {
 };
 /** EDITAR una cotización / OC ya subida: abre la misma ventana con sus datos, ítems y archivos. */
 export const editarDoc = (g, tipo, reg) => {
+  if (bloqueado(g.ref)) return;
   abrirDoc(g, tipo);
   const f = docForm.value, r = tipo === 'OC' ? (reg.raw || reg) : reg;
   Object.assign(f, { id: r.id, numero: (tipo === 'OC' ? r.numero_oc : r.numero) || '', proveedor: r.proveedor || '', fecha: String(r.fecha || '').slice(0, 10) || f.fecha,
@@ -240,6 +245,7 @@ export const subirArchivoDoc = async (e) => {
 export const quitarArchivoDoc = (i) => { if (docForm.value) { docForm.value.archivos.splice(i, 1); docForm.value.verIdx = 0; } };
 export const guardarDoc = async () => {
   const f = docForm.value; if (!f || !soloEditor()) return;
+  if (bloqueado(f.ref)) return;
   const numero = String(f.numero || '').replace(/^\s*(O\.?\s*C\.?)\s*[-:#]?\s*/i, '').trim();
   if (f.tipo === 'OC' && !numero) return alert('Escribe el N° de OC.');
   if (!f.archivos.length) return alert('Sube al menos un archivo (PDF o foto).');
@@ -292,14 +298,36 @@ export const resumenGrupo = async (g) => {
   catch (err) { alert('No se pudo generar el resumen: ' + errMsg(err)); }
   finally { generandoResumen.value = ''; }
 };
+// ---------- CERRAR PEDIDO (2026-12-09) ----------
+// Pedido cerrado = listo: sus cotizaciones y OC ya no se pueden editar, quitar ni borrar ni subir otras.
+// Solo el Admin general lo puede REABRIR (y la base de datos también lo protege: sql/pedido_cierre.sql).
+export const cierreDe = (ref) => dbCierres.value[ref] || null;
+export const pedidoCerrado = (ref) => Boolean(cierreDe(ref));
+const bloqueado = (ref) => { if (pedidoCerrado(ref) && !esAdminGeneral.value) { alert(`El pedido ${ref} está CERRADO. Solo el Admin general lo puede reabrir.`); return true; } return false; };
+export const cerrarPedido = async (g) => {
+  if (!soloEditor()) return;
+  if (!confirm(`¿Cerrar el pedido ${g.ref}?\nSus cotizaciones y OC quedan bloqueadas (no se pueden editar ni borrar). Solo el Admin general lo puede reabrir.`)) return;
+  try {
+    await sb(supabaseClient.from('bd_pedidos_cierre').upsert([{ pedido_ref: g.ref, afi: g.afi, cerrado_por: usuarioActivo.value?.nombre || usuarioActivo.value?.usuario || '', cerrado_at: new Date().toISOString() }], { onConflict: 'pedido_ref' }));
+    await cargarRefs();
+  } catch (err) { alert(/bd_pedidos_cierre|schema cache/i.test(errMsg(err)) ? 'Falta ejecutar sql/pedido_cierre.sql en Supabase.' : 'No se pudo cerrar: ' + errMsg(err)); }
+};
+export const reabrirPedido = async (g) => {
+  if (!esAdminGeneral.value) return alert('Solo el Admin general puede reabrir un pedido.');
+  if (!confirm(`¿Reabrir el pedido ${g.ref}? Sus cotizaciones y OC se podrán volver a editar.`)) return;
+  try { await sb(supabaseClient.from('bd_pedidos_cierre').delete().eq('pedido_ref', g.ref)); await cargarRefs(); }
+  catch (err) { alert('No se pudo reabrir: ' + errMsg(err)); }
+};
 /** Saca la OC del pedido (la OC sigue en el módulo OC). */
 export const quitarOCPedido = async (oc) => {
+  if (bloqueado(oc.pedidoRef)) return;
   if (!soloEditor() || !confirm(`¿Quitar la OC N° ${oc.numero} de este pedido? (sigue registrada en el módulo OC)`)) return;
   try { await sb(supabaseClient.from('bd_oc').update({ pedido_ref: null }).eq('id', oc.id)); await cargarRefs(); }
   catch (err) { alert('No se pudo quitar: ' + errMsg(err)); }
 };
 /** Borra una cotización del pedido. */
 export const borrarCotizacion = async (c) => {
+  if (bloqueado(c.pedido_ref)) return;
   if (!soloEditor() || !confirm(`¿Borrar la cotización${c.proveedor ? ' de ' + c.proveedor : ''}?`)) return;
   try { await sb(supabaseClient.from('bd_pedidos_docs').delete().eq('id', c.id)); await cargarRefs(); }
   catch (err) { alert('No se pudo borrar: ' + errMsg(err)); }
