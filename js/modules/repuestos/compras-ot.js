@@ -51,8 +51,9 @@ export const archivosDe = (d) => (Array.isArray(d.archivos) && d.archivos.length
 // ---------------------------------------------------------------------
 // HTML del resumen (A4 vertical, formato FRC)
 // ---------------------------------------------------------------------
-const th = 'background:#0f7a3d;color:#fff;font-size:10px;padding:5px 6px;text-align:left;border:1px solid #0b5e2f';
-const td = 'font-size:10.5px;padding:5px 6px;border:1px solid #cbd5e1;vertical-align:top';
+// html2canvas dibuja el texto unos px más abajo: menos espacio arriba y más abajo para que quede centrado en la celda
+const th = 'background:#0f7a3d;color:#fff;font-size:10px;padding:4px 6px 7px;text-align:left;border:1px solid #0b5e2f;vertical-align:middle';
+const td = 'font-size:10.5px;padding:2px 6px 8px;border:1px solid #cbd5e1;vertical-align:middle';
 const links = (arch) => arch.map((a, i) => `<a data-href="${esc(a.url)}" style="color:#1d4ed8;text-decoration:underline;font-weight:bold;margin-right:8px">${esc(a.nombre || 'Documento ' + (i + 1))}</a>`).join('') || '—';
 const tablaItems = (items) => (items && items.length ? `<table style="width:100%;border-collapse:collapse;margin-top:4px"><tr><th style="${th}">Ítem</th><th style="${th};width:50px">Cant.</th><th style="${th};width:90px">Unitario</th><th style="${th};width:95px">Monto</th><th style="${th};width:80px">Origen</th></tr>`
   + items.map(it => `<tr><td style="${td}">${esc(it.descripcion)}</td><td style="${td};text-align:center">${esc(it.cantidad || 1)}</td><td style="${td};text-align:right">${it.unitario ? fmtCLP(it.unitario) : '—'}</td><td style="${td};text-align:right;font-weight:bold">${it.monto ? fmtCLP(it.monto) : '—'}</td><td style="${td};font-size:9px">${it.pedido_key || it.problema_id ? 'Pedido de la OT' : '<b style="color:#b45309">Añadido</b>'}</td></tr>`).join('')
@@ -63,11 +64,11 @@ export const htmlResumen = (ot, d, logo = '') => {
   const equipo = [e.tipo, e.marca, e.modelo].filter(Boolean).join(' ') || ot.equipo || '';
   const nombreOT = ot.tipo === 'OTT' ? `OT TERRENO OTT-${ot.folio}` : `OT N° ${ot.folio}`;
   const agregados = d.ocs.flatMap(o => (o.raw.items || []).filter(it => !it.pedido_key && !it.problema_id).map(it => ({ ...it, oc: o.numero, proveedor: o.proveedor })));
-  return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{font-family:Arial,Helvetica,sans-serif;color:#0f172a;margin:0;padding:0;width:770px}h2{font-size:13px;margin:14px 0 4px;color:#0f7a3d;border-bottom:2px solid #0f7a3d;padding-bottom:2px}</style></head><body>
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{font-family:Arial,Helvetica,sans-serif;color:#0f172a;margin:0;padding:0;width:770px}h2{font-size:13px;margin:14px 0 5px;color:#0f7a3d;border-bottom:2px solid #0f7a3d;padding-bottom:7px;line-height:1.1}td,th{line-height:1.2}</style></head><body>
 <table style="width:100%;border-collapse:collapse;border:2px solid #0f172a"><tr>
-<td style="width:150px;padding:8px;border-right:1px solid #0f172a;text-align:center">${logo ? `<img src="${logo}" style="width:120px;height:auto">` : '<b style="font-size:20px">FRC</b>'}</td>
-<td style="padding:8px;text-align:center"><div style="font-size:17px;font-weight:900;color:#0f7a3d">RESUMEN DE COMPRAS</div><div style="font-size:12px;font-weight:bold;margin-top:3px">${esc(nombreOT)} · Pedido ${esc(d.refs.join(' / '))}</div></td>
-<td style="width:170px;padding:6px 8px;border-left:1px solid #0f172a;font-size:10px;line-height:1.6"><b>Fecha:</b> ${fecha(new Date().toISOString())}<br><b>AFI:</b> ${esc(ot.afi)}<br><b>Equipo:</b> ${esc(equipo)}</td>
+<td style="width:150px;padding:4px 8px 12px;border-right:1px solid #0f172a;text-align:center;vertical-align:middle">${logo ? `<img src="${logo}" style="width:120px;height:auto">` : '<b style="font-size:20px">FRC</b>'}</td>
+<td style="padding:4px 8px 12px;text-align:center;vertical-align:middle"><div style="font-size:17px;font-weight:900;color:#0f7a3d">RESUMEN DE COMPRAS</div><div style="font-size:12px;font-weight:bold;margin-top:3px">${esc(nombreOT)} · Pedido ${esc(d.refs.join(' / '))}</div></td>
+<td style="width:170px;padding:2px 8px 9px;border-left:1px solid #0f172a;font-size:10px;line-height:1.6;vertical-align:middle"><b>Fecha:</b> ${fecha(new Date().toISOString())}<br><b>AFI:</b> ${esc(ot.afi)}<br><b>Equipo:</b> ${esc(equipo)}</td>
 </tr></table>
 <table style="width:100%;border-collapse:collapse;margin-top:8px"><tr>
 <td style="${td};background:#ecfdf5;text-align:center"><div style="font-size:9px;color:#047857;font-weight:bold">TOTAL COMPRADO (OC)</div><div style="font-size:18px;font-weight:900;color:#065f46">${fmtCLP(d.total)}</div></td>
@@ -80,9 +81,9 @@ ${d.repuestos.length ? `<table style="width:100%;border-collapse:collapse"><tr><
   + d.repuestos.map((h, i) => `<tr><td style="${td};text-align:center">${i + 1}</td><td style="${td}"><b>${esc(h.repuesto || h.descripcion)}</b>${h.descripcion && h.repuesto ? `<div style="font-size:9px;color:#64748b">${esc(h.descripcion)}</div>` : ''}</td><td style="${td};text-align:center">${esc(h.cantidad || '')}</td><td style="${td}">${esc(h.repuesto_estado || 'PENDIENTE')}</td><td style="${td}">${esc(h.reportado_por || '')}</td></tr>`).join('') + '</table>'
   : '<p style="font-size:10px;color:#64748b">Sin repuestos registrados en la OT.</p>'}
 <h2>2. Órdenes de compra</h2>
-${d.ocs.length ? d.ocs.map(o => `<div style="border:1px solid #cbd5e1;border-radius:6px;padding:6px 8px;margin-bottom:8px">
+${d.ocs.length ? d.ocs.map(o => `<div style="border:1px solid #cbd5e1;border-radius:6px;padding:3px 8px 9px;margin-bottom:8px">
 <table style="width:100%;font-size:11px"><tr><td><b style="font-size:12px">OC N° ${esc(o.numero)}</b> · ${esc(o.proveedor || 'Sin proveedor')} · ${fecha(o.fecha)}</td><td style="text-align:right;font-size:13px;font-weight:900;color:#065f46">${fmtCLP(o.precio)}</td></tr></table>
-${tablaItems(o.raw.items)}<div style="font-size:10px;margin-top:5px"><b>Documentos:</b> ${links(archivosDe(o))}</div></div>`).join('')
+${tablaItems(o.raw.items)}<div style="font-size:10px;margin-top:6px;padding-bottom:3px"><b>Documentos:</b> ${links(archivosDe(o))}</div></div>`).join('')
   : '<p style="font-size:10px;color:#64748b">Aún no hay OC.</p>'}
 ${agregados.length ? `<h2>3. Añadido (no estaba en el pedido de la OT)</h2><table style="width:100%;border-collapse:collapse"><tr><th style="${th}">Ítem</th><th style="${th};width:80px">OC</th><th style="${th};width:150px">Proveedor</th><th style="${th};width:95px">Monto</th></tr>`
   + agregados.map(a => `<tr><td style="${td}">${esc(a.descripcion)}</td><td style="${td}">${esc(a.oc)}</td><td style="${td}">${esc(a.proveedor)}</td><td style="${td};text-align:right;font-weight:bold">${a.monto ? fmtCLP(a.monto) : '—'}</td></tr>`).join('') + '</table>' : ''}

@@ -1515,3 +1515,6 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 - "Resumen PDF" (en la OT y en Pedida de repuestos): A4 formato FRC con repuestos pedidos, OC con sus ítems, lo AÑADIDO que no estaba en el pedido, cotizaciones y total; los nombres de los documentos son links que se abren desde el PDF. Se sube y queda ADJUNTO a la OT (adjuntos, tipo RESUMEN_COMPRAS), reemplazando el anterior; en OT Terreno sale al final del PDF del report.
 - Al CERRAR una OT de taller con OC se genera solo su resumen. Al guardar una OC en el pedido OT-n / OTT-n se agrega su N° al N° OC de los registros del Historial de esa OT (costos / Contratos).
 - Requiere sql/compras_ot.sql. APP_VERSION '2026-12-09 compras de la OT'.
+
+## 2026-12-09 · RESUMEN DE COMPRAS: TEXTO CENTRADO
+- PDF Resumen de compras: celdas con texto centrado verticalmente (html2canvas lo dibujaba abajo). APP_VERSION '2026-12-09 resumen compras centrado'.
