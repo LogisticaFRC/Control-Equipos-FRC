@@ -33,6 +33,7 @@ export default {
         <span class="text-right"><b class="block text-xl text-slate-800">{{ P.abiertosAmbito('') }}</b><span class="text-[10px] text-slate-500">abiertos</span></span>
       </button>
     </div>
+    <div v-if="P.faltaSqlOCPedido.value" class="bg-amber-50 border border-amber-300 text-amber-900 rounded-lg p-3 text-xs">Para subir OC a los pedidos falta ejecutar <b>sql/pedido_oc.sql</b> en Supabase.</div>
     <div v-if="P.faltaSqlPedidos.value" class="bg-amber-50 border border-amber-300 text-amber-900 rounded-lg p-3 text-xs">Para los pedidos de CRTG falta ejecutar <b>sql/crtg.sql</b> en Supabase.</div>
     <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center text-xs">
       <button v-for="k in ['PENDIENTE', 'PEDIDO', 'RECIBIDO', 'RECHAZADO']" :key="k" @click="P.filtroPedidos.value.estado = k" :class="['rounded-lg p-2 border', P.ESTADOS_PEDIDO[k].c]">
@@ -59,17 +60,26 @@ export default {
       <tbody class="divide-y">
         <template v-for="g in P.gruposPedidos.value" :key="g.key">
         <!-- 2026-12-09: los pedidos del mismo report / reparación van juntos bajo una fila de título -->
-        <tr v-if="g.tipo !== 'SUELTO'" :class="['border-t-4 border-white', g.ambito === 'NAVES' ? 'bg-amber-50' : 'bg-sky-50']" :data-grupo="g.key">
+        <tr :class="['border-t-4 border-white', g.ambito === 'NAVES' ? 'bg-amber-50' : 'bg-sky-50']" :data-grupo="g.key">
           <td colspan="10" class="px-2.5 py-2">
             <div class="flex flex-wrap items-center gap-2">
-              <span :class="['px-2 py-0.5 rounded-full text-[10px] font-black text-white', g.ambito === 'NAVES' ? 'bg-amber-500' : 'bg-sky-600']"><i :class="['fa-solid mr-1', g.tipo === 'REPORT' ? 'fa-file-lines' : 'fa-warehouse']"></i>{{ g.tipo === 'REPORT' ? 'Report N° ' + g.repId : (g.lugar || 'Taller') }}</span>
+              <span :class="['px-2.5 py-1 rounded-lg text-[11px] font-black text-white font-mono', g.ambito === 'NAVES' ? 'bg-amber-600' : 'bg-sky-700']" title="N° de pedido (viene de la OT)"><i class="fa-solid fa-hashtag mr-1"></i>PEDIDO {{ g.ref }}</span>
+              <span v-if="g.tipo === 'REPORT'" class="text-[10px] font-bold text-slate-500">report N° {{ g.repId }}</span>
+              <span v-else-if="g.tipo === 'NAVE' && g.lugar" class="text-[10px] font-bold text-slate-500">{{ g.lugar }}</span>
               <b class="text-slate-800">AFI {{ g.afi }}</b><span class="text-slate-500">{{ g.equipo }}</span>
               <span class="text-slate-500">· {{ g.items.length }} repuesto{{ g.items.length === 1 ? '' : 's' }} · {{ formatDateForDisplay(g.fecha) }}</span>
-              <button v-if="g.tipo === 'REPORT'" @click="P.abrirReport(g.repId)" class="ml-auto px-3 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-bold" :data-ver-report="g.repId"><i class="fa-solid fa-eye mr-1"></i>Ver report</button>
+              <span class="ml-auto flex flex-wrap items-center gap-1.5">
+                <a v-for="o in g.ocs" :key="o.id" :href="o.link || null" target="_blank" rel="noopener" class="px-2 py-0.5 rounded-lg bg-white border border-emerald-300 text-emerald-800 text-[10px] font-bold hover:bg-emerald-50" :title="(o.proveedor || '') + ' · ' + (o.archivoNombre || '')">
+                  <i class="fa-solid fa-file-invoice-dollar mr-1"></i>OC {{ o.numero }}<span v-if="o.proveedor" class="font-normal"> · {{ o.proveedor }}</span> · {{ P.fmtCLP(o.precio) }}
+                  <button v-if="puedeEditar" @click.prevent.stop="P.quitarOCPedido(o)" class="ml-1 text-slate-400 hover:text-rose-600" title="Quitar del pedido"><i class="fa-solid fa-xmark"></i></button></a>
+                <b v-if="g.ocs.length" class="text-emerald-800 text-xs" data-total-pedido>Total {{ P.fmtCLP(g.total) }}</b>
+                <button v-if="puedeEditar" @click="P.abrirDoc(g)" class="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold" :data-subir-oc="g.ref"><i class="fa-solid fa-file-arrow-up mr-1"></i>Subir OC</button>
+                <button v-if="g.tipo === 'REPORT'" @click="P.abrirReport(g.repId)" class="px-3 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-bold" :data-ver-report="g.repId"><i class="fa-solid fa-eye mr-1"></i>Ver report</button>
+              </span>
             </div>
           </td>
         </tr>
-        <tr v-for="p in g.items" :key="p.key" :class="['align-top hover:bg-slate-50', g.items.length > 1 ? 'border-l-4 ' + (g.ambito === 'NAVES' ? 'border-l-amber-400' : 'border-l-sky-400') : '']">
+        <tr v-for="p in g.items" :key="p.key" :class="['align-top hover:bg-slate-50', 'border-l-4 ' + (g.ambito === 'NAVES' ? 'border-l-amber-400' : 'border-l-sky-400')]">
           <td class="p-2.5 whitespace-nowrap">
             <span v-if="p.origen === 'TALLER' && p.ambito === 'NAVES'" class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-bold"><i class="fa-solid fa-warehouse mr-1"></i>NAVES<span v-if="p.lugar"> · {{ p.lugar }}</span></span>
             <span v-else-if="p.origen === 'TALLER'" @click="P.abrirReport(p.raw.intervencion_id)" :title="p.raw.intervencion_id != null ? 'Ver el report' : ''" class="cursor-pointer hover:ring-2 hover:ring-sky-300 px-2 py-0.5 rounded-full bg-sky-100 text-sky-900 border border-sky-300 text-[10px] font-bold"><i class="fa-solid fa-truck-pickup mr-1"></i>TERRENO<span v-if="p.lugar"> · {{ p.lugar }}</span></span>
@@ -118,6 +128,34 @@ export default {
         <p v-if="P.reportVer.value.cargando" class="text-center text-slate-500 py-6"><i class="fa-solid fa-spinner fa-spin mr-1"></i>Cargando report…</p>
         <p v-else-if="P.reportVer.value.error" class="text-center text-rose-600 font-bold py-6">{{ P.reportVer.value.error }}</p>
         <div v-else class="overflow-x-auto"><div class="mx-auto bg-white shadow" style="width:794px" v-html="P.reportVer.value.html"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Subir OC al pedido (2026-12-09): queda en el módulo OC con el N° de pedido -->
+  <div v-if="P.docForm.value" class="fixed inset-0 z-[70] bg-black/60 flex items-center justify-center p-3" @click.self="P.docForm.value = null" data-modal-oc>
+    <div class="bg-white rounded-2xl w-full max-w-lg max-h-[92vh] overflow-auto">
+      <div class="px-4 py-3 bg-emerald-700 text-white flex items-center gap-2"><i class="fa-solid fa-file-invoice-dollar"></i><b>Subir OC · Pedido {{ P.docForm.value.ref }}</b><button @click="P.docForm.value = null" class="ml-auto text-xl" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button></div>
+      <div class="p-4 space-y-3 text-xs">
+        <p class="text-slate-600"><b>AFI {{ P.docForm.value.afi }}</b> {{ P.docForm.value.equipo }} · {{ P.docForm.value.items.length }} repuesto(s). La OC queda también en el módulo <b>OC</b>, con el equipo y este N° de pedido.</p>
+        <label class="block border-2 border-dashed rounded-xl p-3 text-center cursor-pointer hover:bg-slate-50">
+          <input type="file" accept=".pdf,image/*" class="hidden" @change="P.subirArchivoDoc">
+          <span v-if="P.docForm.value.subiendo"><i class="fa-solid fa-spinner fa-spin mr-1"></i>Subiendo…</span>
+          <span v-else-if="P.docForm.value.archivoNombre" class="text-emerald-700 font-bold"><i class="fa-solid fa-file-circle-check mr-1"></i>{{ P.docForm.value.archivoNombre }} (cambiar)</span>
+          <span v-else class="font-bold text-slate-600"><i class="fa-solid fa-file-arrow-up mr-1"></i>Elegir documento de la OC (PDF o foto)</span>
+        </label>
+        <p v-if="P.docForm.value.leyendo" class="text-sky-700 font-bold"><i class="fa-solid fa-spinner fa-spin mr-1"></i>{{ P.docForm.value.leyendo }}</p>
+        <p v-else-if="P.docForm.value.leido && !P.docForm.value.leido.error" class="bg-sky-50 border border-sky-200 rounded-lg p-2 text-sky-900"><i class="fa-solid fa-wand-magic-sparkles mr-1"></i>Leído del documento: {{ [P.docForm.value.leido.numero && 'OC ' + P.docForm.value.leido.numero, P.docForm.value.leido.proveedor, P.docForm.value.leido.total ? 'total ' + P.fmtCLP(P.docForm.value.leido.total) : '', P.docForm.value.leido.neto ? 'neto ' + P.fmtCLP(P.docForm.value.leido.neto) : ''].filter(Boolean).join(' · ') || 'no se encontraron datos, complétalos a mano' }}. Revisa antes de guardar.</p>
+        <p v-else-if="P.docForm.value.leido && P.docForm.value.leido.error" class="text-amber-700">No se pudo leer el documento ({{ P.docForm.value.leido.error }}). Completa los datos a mano.</p>
+        <div class="grid grid-cols-2 gap-2">
+          <label class="block"><span class="font-bold text-slate-600">N° OC *</span><input v-model="P.docForm.value.numero" class="w-full p-2 border rounded-lg font-mono font-bold" placeholder="Ej: 4521"></label>
+          <label class="block"><span class="font-bold text-slate-600">Fecha</span><input type="date" v-model="P.docForm.value.fecha" class="w-full p-2 border rounded-lg"></label>
+          <label class="block col-span-2"><span class="font-bold text-slate-600">Proveedor</span><input v-model="P.docForm.value.proveedor" list="dl-prov-oc" class="w-full p-2 border rounded-lg uppercase" placeholder="Escribe o elige"><datalist id="dl-prov-oc"><option v-for="x in P.proveedoresOC.value" :key="x" :value="x"></option></datalist></label>
+          <label class="block col-span-2"><span class="font-bold text-slate-600">Monto comprado ($)</span><input v-model="P.docForm.value.precio" inputmode="numeric" class="w-full p-2 border rounded-lg font-mono font-bold text-base" placeholder="Ej: 350000"></label>
+          <label class="block col-span-2"><span class="font-bold text-slate-600">Descripción</span><textarea v-model="P.docForm.value.descripcion" rows="2" class="w-full p-2 border rounded-lg"></textarea></label>
+        </div>
+        <label class="flex items-center gap-2 font-bold text-slate-700"><input type="checkbox" v-model="P.docForm.value.marcarPedido" class="w-4 h-4 accent-emerald-600">Marcar los repuestos pendientes de este pedido como "Pedido"</label>
+        <button @click="P.guardarDoc()" :disabled="P.docForm.value.guardando || P.docForm.value.subiendo" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black disabled:opacity-50"><i :class="['fa-solid mr-1', P.docForm.value.guardando ? 'fa-spinner fa-spin' : 'fa-floppy-disk']"></i>Guardar OC en el pedido</button>
       </div>
     </div>
   </div>

@@ -176,6 +176,59 @@ const leerOC = (txt) => {
   return num ? { numero: num, total: tot ? Number(tot.replace(/[.,](\d{3})/g, '$1').replace(/[.,]\d{1,2}$/, '').replace(/\D/g, '')) || 0 : 0 } : null;
 };
 
+/** Monto chileno "1.234.567" / "1,234,567.00" → número. */
+const aMonto = (s) => Number(String(s || '').replace(/[.,](\d{3})/g, '$1').replace(/[.,]\d{1,2}$/, '').replace(/\D/g, '')) || 0;
+/** Datos de una ORDEN DE COMPRA desde su texto: N°, total, neto y proveedor (lo que se encuentre). */
+export const datosOCDeTexto = (txt) => {
+  const t = sinTildes(txt);
+  const numero = (t.match(/ORDEN\s+DE\s+COMPRA[^0-9\n]{0,25}(\d{3,10})/) || t.match(/\bO\.?\s?C\.?\s*N?\s*[°º:#]?\s*(\d{3,10})/) || [])[1] || '';
+  // TOTAL final (no SUBTOTAL / TOTAL NETO): se toma el mayor monto que aparece en líneas "TOTAL"
+  const totales = [...t.matchAll(/(^|[^B])TOTAL(?!\s*NETO)[^0-9\n]{0,25}\$?\s*([\d.,]{4,})/g)].map(m => aMonto(m[2]));
+  const neto = aMonto((t.match(/(?:VALOR\s+NETO|TOTAL\s+NETO|NETO|SUBTOTAL)[^0-9\n]{0,20}\$?\s*([\d.,]{4,})/) || [])[1]);
+  const total = totales.length ? Math.max(...totales) : 0;
+  const lineas = String(txt || '').split(/\n/).map(l => l.trim()).filter(Boolean);
+  let proveedor = '';
+  const iProv = lineas.findIndex(l => /^(PROVEEDOR|SE[ÑN]OR(ES)?|RAZ[OÓ]N SOCIAL)\b/i.test(sinTildes(l)));
+  if (iProv >= 0) {
+    const resto = lineas[iProv].replace(/^(PROVEEDOR|SE[ÑN]OR(ES)?|RAZ[OÓ]N SOCIAL)\s*[:.]?\s*/i, '').trim();
+    proveedor = (resto.length > 2 ? resto : (lineas[iProv + 1] || '')).replace(/\s{2,}.*/, '').slice(0, 60);
+  }
+  return { numero, total, neto, proveedor: proveedor.toUpperCase() };
+};
+/** Lee una OC (PDF o foto): primero el texto del PDF (exacto y rápido); si es escaneado, OCR de las 2 primeras páginas. */
+export const leerDatosOC = async (file, onProgreso = () => {}) => {
+  let txt = '';
+  if (extDe(file.name) === 'pdf' || file.type === 'application/pdf') {
+    try {
+      onProgreso('Leyendo el PDF…');
+      const pdfjs = await cargarScript(PDFJS_URL, 'pdfjsLib');
+      pdfjs.GlobalWorkerOptions.workerSrc = PDFJS_WORKER;
+      const pdf = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+      for (let k = 1; k <= Math.min(pdf.numPages, 3); k++) {
+        const c = await (await pdf.getPage(k)).getTextContent();
+        // arma líneas por posición vertical
+        const filas = new Map();
+        c.items.forEach(it => { const y = Math.round(it.transform[5]); filas.set(y, (filas.get(y) || '') + ' ' + it.str); });
+        txt += [...filas.entries()].sort((a, b) => b[0] - a[0]).map(([, l]) => l.trim()).join('\n') + '\n';
+      }
+      pdf.destroy();
+    } catch (e) { console.warn('[OC] texto PDF', e); }
+  }
+  if (txt.replace(/\s/g, '').length < 40) {   // escaneado o foto → OCR
+    const worker = await getWorker();
+    const arch = await abrirArchivo(file);
+    try {
+      for (let k = 0; k < Math.min(arch.n, 2); k++) {
+        onProgreso(`Leyendo página ${k + 1}…`);
+        const { data } = await worker.recognize(await arch.pagina(k));
+        txt += (data.text || '') + '\n';
+      }
+    } finally { arch.cerrar(); }
+  }
+  onProgreso('');
+  return { ...datosOCDeTexto(txt), texto: txt };
+};
+
 /**
  * Lee un documento. onProgreso(texto) se llama con el avance.
  * Devuelve { paginas:[{n,tipo}], total, tipo:'INTERVENCION'|'PAUTA'|'', esIntervencion, folio, art, oc, equipoPauta }

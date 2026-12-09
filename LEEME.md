@@ -1486,3 +1486,8 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 
 ## 2026-12-09 · PEDIDA DE REPUESTOS: AGRUPADA POR REPORT + VENTANA DEL REPORT
 - Los repuestos del mismo report de OT Terreno (o de la misma reparación del taller) van juntos bajo una fila de título (Report N°, AFI, equipo, cantidad) con borde de color. "Ver report" (o clic en la etiqueta TERRENO) abre una ventana con todos los repuestos de ese report y la hoja completa del report (botón PDF). APP_VERSION '2026-12-09 pedida agrupada por report'.
+
+## 2026-12-09 · PEDIDA DE REPUESTOS: N° DE PEDIDO + OC CON MONTO
+- Cada grupo tiene N° de PEDIDO que viene de la OT: OTT-<folio> (terreno), OT-<folio> (naves, hallazgos en OT), TALLER-<reparación> (sin OT aún), PED-<id> (pedido suelto de la app).
+- "Subir OC" por pedido (no por repuesto): documento PDF/foto + N° OC, proveedor (lista de proveedores usados), monto, fecha. Se lee el documento (texto del PDF; OCR si es escaneado) y sugiere N° OC, proveedor y total. Queda en bd_oc (módulo OC) con el AFI y pedido_ref; si la OC ya existía se enlaza. Opción: marcar los repuestos pendientes como "Pedido". El grupo muestra sus OC y el total comprado.
+- Requiere sql/pedido_oc.sql. APP_VERSION '2026-12-09 pedida con OC'.

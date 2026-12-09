@@ -38,5 +38,6 @@ export const mapOC = (r) => ({
   precio: Number(r.precio || 0),
   link: String(r.link ?? '').trim(),
   archivoNombre: String(r.archivo_nombre ?? '').trim(),
-  creadoPor: String(r.creado_por ?? '').trim()
+  creadoPor: String(r.creado_por ?? '').trim(),
+  pedidoRef: String(r.pedido_ref ?? '').trim()   // 2026-12-09: N° de pedido de repuestos (OTT-7 / OT-63 …)
 });
