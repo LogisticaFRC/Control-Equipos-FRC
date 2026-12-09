@@ -7,7 +7,7 @@
 // Operaciones cambia el estado (Pendiente → Pedido → Recibido / Rechazado), la fecha aprox. de llegada y una nota.
 // =====================================================================
 import { supabaseClient, sb, errMsg, subirArchivoStorage } from '../../core/supabase.js';
-import { buscarEquipoPorAfi, soloEditor, usuarioActivo, esAdminGeneral } from '../../core/store.js';
+import { buscarEquipoPorAfi, soloEditor, usuarioActivo, esAdminGeneral, nivelEnArea } from '../../core/store.js';
 import { dbProblemas, cargarProblemas } from '../taller/taller.service.js';
 import { pedidosPendientes } from '../../core/avisos-taller.js';
 import { ESTADOS_PEDIDO } from '../mecanicos/crtg.service.js';
@@ -301,11 +301,14 @@ export const resumenGrupo = async (g) => {
 // ---------- CERRAR PEDIDO (2026-12-09) ----------
 // Pedido cerrado = listo: sus cotizaciones y OC ya no se pueden editar, quitar ni borrar ni subir otras.
 // Solo el Admin general lo puede REABRIR (y la base de datos también lo protege: sql/pedido_cierre.sql).
+/** 2026-12-09: cotizaciones / OC del pedido (subir, editar, quitar, borrar) y cerrar = SOLO Admin o Subadmin de Operaciones (y Admin general). */
+export const puedeGestionarPedido = Vue.computed(() => esAdminGeneral.value || ['admin', 'subadmin'].includes(nivelEnArea('operaciones')));
+const sinPermiso = () => { if (puedeGestionarPedido.value) return false; alert('Solo el Admin o Subadmin de Operaciones puede subir, editar o cerrar cotizaciones y OC.'); return true; };
 export const cierreDe = (ref) => dbCierres.value[ref] || null;
 export const pedidoCerrado = (ref) => Boolean(cierreDe(ref));
-const bloqueado = (ref) => { if (pedidoCerrado(ref) && !esAdminGeneral.value) { alert(`El pedido ${ref} está CERRADO. Solo el Admin general lo puede reabrir.`); return true; } return false; };
+const bloqueado = (ref) => { if (sinPermiso()) return true; if (pedidoCerrado(ref) && !esAdminGeneral.value) { alert(`El pedido ${ref} está CERRADO. Solo el Admin general lo puede reabrir.`); return true; } return false; };
 export const cerrarPedido = async (g) => {
-  if (!soloEditor()) return;
+  if (sinPermiso()) return;
   if (!confirm(`¿Cerrar el pedido ${g.ref}?\nSus cotizaciones y OC quedan bloqueadas (no se pueden editar ni borrar). Solo el Admin general lo puede reabrir.`)) return;
   try {
     await sb(supabaseClient.from('bd_pedidos_cierre').upsert([{ pedido_ref: g.ref, afi: g.afi, cerrado_por: usuarioActivo.value?.nombre || usuarioActivo.value?.usuario || '', cerrado_at: new Date().toISOString() }], { onConflict: 'pedido_ref' }));

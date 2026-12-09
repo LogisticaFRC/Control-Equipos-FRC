@@ -1528,3 +1528,6 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 
 ## 2026-12-09 · PEDIDA: CERRAR PEDIDO
 - Botón "Cerrar pedido" (cuando tiene cotización u OC): queda CERRADO (quién y cuándo) y sus cotizaciones y OC ya no se pueden editar, quitar, borrar ni subir otras. Solo el Admin general ve "Reabrir" y puede editarlas. Protegido también en la base (políticas restrictivas en bd_pedidos_docs y bd_oc, también desde el módulo OC). Requiere sql/pedido_cierre.sql. APP_VERSION '2026-12-09 cerrar pedido'.
+
+## 2026-12-09 · PEDIDA: COTIZACIONES / OC / CERRAR SOLO ADMIN O SUBADMIN DE OPERACIONES
+- Subir, editar, quitar, borrar cotizaciones y OC de un pedido y cerrarlo: solo Admin o Subadmin del área Operaciones (y Admin general); el resto solo ve. Reabrir: Admin general. Protegido también en la base (sql/pedido_cierre.sql actualizado). APP_VERSION '2026-12-09 pedida solo operaciones'.
