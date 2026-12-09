@@ -138,9 +138,24 @@ export default {
 
   <!-- Subir COTIZACIÓN u OC al pedido (2026-12-09): hasta 5 archivos cada una -->
   <div v-if="P.docForm.value" class="fixed inset-0 z-[70] bg-black/60 flex items-center justify-center p-3" @click.self="P.docForm.value = null" data-modal-oc>
-    <div class="bg-white rounded-2xl w-full max-w-lg max-h-[92vh] overflow-auto">
+    <div :class="['bg-white rounded-2xl w-full max-h-[94vh] flex flex-col overflow-hidden', P.docForm.value.archivos.length ? 'max-w-6xl' : 'max-w-lg']">
       <div :class="['px-4 py-3 text-white flex items-center gap-2', P.docForm.value.tipo === 'OC' ? 'bg-emerald-700' : 'bg-violet-700']"><i :class="['fa-solid', P.TIPOS_DOC[P.docForm.value.tipo].i]"></i><b>{{ P.TIPOS_DOC[P.docForm.value.tipo].t }} · Pedido {{ P.docForm.value.ref }}</b><button @click="P.docForm.value = null" class="ml-auto text-xl" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button></div>
-      <div class="p-4 space-y-3 text-xs">
+      <div :class="['flex-1 min-h-0', P.docForm.value.archivos.length ? 'grid md:grid-cols-2' : '']">
+      <!-- 2026-12-09: documento a la vista mientras se completan los ítems -->
+      <div v-if="P.docForm.value.archivos.length" class="bg-slate-800 flex flex-col min-h-[50vh] md:min-h-0" data-preview-doc>
+        <div class="flex gap-1 p-2 overflow-x-auto">
+          <button v-for="(a, i) in P.docForm.value.archivos" :key="a.url" @click="P.docForm.value.verIdx = i"
+            :class="['px-2 py-1 rounded text-[10px] font-bold whitespace-nowrap', (P.docForm.value.verIdx || 0) === i ? 'bg-white text-slate-800' : 'bg-slate-700 text-slate-200']">{{ i + 1 }}. {{ a.nombre.slice(0, 22) }}</button>
+          <a :href="P.docForm.value.archivos[Math.min(P.docForm.value.verIdx || 0, P.docForm.value.archivos.length - 1)].url" target="_blank" rel="noopener" class="ml-auto px-2 py-1 rounded text-[10px] font-bold bg-slate-700 text-slate-200 whitespace-nowrap"><i class="fa-solid fa-up-right-from-square mr-1"></i>Abrir</a>
+        </div>
+        <template v-for="(a, i) in P.docForm.value.archivos" :key="'v' + a.url">
+          <div v-if="Math.min(P.docForm.value.verIdx || 0, P.docForm.value.archivos.length - 1) === i" class="flex-1 min-h-0 overflow-auto bg-slate-700">
+            <img v-if="a.imagen" :src="a.url" class="w-full h-auto">
+            <iframe v-else :src="a.url" class="w-full h-full min-h-[70vh] bg-white" title="Documento"></iframe>
+          </div>
+        </template>
+      </div>
+      <div class="p-4 space-y-3 text-xs overflow-auto">
         <div class="grid grid-cols-2 gap-2">
           <button v-for="(t, k) in P.TIPOS_DOC" :key="k" @click="P.docForm.value.tipo = k" :class="['py-2 rounded-xl border-2 font-black', P.docForm.value.tipo === k ? (k === 'OC' ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-violet-600 text-white border-violet-600') : 'bg-white text-slate-600 border-slate-200']"><i :class="['fa-solid mr-1', t.i]"></i>{{ t.t }}</button>
         </div>
@@ -189,6 +204,7 @@ export default {
         </div>
         <label v-if="P.docForm.value.tipo === 'OC'" class="flex items-center gap-2 font-bold text-slate-700"><input type="checkbox" v-model="P.docForm.value.marcarPedido" class="w-4 h-4 accent-emerald-600">Marcar como "Pedido" los repuestos marcados en esta OC</label>
         <button @click="P.guardarDoc()" :disabled="P.docForm.value.guardando || P.docForm.value.subiendo" :class="['w-full py-3 rounded-xl text-white font-black disabled:opacity-50', P.docForm.value.tipo === 'OC' ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-violet-600 hover:bg-violet-700']"><i :class="['fa-solid mr-1', P.docForm.value.guardando ? 'fa-spinner fa-spin' : 'fa-floppy-disk']"></i>Guardar {{ P.docForm.value.tipo === 'OC' ? 'OC' : 'cotización' }} en el pedido</button>
+      </div>
       </div>
     </div>
   </div>

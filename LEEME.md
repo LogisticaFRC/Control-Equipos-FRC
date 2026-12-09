@@ -1500,3 +1500,6 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 
 ## 2026-12-09 · PEDIDA: TOTAL = ÍTEMS CON ✓ · PRECIO POR NOMBRE DEL REPUESTO
 - El monto de la cotización / OC es solo la suma de los ítems con ✓ (ya no se escribe a mano ni se toma el total del documento). Al leer el documento, cada repuesto del pedido se busca por su nombre en todo el texto (ej. "Parada de emergencia" → "PE-22 PARADA DE EMERGENCIA 22MM ROJA … $18.990") y se pone su monto, aunque la tabla del documento venga en otro formato. APP_VERSION '2026-12-09 pedida total con ticket'.
+
+## 2026-12-09 · PEDIDA: DOCUMENTO A LA VISTA AL SUBIR COTIZACIÓN / OC
+- Al agregar archivos, la ventana se abre en dos columnas: a la izquierda el documento (PDF o foto) con pestañas por archivo y botón Abrir; a la derecha los ítems y datos. APP_VERSION '2026-12-09 pedida documento a la vista'.

@@ -124,7 +124,7 @@ export const docForm = ref(null);
 export const abrirDoc = (g, tipo = 'OC') => {
   docForm.value = { tipo, ref: g.ref, afi: g.afi, equipo: g.equipo, numero: '', proveedor: '', fecha: new Date().toISOString().slice(0, 10), precio: '',
     descripcion: `Pedida de repuestos ${g.ref}: ` + g.items.map(p => p.descripcion).join(' · '), archivos: [],
-    marcarPedido: true, items: g.items, leyendo: '', leido: null, subiendo: false, guardando: false, precioManual: false,
+    marcarPedido: true, items: g.items, leyendo: '', leido: null, subiendo: false, guardando: false, precioManual: false, verIdx: 0,
     // 2026-12-09: ÍTEMS del documento = los repuestos del pedido (se marca cuáles se cotizaron / compraron a este proveedor) + los que traiga el documento
     lineas: g.items.map(p => ({ key: p.key, pedido: p, descripcion: String(p.raw.repuesto || p.descripcion || '').trim(), cantidad: p.raw.cantidad || 1, unitario: '', monto: '', sel: true, origen: 'PEDIDO' })) };
 };
@@ -195,7 +195,7 @@ export const subirArchivoDoc = async (e) => {
   if (files.length > libres) alert(`Solo se suben ${libres} más (máximo ${MAX_ARCHIVOS_DOC} por documento).`);
   const lista = files.slice(0, libres);
   f.subiendo = true;
-  try { for (const file of lista) f.archivos.push(await subirUno(f, file)); }
+  try { for (const file of lista) { f.archivos.push(await subirUno(f, file)); f.verIdx = f.archivos.length - 1; } }
   catch (err) { alert('No se pudo subir el archivo: ' + errMsg(err)); }
   finally { f.subiendo = false; }
   if (f.leido) return;   // ya se leyó el primero
@@ -209,7 +209,7 @@ export const subirArchivoDoc = async (e) => {
     aplicarItemsLeidos(f, d.items, d.texto);
   } catch (err) { if (docForm.value) { f.leyendo = ''; f.leido = { error: errMsg(err) }; } }
 };
-export const quitarArchivoDoc = (i) => { if (docForm.value) docForm.value.archivos.splice(i, 1); };
+export const quitarArchivoDoc = (i) => { if (docForm.value) { docForm.value.archivos.splice(i, 1); docForm.value.verIdx = 0; } };
 export const guardarDoc = async () => {
   const f = docForm.value; if (!f || !soloEditor()) return;
   const numero = String(f.numero || '').replace(/^\s*(O\.?\s*C\.?)\s*[-:#]?\s*/i, '').trim();
