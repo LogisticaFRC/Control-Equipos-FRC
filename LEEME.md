@@ -1509,3 +1509,9 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 
 ## 2026-12-09 · PEDIDA: ✓ SEGÚN EL DOCUMENTO Y MEJOR LECTURA DE PDF
 - Al leer el documento: se desmarcan SOLO los repuestos que el documento no nombra; los que aparecen quedan con ✓ y con su precio (si no se encontró el precio: aviso "está en el documento · escribe el precio"). Si no se pudo sacar texto, no se cambia nada. Lectura de PDF: filas con tolerancia de altura y ordenadas de izquierda a derecha; el precio se busca hasta 2 líneas más abajo. "Ver el texto que se leyó del documento" en la ventana. APP_VERSION '2026-12-09 pedida marca segun documento'.
+
+## 2026-12-09 · COMPRAS DE LA OT + RESUMEN PDF ADJUNTO
+- modules/repuestos/compras-ot.js + <compras-ot>: en la OT de taller (editor) y en cada OT Terreno (detalle) se ven EN VIVO sus OC, cotizaciones y repuestos (pedidos OT-n / TALLER-<rep> / OTT-n), con total y links.
+- "Resumen PDF" (en la OT y en Pedida de repuestos): A4 formato FRC con repuestos pedidos, OC con sus ítems, lo AÑADIDO que no estaba en el pedido, cotizaciones y total; los nombres de los documentos son links que se abren desde el PDF. Se sube y queda ADJUNTO a la OT (adjuntos, tipo RESUMEN_COMPRAS), reemplazando el anterior; en OT Terreno sale al final del PDF del report.
+- Al CERRAR una OT de taller con OC se genera solo su resumen. Al guardar una OC en el pedido OT-n / OTT-n se agrega su N° al N° OC de los registros del Historial de esa OT (costos / Contratos).
+- Requiere sql/compras_ot.sql. APP_VERSION '2026-12-09 compras de la OT'.

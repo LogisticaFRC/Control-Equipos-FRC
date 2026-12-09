@@ -78,6 +78,7 @@ export default {
                 <b v-if="g.ocs.length" class="text-emerald-800 text-xs" data-total-pedido>Total {{ P.fmtCLP(g.total) }}</b>
                 <button v-if="puedeEditar" @click="P.abrirDoc(g, 'COTIZACION')" class="px-3 py-1 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-[11px] font-bold" :data-subir-cot="g.ref"><i class="fa-solid fa-file-arrow-up mr-1"></i>Cotización</button>
                 <button v-if="puedeEditar" @click="P.abrirDoc(g, 'OC')" class="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold" :data-subir-oc="g.ref"><i class="fa-solid fa-file-arrow-up mr-1"></i>OC</button>
+                <button v-if="P.otDeGrupo(g)" @click="P.resumenGrupo(g)" :disabled="P.generandoResumen.value === g.key" class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-[11px] font-bold disabled:opacity-50" title="PDF con lo pedido, cotizado y comprado (con links); queda adjunto a la OT" :data-resumen="g.ref"><i :class="['fa-solid mr-1', P.generandoResumen.value === g.key ? 'fa-spinner fa-spin' : 'fa-file-pdf']"></i>Resumen PDF</button>
                 <button v-if="g.tipo === 'REPORT'" @click="P.abrirReport(g.repId)" class="px-3 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-bold" :data-ver-report="g.repId"><i class="fa-solid fa-eye mr-1"></i>Ver report</button>
               </span>
             </div>

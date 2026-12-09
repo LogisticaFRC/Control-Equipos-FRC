@@ -241,6 +241,8 @@ export const guardarDoc = async () => {
       catch (e1) { if (!/archivos|items/i.test(errMsg(e1))) throw e1; const { archivos, items: _i, ...sinArch } = payload; await guardar(sinArch); }   // sin las columnas nuevas: solo el 1er archivo
       // solo los repuestos marcados como comprados en esta OC pasan a "Pedido"
       if (f.marcarPedido) for (const l of f.lineas.filter(x => x.sel && x.pedido && x.pedido.estado === 'PENDIENTE')) await guardarPedido(l.pedido, { estado: 'PEDIDO' });
+      // 2026-12-09: la OC queda en el N° OC de los registros del Historial de esa OT (costos del equipo / Contratos)
+      try { const C = await import('./compras-ot.js'); await C.vincularOCHistorial(f.ref, f.afi, numero); } catch (_) { /* no bloquea */ }
     }
     docForm.value = null;
     await cargarRefs();
@@ -248,6 +250,17 @@ export const guardarDoc = async () => {
     alert(/pedido_ref|bd_pedidos_docs|schema cache/i.test(errMsg(err)) ? 'Falta ejecutar sql/pedido_oc.sql en Supabase.' : 'No se pudo guardar: ' + errMsg(err));
     if (docForm.value) docForm.value.guardando = false;
   }
+};
+/** Resumen de compras PDF del pedido (solo si es de una OT: OTT-n / OT-n): se descarga y queda adjunto a la OT. */
+export const generandoResumen = ref('');
+export const otDeGrupo = (g) => (g.ref.startsWith('OTT-') && g.repId != null ? { tipo: 'OTT', id: g.repId, folio: g.ref.slice(4), afi: g.afi }
+  : g.key[0] === 'O' && g.ref.startsWith('OT-') ? { tipo: 'OT', id: g.key.slice(1), folio: g.ref.slice(3), afi: g.afi } : null);
+export const resumenGrupo = async (g) => {
+  const ot = otDeGrupo(g); if (!ot) return alert('Este pedido aún no está en una OT.');
+  generandoResumen.value = g.key;
+  try { const C = await import('./compras-ot.js'); await C.crearResumenOT(ot); }
+  catch (err) { alert('No se pudo generar el resumen: ' + errMsg(err)); }
+  finally { generandoResumen.value = ''; }
 };
 /** Saca la OC del pedido (la OC sigue en el módulo OC). */
 export const quitarOCPedido = async (oc) => {

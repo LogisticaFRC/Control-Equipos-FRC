@@ -113,6 +113,8 @@ export default /* html */ `
       </template>
     </div>
 
+    <!-- 2026-12-09: compras de la OT (OC / cotizaciones de Pedida de repuestos) + resumen PDF adjunto -->
+    <compras-ot v-if="otActual.id && otActual.folio" :ot="{ tipo: 'OT', id: otActual.id, folio: otActual.folio, afi: otActual.afi, reparacion_id: otActual.reparacion_id }"></compras-ot>
     <div v-if="otActual.folio" class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
       <div class="px-4 py-2.5 border-b bg-slate-50 font-bold text-slate-700 flex items-center gap-2">
         <i class="fa-solid fa-link text-blue-600"></i> Registros y documentos vinculados a la OT N° {{ otActual.folio }}

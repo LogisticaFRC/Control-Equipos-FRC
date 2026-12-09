@@ -850,7 +850,7 @@ export const generarPDF = async (r) => {
   const fotos = [...(r.tipo === 'INSPECCION' ? (r.fallas || []).filter(h => h.foto).map(h => [h.foto, `Punto ${h.n} · ${String(h.descripcion || '').slice(0, 60)}`]) : []), ...(r.modo === 'INSPECCION' ? (r.fallas || []).flatMap(i => (i.fotos || []).map((u, k) => [u, `Falla ${i.n} · foto ${k + 1} · ${String(i.descripcion || '').slice(0, 60)}`])) : []), ...(r.uso_art ? (r.art_fotos || []).map((u, i) => [u, `ART · hoja ${i + 1}`]) : []), ...(r.bloqueo && r.bloqueo_foto ? [[r.bloqueo_foto, 'Registro de bloqueo FRC-RE-OP-015']] : [])].filter(x => x[0]);
   // 2026-11-27: documentos ENLAZADOS por el Admin (ART / bloqueo que no se hicieron en el momento) → al final del PDF
   const pdfsExtra = [];
-  (r.adjuntos || []).forEach(a => { if (!a || !a.url) return; const t = `${a.tipo === 'BLOQUEO' ? 'Registro de bloqueo' : 'ART'} · enlazado${a.nombre ? ' · ' + a.nombre : ''}`; if (a.pdf || /\.pdf(\?|$)/i.test(a.url)) pdfsExtra.push([a.url, t]); else fotos.push([a.url, t]); });
+  (r.adjuntos || []).forEach(a => { if (!a || !a.url) return; const t = `${a.tipo === 'BLOQUEO' ? 'Registro de bloqueo' : a.tipo === 'RESUMEN_COMPRAS' ? 'Resumen de compras' : 'ART'} · enlazado${a.nombre ? ' · ' + a.nombre : ''}`; if (a.pdf || /\.pdf(\?|$)/i.test(a.url)) pdfsExtra.push([a.url, t]); else fotos.push([a.url, t]); });
   for (const [url, titulo] of fotos) {
     try {
       const img = await imagenDataURL(url);

@@ -146,6 +146,9 @@ export const cerrarOTs = async (ids, cerrar = true) => {
   lista.forEach(o => { o.estado = cerrar ? 'CERRADA' : 'ABIERTA'; });
   if (otActual.value && lista.some(o => o.id === otActual.value.id)) otActual.value.estado = cerrar ? 'CERRADA' : 'ABIERTA';
   await estadoHallazgosDeOTs(lista.map(o => o.id), cerrar);
+  // 2026-12-09: al CERRAR, si la OT tuvo compras (OC en Pedida de repuestos) se deja su "Resumen de compras" PDF adjunto
+  if (cerrar) import('../repuestos/compras-ot.js').then(C => lista.forEach(o => C.crearResumenOT({ tipo: 'OT', id: o.id, folio: o.folio, afi: o.afi, reparacion_id: o.reparacion_id }, { descargar: false, silencioso: true })
+    .catch(err => console.warn('[OT] Resumen de compras:', errMsg(err))))).catch(() => {});
   return lista.length;
 };
 /** 2026-12-07: OT CERRADA → sus hallazgos / fallas "En OT" pasan a OT_CERRADA (no se ven en ninguna lista);

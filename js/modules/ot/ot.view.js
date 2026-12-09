@@ -8,7 +8,8 @@ import { FORMATO_OT } from './ot.formato.js';
 import { editarMantencion } from '../historial/historial.service.js';
 import { cargarReparaciones, opcionesEnlaceOT, valorEnlaceOT, enlazarOT, etiquetaTallerOT, repPorId, progresoRep, ubicacionRep, faltaTablaTaller, vistaReparacion, sugerenciaEnlaceOT } from '../taller/taller.service.js';
 import { currentTab } from '../../core/store.js';
-import OtFallas from './ot-fallas.view.js';   // OT Terreno (2026-11-18)
+import OtFallas from './ot-fallas.view.js';
+import ComprasOt from '../repuestos/compras-ot.view.js';   // compras de la OT en vivo + resumen PDF (2026-12-09)   // OT Terreno (2026-11-18)
 
 const { onMounted } = Vue;
 const vistaOT = S.vistaOT;   // pestaña OT de Reparación | OT Terreno (en ot.service: el Historial la puede cambiar)
@@ -23,7 +24,7 @@ const anchoHoja = FORMATO_OT.cols.reduce((a, b) => a + b, 0);
 export default {
   name: 'OtView',
   template,
-  components: { OtFallas },
+  components: { OtFallas, ComprasOt },
   setup() {
     onMounted(() => { S.cargarOT(); cargarReparaciones(); });
     const irAlTaller = () => { vistaReparacion.value = 'taller'; currentTab.value = 'progReparacion'; };

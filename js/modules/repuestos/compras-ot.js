@@ -1,0 +1,182 @@
+// =====================================================================
+// COMPRAS DE UNA OT · resumen en vivo + PDF "Resumen de compras" (2026-12-09)
+// ---------------------------------------------------------------------
+// Une lo que se pidió (repuestos de la OT), las cotizaciones y las OC subidas en Pedida de repuestos
+// (bd_pedidos_docs / bd_oc con pedido_ref = OT-63 · OTT-7 · TALLER-<reparación>).
+// El PDF lleva los links de cada documento (clic dentro del PDF) y queda ADJUNTO a la OT
+// (bd_ot.adjuntos · bd_mec_intervenciones.adjuntos para OT Terreno), reemplazando el anterior.
+// Se genera con el botón y solo al CERRAR una OT de taller que tenga compras. sql/compras_ot.sql
+// =====================================================================
+import { supabaseClient, sb, errMsg, subirArchivoStorage } from '../../core/supabase.js';
+import { buscarEquipoPorAfi, usuarioActivo } from '../../core/store.js';
+import { mapOC } from '../oc/oc.mapper.js';
+
+export const TIPO_RESUMEN = 'RESUMEN_COMPRAS';
+export const fmtCLP = (n) => '$' + Math.round(Number(n || 0)).toLocaleString('es-CL');
+const fecha = (v) => { const s = String(v || '').slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s.split('-').reverse().join('-') : (s || '—'); };
+const esc = (v) => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+/** N° de pedido que corresponden a una OT. ot = { tipo: 'OT' | 'OTT', id, folio, afi, reparacion_id } */
+export const refsDeOT = (ot) => (ot.tipo === 'OTT' ? ['OTT-' + ot.folio]
+  : ['OT-' + ot.folio, ...(ot.reparacion_id != null ? ['TALLER-' + ot.reparacion_id] : [])]);
+
+/** Carga todo lo comprado / cotizado / pedido para la OT. */
+export const cargarCompras = async (ot) => {
+  const refs = refsDeOT(ot);
+  const tabla = ot.tipo === 'OTT' ? 'bd_mec_intervenciones' : 'bd_ot';
+  const filtroRep = ot.tipo === 'OTT' ? `intervencion_id.eq.${ot.id}`
+    : `ot_id.eq.${ot.id}` + (ot.reparacion_id != null ? `,and(reparacion_id.eq.${ot.reparacion_id},ot_id.is.null)` : '');
+  const [ocs, cots, reps, fila] = await Promise.all([
+    sb(supabaseClient.from('bd_oc').select('*').in('pedido_ref', refs)).catch(() => []),
+    sb(supabaseClient.from('bd_pedidos_docs').select('*').in('pedido_ref', refs)).catch(() => []),
+    sb(supabaseClient.from('bd_taller_problemas').select('*').eq('necesita_repuesto', true).or(filtroRep)).catch(() => []),
+    sb(supabaseClient.from(tabla).select('adjuntos').eq('id', ot.id)).catch(() => [])
+  ]);
+  const listaOC = (ocs || []).map(r => ({ ...mapOC(r), raw: r }));
+  const adjuntos = (fila && fila[0] && Array.isArray(fila[0].adjuntos)) ? fila[0].adjuntos : [];
+  return {
+    refs, ocs: listaOC, cots: (cots || []).filter(c => c.tipo === 'COTIZACION'),
+    repuestos: (reps || []).filter(h => h.estado !== 'RECHAZADO'),
+    total: listaOC.reduce((s, o) => s + (o.precio || 0), 0),
+    totalCot: (cots || []).reduce((s, c) => s + (Number(c.monto) || 0), 0),
+    adjuntos, resumen: adjuntos.find(a => a && a.tipo === TIPO_RESUMEN) || null
+  };
+};
+
+/** Archivos de una OC / cotización (columna archivos; si no, el link de siempre). */
+export const archivosDe = (d) => (Array.isArray(d.archivos) && d.archivos.length ? d.archivos
+  : Array.isArray(d.raw?.archivos) && d.raw.archivos.length ? d.raw.archivos
+  : (d.link || d.raw?.link) ? [{ url: d.link || d.raw.link, nombre: d.archivoNombre || d.raw?.archivo_nombre || 'Documento' }] : []);
+
+// ---------------------------------------------------------------------
+// HTML del resumen (A4 vertical, formato FRC)
+// ---------------------------------------------------------------------
+const th = 'background:#0f7a3d;color:#fff;font-size:10px;padding:5px 6px;text-align:left;border:1px solid #0b5e2f';
+const td = 'font-size:10.5px;padding:5px 6px;border:1px solid #cbd5e1;vertical-align:top';
+const links = (arch) => arch.map((a, i) => `<a data-href="${esc(a.url)}" style="color:#1d4ed8;text-decoration:underline;font-weight:bold;margin-right:8px">${esc(a.nombre || 'Documento ' + (i + 1))}</a>`).join('') || '—';
+const tablaItems = (items) => (items && items.length ? `<table style="width:100%;border-collapse:collapse;margin-top:4px"><tr><th style="${th}">Ítem</th><th style="${th};width:50px">Cant.</th><th style="${th};width:90px">Unitario</th><th style="${th};width:95px">Monto</th><th style="${th};width:80px">Origen</th></tr>`
+  + items.map(it => `<tr><td style="${td}">${esc(it.descripcion)}</td><td style="${td};text-align:center">${esc(it.cantidad || 1)}</td><td style="${td};text-align:right">${it.unitario ? fmtCLP(it.unitario) : '—'}</td><td style="${td};text-align:right;font-weight:bold">${it.monto ? fmtCLP(it.monto) : '—'}</td><td style="${td};font-size:9px">${it.pedido_key || it.problema_id ? 'Pedido de la OT' : '<b style="color:#b45309">Añadido</b>'}</td></tr>`).join('')
+  + '</table>' : '<p style="font-size:10px;color:#64748b;margin:4px 0">Sin detalle de ítems.</p>');
+
+export const htmlResumen = (ot, d, logo = '') => {
+  const e = buscarEquipoPorAfi(ot.afi) || {};
+  const equipo = [e.tipo, e.marca, e.modelo].filter(Boolean).join(' ') || ot.equipo || '';
+  const nombreOT = ot.tipo === 'OTT' ? `OT TERRENO OTT-${ot.folio}` : `OT N° ${ot.folio}`;
+  const agregados = d.ocs.flatMap(o => (o.raw.items || []).filter(it => !it.pedido_key && !it.problema_id).map(it => ({ ...it, oc: o.numero, proveedor: o.proveedor })));
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{font-family:Arial,Helvetica,sans-serif;color:#0f172a;margin:0;padding:0;width:770px}h2{font-size:13px;margin:14px 0 4px;color:#0f7a3d;border-bottom:2px solid #0f7a3d;padding-bottom:2px}</style></head><body>
+<table style="width:100%;border-collapse:collapse;border:2px solid #0f172a"><tr>
+<td style="width:150px;padding:8px;border-right:1px solid #0f172a;text-align:center">${logo ? `<img src="${logo}" style="width:120px;height:auto">` : '<b style="font-size:20px">FRC</b>'}</td>
+<td style="padding:8px;text-align:center"><div style="font-size:17px;font-weight:900;color:#0f7a3d">RESUMEN DE COMPRAS</div><div style="font-size:12px;font-weight:bold;margin-top:3px">${esc(nombreOT)} · Pedido ${esc(d.refs.join(' / '))}</div></td>
+<td style="width:170px;padding:6px 8px;border-left:1px solid #0f172a;font-size:10px;line-height:1.6"><b>Fecha:</b> ${fecha(new Date().toISOString())}<br><b>AFI:</b> ${esc(ot.afi)}<br><b>Equipo:</b> ${esc(equipo)}</td>
+</tr></table>
+<table style="width:100%;border-collapse:collapse;margin-top:8px"><tr>
+<td style="${td};background:#ecfdf5;text-align:center"><div style="font-size:9px;color:#047857;font-weight:bold">TOTAL COMPRADO (OC)</div><div style="font-size:18px;font-weight:900;color:#065f46">${fmtCLP(d.total)}</div></td>
+<td style="${td};text-align:center"><div style="font-size:9px;color:#475569;font-weight:bold">OC</div><div style="font-size:16px;font-weight:900">${d.ocs.length}</div></td>
+<td style="${td};text-align:center"><div style="font-size:9px;color:#475569;font-weight:bold">COTIZACIONES</div><div style="font-size:16px;font-weight:900">${d.cots.length}</div></td>
+<td style="${td};text-align:center"><div style="font-size:9px;color:#475569;font-weight:bold">REPUESTOS PEDIDOS</div><div style="font-size:16px;font-weight:900">${d.repuestos.length}</div></td>
+</tr></table>
+<h2>1. Repuestos pedidos en la OT</h2>
+${d.repuestos.length ? `<table style="width:100%;border-collapse:collapse"><tr><th style="${th};width:24px">N°</th><th style="${th}">Repuesto</th><th style="${th};width:50px">Cant.</th><th style="${th};width:90px">Estado</th><th style="${th};width:110px">Pidió</th></tr>`
+  + d.repuestos.map((h, i) => `<tr><td style="${td};text-align:center">${i + 1}</td><td style="${td}"><b>${esc(h.repuesto || h.descripcion)}</b>${h.descripcion && h.repuesto ? `<div style="font-size:9px;color:#64748b">${esc(h.descripcion)}</div>` : ''}</td><td style="${td};text-align:center">${esc(h.cantidad || '')}</td><td style="${td}">${esc(h.repuesto_estado || 'PENDIENTE')}</td><td style="${td}">${esc(h.reportado_por || '')}</td></tr>`).join('') + '</table>'
+  : '<p style="font-size:10px;color:#64748b">Sin repuestos registrados en la OT.</p>'}
+<h2>2. Órdenes de compra</h2>
+${d.ocs.length ? d.ocs.map(o => `<div style="border:1px solid #cbd5e1;border-radius:6px;padding:6px 8px;margin-bottom:8px">
+<table style="width:100%;font-size:11px"><tr><td><b style="font-size:12px">OC N° ${esc(o.numero)}</b> · ${esc(o.proveedor || 'Sin proveedor')} · ${fecha(o.fecha)}</td><td style="text-align:right;font-size:13px;font-weight:900;color:#065f46">${fmtCLP(o.precio)}</td></tr></table>
+${tablaItems(o.raw.items)}<div style="font-size:10px;margin-top:5px"><b>Documentos:</b> ${links(archivosDe(o))}</div></div>`).join('')
+  : '<p style="font-size:10px;color:#64748b">Aún no hay OC.</p>'}
+${agregados.length ? `<h2>3. Añadido (no estaba en el pedido de la OT)</h2><table style="width:100%;border-collapse:collapse"><tr><th style="${th}">Ítem</th><th style="${th};width:80px">OC</th><th style="${th};width:150px">Proveedor</th><th style="${th};width:95px">Monto</th></tr>`
+  + agregados.map(a => `<tr><td style="${td}">${esc(a.descripcion)}</td><td style="${td}">${esc(a.oc)}</td><td style="${td}">${esc(a.proveedor)}</td><td style="${td};text-align:right;font-weight:bold">${a.monto ? fmtCLP(a.monto) : '—'}</td></tr>`).join('') + '</table>' : ''}
+<h2>${agregados.length ? 4 : 3}. Cotizaciones</h2>
+${d.cots.length ? `<table style="width:100%;border-collapse:collapse"><tr><th style="${th}">Proveedor</th><th style="${th};width:80px">N°</th><th style="${th};width:80px">Fecha</th><th style="${th};width:95px">Monto</th><th style="${th}">Documentos</th></tr>`
+  + d.cots.map(c => `<tr><td style="${td}"><b>${esc(c.proveedor || '—')}</b></td><td style="${td}">${esc(c.numero || '—')}</td><td style="${td}">${fecha(c.fecha)}</td><td style="${td};text-align:right">${c.monto ? fmtCLP(c.monto) : '—'}</td><td style="${td}">${links(archivosDe(c))}</td></tr>`).join('') + '</table>'
+  : '<p style="font-size:10px;color:#64748b">Sin cotizaciones.</p>'}
+<p style="font-size:9px;color:#64748b;margin-top:14px">Generado por ${esc(usuarioActivo.value?.nombre || usuarioActivo.value?.usuario || '')} · Sistema FRC · Los nombres subrayados abren el documento.</p>
+</body></html>`;
+};
+
+// ---------------------------------------------------------------------
+// PDF con links que se pueden hacer clic (html2canvas + jsPDF + anotaciones de link)
+// ---------------------------------------------------------------------
+const cargarScript = (src, glob) => (window[glob] ? Promise.resolve() : new Promise((ok, mal) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => mal(new Error('No se pudo cargar ' + glob)); document.head.appendChild(s); }));
+export const pdfConLinks = async (html) => {
+  await cargarScript('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js', 'html2canvas');
+  await cargarScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js', 'jspdf');
+  const ancho = 794, fr = document.createElement('iframe');
+  fr.style.cssText = `position:fixed;left:-12000px;top:0;width:${ancho}px;height:800px;border:0`;
+  document.body.appendChild(fr);
+  try {
+    await new Promise(ok => { fr.onload = ok; fr.srcdoc = html; });
+    const doc = fr.contentDocument;
+    await Promise.all([...doc.images].map(im => (im.complete ? 0 : new Promise(r => { im.onload = im.onerror = r; }))));
+    doc.body.style.padding = '12px';
+    fr.style.height = doc.body.scrollHeight + 40 + 'px';
+    const base = doc.body.getBoundingClientRect();
+    const zonas = [...doc.querySelectorAll('a[data-href]')].map(a => { const r = a.getBoundingClientRect(); return { url: a.getAttribute('data-href'), x: r.left - base.left, y: r.top - base.top, w: r.width, h: r.height }; });
+    const canvas = await window.html2canvas(doc.body, { scale: 2, backgroundColor: '#ffffff', useCORS: true, windowWidth: ancho });
+    const pdf = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+    const m = 6, W = 210 - 2 * m, Hp = 297 - 2 * m, k = W / doc.body.offsetWidth;   // mm por px de la página
+    const altoMm = doc.body.offsetHeight * k, img = canvas.toDataURL('image/jpeg', 0.92);
+    const paginas = Math.max(1, Math.ceil(altoMm / Hp));
+    for (let p = 0; p < paginas; p++) { if (p) pdf.addPage(); pdf.addImage(img, 'JPEG', m, m - p * Hp, W, altoMm); }
+    // links: cada zona en su página
+    zonas.forEach(z => {
+      const ymm = z.y * k, p = Math.floor(ymm / Hp);
+      if (p >= paginas) return;
+      pdf.setPage(p + 1);
+      pdf.link(m + z.x * k, m + ymm - p * Hp, Math.max(z.w * k, 4), Math.max(z.h * k, 3), { url: z.url });
+    });
+    return pdf.output('blob');
+  } finally { fr.remove(); }
+};
+
+// ---------------------------------------------------------------------
+// Crear el resumen: PDF → se sube → queda ADJUNTO a la OT (reemplaza el anterior) → opcionalmente se descarga
+// ---------------------------------------------------------------------
+export const crearResumenOT = async (ot, { descargar = true, silencioso = false } = {}) => {
+  const d = await cargarCompras(ot);
+  if (!d.ocs.length && !d.cots.length && !d.repuestos.length) { if (!silencioso) alert('Esta OT no tiene repuestos, cotizaciones ni OC para resumir.'); return null; }
+  if (silencioso && !d.ocs.length) return null;   // al cerrar la OT: solo si hubo compras
+  let logo = '';
+  try { logo = (await (await import('../../core/excel.js')).logoDataURL())?.url || ''; } catch (_) { /* sin logo */ }
+  const blob = await pdfConLinks(htmlResumen(ot, d, logo));
+  const nombre = `Resumen_compras_${ot.tipo === 'OTT' ? 'OTT-' : 'OT-'}${ot.folio}.pdf`;
+  if (descargar) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 3000); }
+  // adjuntar a la OT
+  try {
+    const url = await subirArchivoStorage(`resumenes/${Date.now()}_${nombre}`, new File([blob], nombre, { type: 'application/pdf' }));
+    const adj = { tipo: TIPO_RESUMEN, url, nombre, pdf: true, fecha: new Date().toISOString(), por: usuarioActivo.value?.nombre || '', total: d.total };
+    const lista = [...d.adjuntos.filter(a => !a || a.tipo !== TIPO_RESUMEN), adj];
+    await sb(supabaseClient.from(ot.tipo === 'OTT' ? 'bd_mec_intervenciones' : 'bd_ot').update({ adjuntos: lista }).eq('id', ot.id));
+    return adj;
+  } catch (err) {
+    const m = errMsg(err);
+    if (!silencioso) alert(/adjuntos|column|schema cache/i.test(m) ? 'El PDF se descargó, pero para dejarlo en la OT falta ejecutar sql/compras_ot.sql en Supabase.' : 'El PDF se descargó, pero no se pudo dejar en la OT: ' + m);
+    return null;
+  }
+};
+
+// ---------------------------------------------------------------------
+// OC del pedido → N° OC de los registros del Historial de esa OT (costos / Contratos)
+// ---------------------------------------------------------------------
+/** ¿El N° OT de un registro del Historial es esta OT? ref = 'OT-63' | 'OTT-7' */
+const esDeLaOT = (numOT, ref) => {
+  const n = String(numOT || '').toUpperCase(), [pref, fol] = ref.split('-');
+  const nums = n.match(/\d+/g) || [];
+  return pref === 'OTT' ? (/OTT|OTF|\bOF/.test(n) && nums.includes(fol)) : (!/OTT|OTF|\bOF/.test(n) && nums.includes(fol));
+};
+export const vincularOCHistorial = async (ref, afi, numeroOC) => {
+  if (!/^(OT|OTT)-\d+$/.test(ref) || !numeroOC) return 0;
+  try {
+    const { TABLA_HISTORIAL } = await import('../historial/historial.mapper.js');
+    const { ocsDeTexto, textoDeOcs, claveOC } = await import('../oc/oc.mapper.js');
+    const filas = await sb(supabaseClient.from(TABLA_HISTORIAL).select('id,numero_ot,numero_oc,afi').eq('afi', String(afi || '').trim()));
+    let n = 0;
+    for (const f of (filas || []).filter(x => esDeLaOT(x.numero_ot, ref))) {
+      const lista = ocsDeTexto(f.numero_oc);
+      if (lista.some(x => claveOC(x) === claveOC(numeroOC))) continue;
+      await sb(supabaseClient.from(TABLA_HISTORIAL).update({ numero_oc: textoDeOcs([...lista, numeroOC]) }).eq('id', f.id));
+      n++;
+    }
+    return n;
+  } catch (err) { console.warn('[Compras] OC → Historial:', errMsg(err)); return 0; }
+};

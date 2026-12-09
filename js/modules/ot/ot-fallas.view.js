@@ -12,11 +12,13 @@ import { asegurarFallas } from '../mecanicos/fallas-equipo.js';
 import { currentTab, buscarEquipoPorAfi, isAdmin } from '../../core/store.js';
 import { formatDateForDisplay } from '../../core/utils.js';
 import { otfPorAbrir } from './ot.service.js';
+import ComprasOt from '../repuestos/compras-ot.view.js';   // compras de la OT Terreno + resumen PDF (2026-12-09)
 
 const { ref, computed, onMounted } = Vue;
 
 export default {
   name: 'OtFallas',
+  components: { ComprasOt },
   template: /* html */ `
 <div class="space-y-4 text-xs" data-ot="fallas">
   <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -70,6 +72,7 @@ export default {
                     <button v-for="x in i.reparaciones" :key="x.id" @click="verReport(x)" class="text-[11px] font-bold text-emerald-700 border border-emerald-300 bg-white hover:bg-emerald-50 rounded-lg px-2 py-0.5"><i class="fa-solid fa-wrench mr-1"></i>Report N° {{ x.id }} · {{ formatDateForDisplay(x.fecha) }} · {{ M.textoDuracion(x.duracion_min) }}</button>
                   </div>
                 </div>
+                <compras-ot class="mt-2" :ot="{ tipo: 'OTT', id: o.r.id, folio: M.folioOF(o.r), afi: o.r.afi }"></compras-ot>
               </td>
             </tr>
           </template>
