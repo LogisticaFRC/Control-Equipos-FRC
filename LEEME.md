@@ -1521,3 +1521,7 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 
 ## 2026-12-09 · RESUMEN DE COMPRAS: PDF DIRECTO (SIN PÁGINA NEGRA)
 - compras-ot.js pdfResumen(): el PDF se arma con jsPDF (texto real y links nativos), ya no con html2canvas (que en algunos equipos dejaba la página negra). Tablas con salto de página, logo con su proporción, "Página n de m". APP_VERSION '2026-12-09 resumen compras jsPDF'.
+
+## 2026-12-09 · PEDIDA: EDITAR COTIZACIÓN / OC · CANTIDAD × UNITARIO
+- Lápiz en cada chip COT / OC: abre la misma ventana con sus datos, ítems y archivos; al guardar se actualiza (bd_pedidos_docs / bd_oc), sin duplicar.
+- Ítems: Cant. × P. unitario = Total del ítem (se calcula solo); el total del documento suma los ítems con ✓. Al leer el documento, si solo se encuentra un monto se toma como total y el unitario = total ÷ cantidad. APP_VERSION '2026-12-09 editar cotizacion OC'.

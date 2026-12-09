@@ -130,6 +130,30 @@ export const abrirDoc = (g, tipo = 'OC') => {
     lineas: g.items.map(p => ({ key: p.key, pedido: p, descripcion: String(p.raw.repuesto || p.descripcion || '').trim(), cantidad: p.raw.cantidad || 1, unitario: '', monto: '', sel: true, origen: 'PEDIDO' })) };
 };
 const numCLP = (v) => Number(String(v ?? '').replace(/\./g, '').replace(',', '.')) || 0;
+/** 2026-12-09: TOTAL del ítem = cantidad × precio unitario (si hay unitario). */
+export const calcLinea = (f, l) => {
+  const c = Number(String(l.cantidad ?? '').replace(',', '.')) || 0, u = numCLP(l.unitario);
+  if (u && c) l.monto = String(Math.round(c * u));
+  recalcularMonto(f);
+};
+/** EDITAR una cotización / OC ya subida: abre la misma ventana con sus datos, ítems y archivos. */
+export const editarDoc = (g, tipo, reg) => {
+  abrirDoc(g, tipo);
+  const f = docForm.value, r = tipo === 'OC' ? (reg.raw || reg) : reg;
+  Object.assign(f, { id: r.id, numero: (tipo === 'OC' ? r.numero_oc : r.numero) || '', proveedor: r.proveedor || '', fecha: String(r.fecha || '').slice(0, 10) || f.fecha,
+    descripcion: r.descripcion || f.descripcion, marcarPedido: false, leido: { editando: true },
+    archivos: Array.isArray(r.archivos) && r.archivos.length ? [...r.archivos] : r.link ? [{ url: r.link, nombre: r.archivo_nombre || 'Documento', imagen: /\.(jpe?g|png|webp)$/i.test(r.link) }] : [] });
+  const items = Array.isArray(r.items) ? r.items : [];
+  if (items.length) {
+    f.lineas.forEach(l => { l.sel = false; });
+    items.forEach(it => {
+      const l = f.lineas.find(x => (it.pedido_key && x.key === it.pedido_key) || (it.problema_id != null && x.pedido && x.pedido.origen === 'TALLER' && String(x.pedido.id) === String(it.problema_id)));
+      const datos = { descripcion: it.descripcion, cantidad: it.cantidad || 1, unitario: it.unitario ? String(it.unitario) : '', monto: it.monto ? String(it.monto) : '', sel: true };
+      if (l) Object.assign(l, datos); else f.lineas.push({ key: null, origen: 'MANUAL', ...datos });
+    });
+  }
+  recalcularMonto(f);
+};
 /** Suma de los ítems marcados. */
 export const totalLineas = (f) => (f ? f.lineas.filter(l => l.sel).reduce((s, l) => s + numCLP(l.monto), 0) : 0);
 /** Recalcula el monto del documento con los ítems (si no se escribió a mano). */
@@ -167,7 +191,8 @@ export const aplicarItemsLeidos = (f, items, texto = '') => {
   // 2) repuestos del pedido que aún no tienen precio: se buscan por nombre en todo el texto ("parada de emergencia" → su línea y su monto)
   f.lineas.filter(l => !l.monto && l.origen === 'PEDIDO').forEach(l => {
     const r = precioEnTexto(texto, l.descripcion);
-    if (r) Object.assign(l, { monto: String(r.total), unitario: String(r.unitario || ''), sel: true, leido: r.linea });
+    if (r) { const c = Number(l.cantidad) || 1, unit = r.unitario && r.unitario !== r.total ? r.unitario : Math.round(r.total / c);
+      Object.assign(l, { monto: String(r.total), unitario: String(unit || ''), sel: true, leido: r.linea }); }
   });
   // 3) líneas del documento que no son ningún repuesto del pedido → ítems nuevos (si no están ya)
   (items || []).forEach((it, k) => {
@@ -227,15 +252,20 @@ export const guardarDoc = async () => {
     if (f.tipo === 'COTIZACION') {
       const fila = { pedido_ref: f.ref, tipo: 'COTIZACION', afi: f.afi, numero: numero || null, proveedor: proveedor || null,
         monto: precio, fecha: f.fecha || null, descripcion: f.descripcion, archivos: f.archivos, items, creado_por: usuarioActivo.value?.nombre || '' };
-      try { await sb(supabaseClient.from('bd_pedidos_docs').insert([fila])); }
-      catch (e1) { if (!/items/i.test(errMsg(e1))) throw e1; delete fila.items; await sb(supabaseClient.from('bd_pedidos_docs').insert([fila])); }
+      if (f.id) delete fila.creado_por;
+      const g1 = (x) => (f.id ? sb(supabaseClient.from('bd_pedidos_docs').update(x).eq('id', f.id)) : sb(supabaseClient.from('bd_pedidos_docs').insert([x])));
+      try { await g1(fila); }
+      catch (e1) { if (!/items/i.test(errMsg(e1))) throw e1; delete fila.items; await g1(fila); }
     } else {
       // ¿ya está registrada en el módulo OC? → se enlaza al pedido (no se duplica)
       const existentes = await sb(supabaseClient.from('bd_oc').select('*').limit(5000));
-      const ya = (existentes || []).find(o => claveOC(o.numero_oc) === claveOC(numero));
+      // al EDITAR se actualiza la misma OC (salvo que el N° nuevo ya sea de otra OC)
+      const otra = (existentes || []).find(o => claveOC(o.numero_oc) === claveOC(numero) && String(o.id) !== String(f.id || ''));
+      if (f.id && otra) { f.guardando = false; return alert(`El N° de OC ${numero} ya es de otra OC registrada.`); }
+      const ya = f.id ? (existentes || []).find(o => String(o.id) === String(f.id)) : otra;
       const payload = { numero_oc: numero, fecha: f.fecha || null, afi: f.afi, proveedor, descripcion: f.descripcion, precio,
         link: f.archivos[0].url, archivo_nombre: f.archivos[0].nombre, archivos: f.archivos, items, pedido_ref: f.ref };
-      if (ya && !confirm(`La OC N° ${ya.numero_oc} ya está en el módulo OC${ya.pedido_ref ? ' (pedido ' + ya.pedido_ref + ')' : ''}. ¿Actualizarla con estos datos y dejarla en el pedido ${f.ref}?`)) { f.guardando = false; return; }
+      if (ya && !f.id && !confirm(`La OC N° ${ya.numero_oc} ya está en el módulo OC${ya.pedido_ref ? ' (pedido ' + ya.pedido_ref + ')' : ''}. ¿Actualizarla con estos datos y dejarla en el pedido ${f.ref}?`)) { f.guardando = false; return; }
       const guardar = (pl) => (ya ? sb(supabaseClient.from('bd_oc').update(pl).eq('id', ya.id)) : sb(supabaseClient.from('bd_oc').insert([{ ...pl, creado_por: usuarioActivo.value?.nombre || '' }])));
       try { await guardar(payload); }
       catch (e1) { if (!/archivos|items/i.test(errMsg(e1))) throw e1; const { archivos, items: _i, ...sinArch } = payload; await guardar(sinArch); }   // sin las columnas nuevas: solo el 1er archivo
