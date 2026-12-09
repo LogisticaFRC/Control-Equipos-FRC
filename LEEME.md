@@ -1506,3 +1506,6 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 
 ## 2026-12-09 · PEDIDA: NO LEER CÓDIGOS COMO MONTO
 - core/ocr-documentos.js montosDe(): monto = con $ o con puntos de miles (18.990); un número sin formato solo si la línea no trae otro monto, va DESPUÉS de la descripción y no está pegado a letras/guiones (P550160, PE-2200, 80AH). Los ítems leídos y la búsqueda por nombre usan esta regla. APP_VERSION '2026-12-09 pedida montos sin codigos'.
+
+## 2026-12-09 · PEDIDA: ✓ SEGÚN EL DOCUMENTO Y MEJOR LECTURA DE PDF
+- Al leer el documento: se desmarcan SOLO los repuestos que el documento no nombra; los que aparecen quedan con ✓ y con su precio (si no se encontró el precio: aviso "está en el documento · escribe el precio"). Si no se pudo sacar texto, no se cambia nada. Lectura de PDF: filas con tolerancia de altura y ordenadas de izquierda a derecha; el precio se busca hasta 2 líneas más abajo. "Ver el texto que se leyó del documento" en la ventana. APP_VERSION '2026-12-09 pedida marca segun documento'.

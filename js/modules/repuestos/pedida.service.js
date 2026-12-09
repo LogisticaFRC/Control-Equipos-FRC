@@ -150,7 +150,7 @@ const precioEnTexto = (texto, desc) => {
   });
   if (!mejor) return null;
   // monto en la misma línea; si no tiene, en la siguiente (tablas que parten la fila en dos)
-  for (const k of [mejor.i, mejor.i + 1]) {
+  for (const k of [mejor.i, mejor.i + 1, mejor.i + 2]) {
     const m = montosDe(lineas[k]);
     if (m.length) return { total: m[m.length - 1], unitario: m.length >= 2 ? m[m.length - 2] : m[0], linea: mejor.l };
   }
@@ -174,8 +174,13 @@ export const aplicarItemsLeidos = (f, items, texto = '') => {
     if (usados.has(k) || f.lineas.some(l => parecido(l.descripcion, it.descripcion) >= 0.5)) return;
     f.lineas.push({ key: null, descripcion: it.descripcion, cantidad: it.cantidad || 1, unitario: String(it.unitario || ''), monto: String(it.total), sel: true, origen: 'DOC' });
   });
-  // los repuestos que el documento no trae quedan sin ✓ (no se cotizaron / compraron aquí)
-  if ((items || []).length || texto) f.lineas.forEach(l => { if (l.origen === 'PEDIDO' && !l.monto) l.sel = false; });
+  // 4) ✓ según el documento: se desmarcan SOLO los repuestos que el documento no nombra; los que sí aparecen quedan marcados
+  //    (con precio si se encontró; si no, se avisa "está en el documento, falta el precio"). Si no se pudo leer texto, no se toca nada.
+  const lineasDoc = String(texto || '').split(/\n/).map(l => l.trim()).filter(Boolean);
+  if (lineasDoc.length >= 3) f.lineas.filter(l => l.origen === 'PEDIDO').forEach(l => {
+    const aparece = !!l.monto || lineasDoc.some(x => parecido(l.descripcion, x) >= 0.6);
+    l.sel = aparece; l.enDoc = aparece; l.sinPrecio = aparece && !l.monto;
+  });
   recalcularMonto(f);
 };
 const subirUno = async (f, file) => {

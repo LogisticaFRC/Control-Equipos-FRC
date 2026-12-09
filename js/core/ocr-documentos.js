@@ -237,10 +237,16 @@ export const leerDatosOC = async (file, onProgreso = () => {}) => {
       const pdf = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
       for (let k = 1; k <= Math.min(pdf.numPages, 3); k++) {
         const c = await (await pdf.getPage(k)).getTextContent();
-        // arma líneas por posición vertical
-        const filas = new Map();
-        c.items.forEach(it => { const y = Math.round(it.transform[5]); filas.set(y, (filas.get(y) || '') + ' ' + it.str); });
-        txt += [...filas.entries()].sort((a, b) => b[0] - a[0]).map(([, l]) => l.trim()).join('\n') + '\n';
+        // arma líneas por posición vertical (tolerancia de 3 pt: las columnas de una fila no siempre quedan a la misma altura)
+        // y dentro de cada línea ordena de izquierda a derecha
+        const filas = [];
+        c.items.filter(it => String(it.str || '').trim()).forEach(it => {
+          const y = it.transform[5], x = it.transform[4];
+          let f = filas.find(r => Math.abs(r.y - y) <= 3);
+          if (!f) { f = { y, partes: [] }; filas.push(f); }
+          f.partes.push({ x, s: it.str });
+        });
+        txt += filas.sort((a, b) => b.y - a.y).map(r => r.partes.sort((a, b) => a.x - b.x).map(p => p.s).join(' ').replace(/\s+/g, ' ').trim()).join('\n') + '\n';
       }
       pdf.destroy();
     } catch (e) { console.warn('[OC] texto PDF', e); }

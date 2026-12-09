@@ -175,6 +175,8 @@ export default {
         </div>
         <p v-if="P.docForm.value.leyendo" class="text-sky-700 font-bold"><i class="fa-solid fa-spinner fa-spin mr-1"></i>{{ P.docForm.value.leyendo }}</p>
         <p v-else-if="P.docForm.value.leido && !P.docForm.value.leido.error" class="bg-sky-50 border border-sky-200 rounded-lg p-2 text-sky-900"><i class="fa-solid fa-wand-magic-sparkles mr-1"></i>Leído del documento: {{ [P.docForm.value.leido.numero && 'N° ' + P.docForm.value.leido.numero, P.docForm.value.leido.proveedor, P.docForm.value.leido.total ? 'total ' + P.fmtCLP(P.docForm.value.leido.total) : '', P.docForm.value.leido.neto ? 'neto ' + P.fmtCLP(P.docForm.value.leido.neto) : ''].filter(Boolean).join(' · ') || 'no se encontraron datos, complétalos a mano' }}. Revisa antes de guardar.</p>
+        <details v-if="P.docForm.value.leido && P.docForm.value.leido.texto !== undefined" class="text-[11px]"><summary class="cursor-pointer font-bold text-slate-500">Ver el texto que se leyó del documento</summary>
+          <pre class="mt-1 p-2 bg-slate-50 border rounded-lg max-h-48 overflow-auto whitespace-pre-wrap">{{ P.docForm.value.leido.texto || '(no se pudo sacar texto: el documento puede ser una imagen de mala calidad)' }}</pre></details>
         <p v-else-if="P.docForm.value.leido && P.docForm.value.leido.error" class="text-amber-700">No se pudo leer el documento ({{ P.docForm.value.leido.error }}). Completa los datos a mano.</p>
         <!-- ÍTEMS: qué se cotizó / compró a este proveedor y a qué precio (se llenan solos al leer el documento) -->
         <div class="border rounded-xl overflow-hidden" data-lineas>
@@ -187,6 +189,8 @@ export default {
               <input v-model="l.descripcion" class="w-full p-1 border rounded text-[11px] font-bold" placeholder="Descripción del ítem">
               <span v-if="l.origen === 'DOC'" class="text-[9px] font-bold text-sky-700">leído del documento</span>
               <span v-else-if="l.leido" class="text-[9px] text-sky-700" :title="l.leido">precio leído: "{{ l.leido.slice(0, 30) }}"</span>
+              <span v-else-if="l.sinPrecio" class="text-[9px] font-bold text-amber-700">está en el documento · escribe el precio</span>
+              <span v-else-if="l.enDoc === false" class="text-[9px] text-slate-400">no aparece en el documento</span>
             </div>
             <input v-model="l.cantidad" inputmode="decimal" class="w-12 p-1 border rounded text-[11px] text-center" title="Cantidad">
             <input v-model="l.monto" @input="P.recalcularMonto(P.docForm.value)" inputmode="numeric" class="w-24 p-1 border rounded text-[11px] font-mono font-bold text-right" placeholder="$ total">
