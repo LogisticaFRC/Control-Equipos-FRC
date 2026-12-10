@@ -1559,3 +1559,6 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 ## 2026-12-10 · FILTROS: EDITAR MARCA / MODELO
 - Botón "Editar marca / modelo" en cada modelo (Referencia cruzada): cambia la marca y el modelo de todos sus filtros (bd_filtros) y aceites (bd_aceites_modelo). Sugiere marcas/modelos del Inventario y avisa con qué AFI calza; si el modelo ya existe se juntan (pide confirmar).
 - APP_VERSION '2026-12-10 filtros editar marca modelo'.
+
+## 2026-12-10 · COMPITE: CORREGIR SEMANAS CONGELADAS DE REPARACIÓN
+- sql/compite_reparacion_corregir.sql: en las semanas ya congeladas que promediaban 2 programas de reparación deja solo el programa principal (más equipos), con los realizados/total guardados ese día, y las deja congeladas. Guarda el valor anterior en detalle.valor_antes. Sin cambios en la web.
