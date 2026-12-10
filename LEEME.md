@@ -1550,3 +1550,8 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 - El switch Horómetro/Año ahora va en cada equipo (columna "Cálculo por"), guardado en bd_vida_modo (sql/vida_modo.sql). Sin elegir = horómetro. Cambian Admin general / Admin de Operaciones.
 - La vista Vida útil usa todo el ancho de la pantalla y la tabla se compactó (año+horómetro, vida usada+restan, $ mant. en 3 líneas, Usados bajo el equipo) para no desplazarse a los lados.
 - APP_VERSION '2026-12-10 calculo por equipo vida util'.
+
+## 2026-12-10 · VIDA ÚTIL: $ MANT. 250/500/1000 DESDE FILTROS
+- La columna "$ mant. (Filtros)" toma los valores del módulo Filtros del modelo (filtros + aceites). Si la marca/modelo del Inventario está escrita distinto ("XP 825"/"XP825", "DAV-75"/"DAV 75", "MOBILAIR M100"/"M100") busca el modelo parecido y muestra cuál usó.
+- Botón "Filtros" en cada fila para abrir ese modelo en el módulo Filtros; si no tiene filtros cargados dice "sin filtros cargados · Ir a Filtros" en vez de $0.
+- APP_VERSION '2026-12-10 vida util mant desde filtros'.

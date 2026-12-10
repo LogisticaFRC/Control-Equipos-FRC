@@ -10,11 +10,13 @@
 //   Camiones / ramplas / camas bajas: sin límite por ahora.
 // El valor de compra sale de Finanzas → Compras de activos: solo lo ven usuarios con acceso a Finanzas (RLS).
 // =====================================================================
-import { dbEquipos, esAdminGeneral, nivelEnArea } from '../../core/store.js';
+import { dbEquipos, dbFiltros, esAdminGeneral, nivelEnArea } from '../../core/store.js';
 import { supabaseClient, sb, errMsg } from '../../core/supabase.js';
 import { esVehiculo, esEquipoOtros } from '../inventario/inventario.mapper.js';
 import { costoModelo, cargarConfigCostos, configCostos } from '../costos/costos.service.js';
 import { claveModelo } from '../filtros/filtros.mapper.js';
+import { irAFiltrosDelModelo } from '../filtros/filtros.service.js';
+export { irAFiltrosDelModelo };
 import * as F from '../finanzas/compras.service.js';
 
 const { ref, computed } = Vue;
@@ -127,11 +129,32 @@ const serviciosEntre = (a, b, costo) => {
   return r;
 };
 
+const compacto = (v) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+const parecidos = (a, b) => a && b && (a === b || (Math.min(a.length, b.length) >= 3 && (a.includes(b) || b.includes(a))));
+/** Modelo de Filtros que calza con el equipo aunque esté escrito distinto (misma marca o marca vacía). */
+const modeloParecido = (e, modelos) => {
+  const mo = compacto(e.modelo), ma = compacto(e.marca);
+  if (!mo) return null;
+  const c = modelos.filter(m => parecidos(compacto(m.modelo), mo) && (!compacto(m.marca) || !ma || parecidos(compacto(m.marca), ma)));
+  return c.sort((a, b) => (compacto(b.modelo) === mo) - (compacto(a.modelo) === mo) || Math.abs(compacto(a.modelo).length - mo.length) - Math.abs(compacto(b.modelo).length - mo.length))[0] || null;
+};
+
 export const vidaUtil = computed(() => {
-  const _ = configCostos.value, __ = limitesTipo.value, ___ = modosEquipo.value;   // dependencias: costos, límites y modo por equipo
+  const _ = configCostos.value, _f = dbFiltros.value, __ = limitesTipo.value, ___ = modosEquipo.value;   // dependencias: costos, límites y modo por equipo
   const anioHoy = new Date().getFullYear();
   const cache = new Map();
-  const costoDe = (e) => { const k = claveModelo(e.marca, e.modelo); if (!cache.has(k)) cache.set(k, costoModelo(e.marca, e.modelo)); return cache.get(k); };
+  // 2026-12-10: valores 250 / 500 / 1000 del módulo FILTROS (filtros + aceites del modelo). Si la marca/modelo del Inventario
+  // no calza exacto con el de Filtros (ej. "XP 825" vs "XP825", "MOBILAIR M100" vs "M100") se busca el modelo parecido.
+  const modelosFiltros = [...new Map(dbFiltros.value.map(a => [claveModelo(a.equipoMarca, a.equipoModelo), { marca: a.equipoMarca, modelo: a.equipoModelo }])).values()];
+  const costoDe = (e) => {
+    const k = claveModelo(e.marca, e.modelo);
+    if (!cache.has(k)) {
+      let c = costoModelo(e.marca, e.modelo), fuente = { marca: e.marca, modelo: e.modelo, exacto: true };
+      if (!c.tieneFiltros) { const m = modeloParecido(e, modelosFiltros); if (m) { c = costoModelo(m.marca, m.modelo); fuente = { ...m, exacto: false }; } }
+      cache.set(k, { ...c, fuente });
+    }
+    return cache.get(k);
+  };
   // valor de compra por AFI (compras enlazadas en Finanzas)
   const compraPorAfi = new Map();
   F.lista.value.forEach(c => { if (!c._e.eq) return; const k = sinTilde(c._e.eq.afi); const o = compraPorAfi.get(k) || { neto: 0, fecha: '', forma: [] }; o.neto += Number(c.valor_neto) || 0; o.fecha = o.fecha || c.fecha; if (c.forma_pago) o.forma.push(c.forma_pago); compraPorAfi.set(k, o); });
