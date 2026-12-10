@@ -7,7 +7,7 @@
 import { supabaseClient, sb, errMsg } from '../../core/supabase.js';
 import { dbFiltros } from '../../core/store.js';
 import { equiposDelModelo, catalogo } from './filtros.service.js';
-import { TABLA_FILTROS } from './filtros.mapper.js';
+import { TABLA_FILTROS, normTxt } from './filtros.mapper.js';
 import * as A from './aceites-modelo.js';
 import { costoModelo, incluyeTipo, TIPOS_MANT, ETIQ_MANT, ESTILO_MANT, configCostos, cargarConfigCostos } from '../costos/costos.service.js';
 
@@ -180,4 +180,32 @@ export const nuevoFiltroModelo = (g) => {
   nuevoCodigo();
   const f = formCodigo.value; if (!f) return;
   f.aplicaciones = [{ id: null, equipoMarca: g.marca, equipoModelo: g.modelo, tipo: f.tipo || '', cantidad: 1 }];
+};
+
+// ---------- EDITAR MARCA / MODELO DE UN MODELO (2026-12-10) ----------
+// Cambia la marca y el modelo de todos los filtros del modelo (bd_filtros) y de sus aceites (bd_aceites_modelo),
+// para que calcen con el Inventario (ej. "SIN MARCA · 275CSX" → "SULLAIR · 275CSX"). Si ya existe, se juntan.
+export const formModelo = Vue.ref(null);
+export const guardandoModelo = Vue.ref(false);
+export const editarModelo = (g) => { formModelo.value = { g, marca: g.marca || '', modelo: g.modelo || '' }; };
+export const modeloExiste = (f) => { const M = normTxt(f.marca), Mo = normTxt(f.modelo); return !(M === f.g.marca && Mo === f.g.modelo) && dbFiltros.value.some(a => a.equipoMarca === M && a.equipoModelo === Mo); };
+export const guardarModelo = async () => {
+  const f = formModelo.value; if (!f) return;
+  const marca = normTxt(f.marca), modelo = normTxt(f.modelo);
+  if (!modelo) return alert('El modelo no puede quedar vacío.');
+  if (marca === f.g.marca && modelo === f.g.modelo) { formModelo.value = null; return; }
+  if (modeloExiste(f) && !confirm(`Ya existe "${marca || 'SIN MARCA'} · ${modelo}" en Filtros. Los filtros de este modelo se juntarán con ese. ¿Continuar?`)) return;
+  const ids = f.g.apps.map(a => a.appId || a.id).filter(x => x != null);
+  guardandoModelo.value = true;
+  try {
+    await sb(supabaseClient.from(TABLA_FILTROS).update({ equipo_marca: marca, equipo_modelo: modelo, updated_at: new Date().toISOString() }).in('id', ids));
+    aplicarLocal(ids, { equipoMarca: marca, equipoModelo: modelo });
+    try {   // aceites guardados del modelo (si la tabla existe)
+      let q = supabaseClient.from('bd_aceites_modelo').update({ equipo_marca: marca, equipo_modelo: modelo, updated_at: new Date().toISOString() }).eq('equipo_modelo', f.g.modelo);
+      q = f.g.marca ? q.eq('equipo_marca', f.g.marca) : q.or('equipo_marca.is.null,equipo_marca.eq.');
+      await sb(q); await A.cargarAceitesModelo(true);
+    } catch (e) { console.warn('[Filtros] aceites del modelo', e); }
+    formModelo.value = null;
+  } catch (err) { alert('No se pudo cambiar el modelo: ' + errMsg(err)); }
+  finally { guardandoModelo.value = false; }
 };

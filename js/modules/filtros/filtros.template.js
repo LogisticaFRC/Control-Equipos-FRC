@@ -111,6 +111,7 @@ export default /* html */ `
         <div class="bg-slate-800 text-white px-4 py-2.5 flex flex-wrap justify-between items-center gap-2">
           <p class="font-extrabold text-sm"><i class="fa-solid fa-truck-monster text-amber-400 mr-1.5"></i>{{ tituloModelo(g.marca, g.modelo) }}</p>
           <div class="flex flex-wrap gap-1 items-center">
+            <button v-if="puedeEditar" @click="editarModelo(g)" class="mr-1 text-[11px] font-bold bg-white/10 hover:bg-white/20 text-white border border-white/30 px-2.5 py-1 rounded-lg" title="Cambiar marca y modelo de este modelo (para que calce con el Inventario)" data-editar-modelo><i class="fa-solid fa-pen mr-1"></i>Editar marca / modelo</button>
             <button v-if="puedeEditar" @click="nuevoFiltroModelo(g)" class="mr-1 text-[11px] font-bold bg-white/10 hover:bg-white/20 text-white border border-white/30 px-2.5 py-1 rounded-lg" title="Agregar un filtro (código) a este modelo"><i class="fa-solid fa-plus mr-1"></i>Agregar filtro</button>
             <button @click="exportarPDFModelo(g, tituloModelo(g.marca, g.modelo))" class="mr-2 text-[11px] font-bold bg-[#35ff69] hover:bg-emerald-300 text-slate-900 px-2.5 py-1 rounded-lg" title="Descarga un PDF con los filtros y aceites marcados y el total de cada mantención" :disabled="generandoPDF"><i :class="['fa-solid mr-1', generandoPDF ? 'fa-spinner fa-spin' : 'fa-file-arrow-down']"></i>Descargar PDF</button>
             <span class="text-[10px] text-slate-300 mr-1">{{ g.equipos.length }} equipo(s):</span>
@@ -175,6 +176,25 @@ export default /* html */ `
   </div>
 
   <!-- MODAL EDITAR / AGREGAR CÓDIGO -->
+  <!-- 2026-12-10: EDITAR MARCA / MODELO de un modelo -->
+  <div v-if="formModelo" class="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-3" @click.self="formModelo = null" data-modal-modelo>
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg">
+      <div class="bg-slate-800 text-white px-4 py-3 rounded-t-2xl flex justify-between items-center"><b><i class="fa-solid fa-pen mr-1.5 text-amber-400"></i>Editar marca / modelo</b><button @click="formModelo = null" class="text-white/70 hover:text-white"><i class="fa-solid fa-xmark"></i></button></div>
+      <div class="p-4 space-y-3 text-sm">
+        <p class="text-xs text-slate-500">Actual: <b>{{ formModelo.g.marca || 'SIN MARCA' }} · {{ formModelo.g.modelo }}</b> · {{ formModelo.g.apps.length }} filtro(s). Se cambia en todos sus filtros y aceites.</p>
+        <label class="block"><span class="text-xs font-bold text-slate-600">Marca del equipo</span><input v-model="formModelo.marca" list="dl-mod-eqmarca" class="mt-1 w-full border border-slate-300 rounded-lg px-3 py-2 uppercase" placeholder="Ej. SULLAIR"></label>
+        <label class="block"><span class="text-xs font-bold text-slate-600">Modelo</span><input v-model="formModelo.modelo" list="dl-mod-eqmodelo" class="mt-1 w-full border border-slate-300 rounded-lg px-3 py-2 uppercase" placeholder="Ej. 275CSX"></label>
+        <div class="rounded-lg border p-2 text-xs" :class="equiposDelModelo(formModelo.marca, formModelo.modelo).length ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-amber-50 border-amber-200 text-amber-800'">
+          <template v-if="equiposDelModelo(formModelo.marca, formModelo.modelo).length"><i class="fa-solid fa-check mr-1"></i>Calza con {{ equiposDelModelo(formModelo.marca, formModelo.modelo).length }} equipo(s) del Inventario: <b>{{ equiposDelModelo(formModelo.marca, formModelo.modelo).map(e => 'AFI ' + e.afi).join(', ') }}</b></template>
+          <template v-else><i class="fa-solid fa-triangle-exclamation mr-1"></i>Ningún equipo del Inventario tiene esa marca y modelo (elige de la lista para que calce).</template>
+        </div>
+        <p v-if="modeloExiste(formModelo)" class="text-xs text-rose-700 font-bold"><i class="fa-solid fa-code-merge mr-1"></i>Ese modelo ya existe en Filtros: se juntarán.</p>
+      </div>
+      <div class="px-4 py-3 border-t flex justify-end gap-2"><button @click="formModelo = null" class="bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold px-4 py-2 rounded-lg">Cancelar</button><button @click="guardarModelo" :disabled="guardandoModelo" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-5 py-2 rounded-lg"><i :class="['fa-solid mr-1', guardandoModelo ? 'fa-spinner fa-spin' : 'fa-floppy-disk']"></i>Guardar</button></div>
+    </div>
+  </div>
+  <datalist id="dl-mod-eqmarca"><option v-for="m in listaMarcasEquipoFiltros" :key="m" :value="m"></option></datalist>
+  <datalist id="dl-mod-eqmodelo"><option v-for="m in listaTodosModelosEquipo" :key="m" :value="m"></option></datalist>
   <div v-if="showModalCodigo && formCodigo" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl shadow-2xl border w-full max-w-4xl max-h-[95vh] flex flex-col overflow-hidden">
       <div class="px-6 py-4 border-b flex items-center justify-between bg-slate-800 text-white">

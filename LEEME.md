@@ -1555,3 +1555,7 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 - La columna "$ mant. (Filtros)" toma los valores del módulo Filtros del modelo (filtros + aceites). Si la marca/modelo del Inventario está escrita distinto ("XP 825"/"XP825", "DAV-75"/"DAV 75", "MOBILAIR M100"/"M100") busca el modelo parecido y muestra cuál usó.
 - Botón "Filtros" en cada fila para abrir ese modelo en el módulo Filtros; si no tiene filtros cargados dice "sin filtros cargados · Ir a Filtros" en vez de $0.
 - APP_VERSION '2026-12-10 vida util mant desde filtros'.
+
+## 2026-12-10 · FILTROS: EDITAR MARCA / MODELO
+- Botón "Editar marca / modelo" en cada modelo (Referencia cruzada): cambia la marca y el modelo de todos sus filtros (bd_filtros) y aceites (bd_aceites_modelo). Sugiere marcas/modelos del Inventario y avisa con qué AFI calza; si el modelo ya existe se juntan (pide confirmar).
+- APP_VERSION '2026-12-10 filtros editar marca modelo'.
