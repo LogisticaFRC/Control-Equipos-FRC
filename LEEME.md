@@ -1537,3 +1537,6 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 
 ## 2026-12-09 · COMPITE REPARACIÓN = RESUMEN DEL TALLER
 - COMPITE (indicador de reparación) mide solo el programa de reparación vigente PRINCIPAL (el de más equipos), ya no el promedio de todos los vigentes. El Taller abre por defecto ese mismo programa → ambos muestran el mismo %. Texto del indicador actualizado. Requiere correr de nuevo sql/compite_reparacion.sql. APP_VERSION '2026-12-09 compite = taller'.
+
+## 2026-12-10 · VIDA ÚTIL: DECISIÓN AUTOMÁTICA DE VENTA
+- Tabla de vida útil (COMPITE): columna "Decisión venta" según la vida usada (mayor entre horas y años): 0–30 % Mantener (verde) · 30–60 % Vigilar (amarillo) · 60–90 % Aún puede un poco más (naranjo) · 90 % o más Vender (rojo). Leyenda arriba de la tabla. vida-util.js decisionVenta(). APP_VERSION '2026-12-10 decision venta'.

@@ -130,5 +130,14 @@ export const resumenVida = computed(() => {
     compra: s(r => r.compra), libro: s(r => r.valorLibro), sinCosto: L.filter(r => r.L.h && !r.costo.tieneFiltros).length
   };
 });
+/** 2026-12-10: DECISIÓN AUTOMÁTICA de venta según la vida usada (la mayor entre horas y años).
+ *  0–30 % verde · 30–60 % amarillo · 60–90 % naranjo · 90 % o más rojo. */
+export const decisionVenta = (p) => {
+  if (p == null) return { t: 'Sin datos', sub: 'falta año u horómetro', c: 'bg-slate-100 text-slate-500 border-slate-300', k: 'NA' };
+  if (p >= 0.9) return { t: 'Vender', sub: 'cumplió su vida útil', c: 'bg-rose-600 text-white border-rose-700', k: 'VENDER' };
+  if (p >= 0.6) return { t: 'Aún puede un poco más', sub: 'evaluar venta pronto', c: 'bg-orange-500 text-white border-orange-600', k: 'EVALUAR' };
+  if (p >= 0.3) return { t: 'Vigilar', sub: 'media vida', c: 'bg-yellow-300 text-yellow-900 border-yellow-400', k: 'VIGILAR' };
+  return { t: 'Mantener', sub: 'equipo joven', c: 'bg-emerald-500 text-white border-emerald-600', k: 'MANTENER' };
+};
 export const pct = (v) => (v == null ? '—' : `${Math.round(v * 100)}%`);
 export const fmtN = (v) => (v == null ? '—' : Math.round(v).toLocaleString('es-CL'));

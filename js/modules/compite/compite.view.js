@@ -200,11 +200,16 @@ const template = `
       <div class="bg-white rounded-2xl border border-slate-200 p-3 text-center"><div class="text-[11px] font-bold uppercase text-slate-500">Mant. vida restante (uso real + anuales)</div><div class="text-lg font-black">{{ RV.nMantVida }} · {{ F.pesos(RV.mantVida) }}</div></div>
       <div class="bg-white rounded-2xl border border-slate-200 p-3 text-center"><div class="text-[11px] font-bold uppercase text-slate-500">Valor estimado flota</div><div class="text-lg font-black">{{ V.veCompras.value ? F.pesos(RV.libro) : '—' }}</div><div v-if="V.veCompras.value" class="text-[10px] text-slate-400">compra {{ F.pesos(RV.compra) }}</div></div>
     </div>
+    <div class="flex flex-wrap items-center gap-2 text-[11px] px-1" data-leyenda-venta><b class="text-slate-600">Decisión venta (vida usada):</b>
+      <span class="px-2 py-0.5 rounded border bg-emerald-500 text-white border-emerald-600 font-bold">0–30 % Mantener</span>
+      <span class="px-2 py-0.5 rounded border bg-yellow-300 text-yellow-900 border-yellow-400 font-bold">30–60 % Vigilar</span>
+      <span class="px-2 py-0.5 rounded border bg-orange-500 text-white border-orange-600 font-bold">60–90 % Aún puede un poco más</span>
+      <span class="px-2 py-0.5 rounded border bg-rose-600 text-white border-rose-700 font-bold">90 % o más Vender</span></div>
     <p class="text-[11px] text-slate-500 px-1">Límites: generadores y torres 15.000 h o 5 años · compresores 10.000 h o 5 años · demás equipos 10.000 h o 7 años · camiones sin límite. Manda lo que se cumpla primero. Mantenciones cada 250 h con el costo del módulo <b>Costos de Mantención</b> (250 / 500 / 1000 por modelo); si un año no alcanza 250 h se cuenta 1 mantención anual. Valor estimado = compra depreciada según % de vida usada (mín. {{ Math.round(V.RESIDUAL * 100) }}%).<span v-if="!V.veCompras.value"> <b>Valor de compra solo visible con acceso a Finanzas.</b></span><span v-if="RV.sinCosto"> · {{ RV.sinCosto }} equipos sin filtros cargados (costo $0).</span></p>
     <div v-if="V.cargandoVida.value" class="text-center text-slate-500 py-6"><i class="fa-solid fa-spinner fa-spin mr-2"></i>Cargando costos…</div>
     <div class="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
       <table class="w-full text-xs min-w-[1250px]">
-        <thead class="bg-indigo-900 text-white"><tr><th class="p-2">AFI</th><th class="p-2 text-left">Equipo</th><th class="p-2">Año</th><th class="p-2">Horómetro</th><th class="p-2">Límite</th><th class="p-2 w-36">Vida usada</th><th class="p-2">Restan</th><th class="p-2">$ mant. 250 / 500 / 1000</th><th class="p-2">Hasta límite horas</th><th class="p-2">Vida restante (anual)</th><th v-if="V.veCompras.value" class="p-2">Compra</th><th v-if="V.veCompras.value" class="p-2">Valor estimado hoy</th><th class="p-2"></th></tr></thead>
+        <thead class="bg-indigo-900 text-white"><tr><th class="p-2">AFI</th><th class="p-2 text-left">Equipo</th><th class="p-2">Año</th><th class="p-2">Horómetro</th><th class="p-2">Límite</th><th class="p-2 w-36">Vida usada</th><th class="p-2">Restan</th><th class="p-2 w-36">Decisión venta</th><th class="p-2">$ mant. 250 / 500 / 1000</th><th class="p-2">Hasta límite horas</th><th class="p-2">Vida restante (anual)</th><th v-if="V.veCompras.value" class="p-2">Compra</th><th v-if="V.veCompras.value" class="p-2">Valor estimado hoy</th><th class="p-2"></th></tr></thead>
         <tbody>
           <tr v-for="r in V.vidaFiltrada.value" :key="r.afi" class="border-t border-slate-100 hover:bg-slate-50">
             <td class="p-2 text-center font-black text-sm">{{ r.afi }}</td>
@@ -214,6 +219,7 @@ const template = `
             <td class="p-2 text-center">{{ r.L.h ? V.fmtN(r.L.h) + ' h' : '—' }}<div class="text-slate-400">{{ r.L.anios ? r.L.anios + ' años' : 'sin límite' }}</div></td>
             <td class="p-2"><template v-if="r.pctUsado != null"><div class="h-2.5 bg-slate-100 rounded-full overflow-hidden"><div :class="r.pctUsado >= 1 ? 'bg-rose-600' : r.pctUsado >= 0.8 ? 'bg-amber-500' : 'bg-emerald-500'" class="h-full" :style="{ width: Math.min(100, r.pctUsado * 100) + '%' }"></div></div><div class="text-center mt-0.5"><b>{{ V.pct(r.pctUsado) }}</b> <span class="text-slate-400">por {{ r.manda }}</span></div></template><span v-else class="text-slate-300">—</span></td>
             <td class="p-2 text-center">{{ r.hRest != null ? V.fmtN(r.hRest) + ' h' : '—' }}<div class="text-slate-400">{{ r.aniosRest != null ? r.aniosRest + ' años' : '' }}</div></td>
+            <td class="p-2 text-center" :data-decision="V.decisionVenta(r.pctUsado).k"><span :class="['inline-block px-2 py-1 rounded-lg border font-black text-[11px] leading-tight', V.decisionVenta(r.pctUsado).c]">{{ V.decisionVenta(r.pctUsado).t }}</span><div class="text-[10px] text-slate-400 mt-0.5">{{ V.decisionVenta(r.pctUsado).sub }}</div></td>
             <td class="p-2 text-center whitespace-nowrap">{{ F.pesos(r.valor250) || '$0' }} / {{ F.pesos(r.valor500) || '$0' }} / {{ F.pesos(r.valor1000) || '$0' }}</td>
             <td class="p-2 text-center">{{ r.mantHoras ? r.mantHoras.n + ' mant.' : '—' }}<div v-if="r.mantHoras" class="font-bold">{{ F.pesos(r.mantHoras.total) }}</div></td>
             <td class="p-2 text-center">{{ r.mantVida ? r.mantVida.n + ' mant.' : '—' }}<span v-if="r.mantVida && r.mantVida.anuales" class="text-slate-400"> ({{ r.mantVida.anuales }} anual)</span><div v-if="r.mantVida" class="font-bold">{{ F.pesos(r.mantVida.total) }}</div></td>
@@ -221,7 +227,7 @@ const template = `
             <td v-if="V.veCompras.value" class="p-2 text-center"><b>{{ r.valorLibro ? F.pesos(r.valorLibro) : '—' }}</b><div v-if="r.depreciacion" class="text-rose-600">−{{ F.pesos(r.depreciacion) }}</div></td>
             <td class="p-2 text-center"><a :href="r.buscarUsado" target="_blank" rel="noopener" class="text-indigo-600 hover:underline whitespace-nowrap" title="Buscar precios de usados en MercadoLibre"><i class="fa-solid fa-magnifying-glass-dollar"></i> Usados</a></td>
           </tr>
-          <tr v-if="!V.vidaFiltrada.value.length"><td colspan="13" class="p-6 text-center text-slate-400">Sin equipos</td></tr>
+          <tr v-if="!V.vidaFiltrada.value.length"><td colspan="14" class="p-6 text-center text-slate-400">Sin equipos</td></tr>
         </tbody>
       </table>
     </div>
