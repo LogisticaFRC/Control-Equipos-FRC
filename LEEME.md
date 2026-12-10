@@ -1545,3 +1545,8 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 - Botón "Límites por tipo de equipo": ventana con cada tipo de equipo de la flota (cantidad, límite por defecto) para cambiar horas y años (vacío = sin límite; ↺ vuelve al de defecto). Se guarda en bd_vida_limites (Admin general / Admin de Operaciones) y recalcula vida usada, decisión de venta y costos.
 - Columna "Total mant. vida útil" + tarjeta de total: switch Horómetro / Año. Horómetro: de 0 al límite, una mantención cada 250 h (250→250 · 500→500 · 750→250 · 1000→1000 …) con el costo del modelo. Año: años de vida × 1 mantención al año del tipo de "Mantención anual" (por defecto 1000).
 - Requiere sql/vida_limites.sql. APP_VERSION '2026-12-10 limites vida y total mant'.
+
+## 2026-12-10 · VIDA ÚTIL: CÁLCULO POR EQUIPO (HORAS / AÑO) + TABLA A TODO EL ANCHO
+- El switch Horómetro/Año ahora va en cada equipo (columna "Cálculo por"), guardado en bd_vida_modo (sql/vida_modo.sql). Sin elegir = horómetro. Cambian Admin general / Admin de Operaciones.
+- La vista Vida útil usa todo el ancho de la pantalla y la tabla se compactó (año+horómetro, vida usada+restan, $ mant. en 3 líneas, Usados bajo el equipo) para no desplazarse a los lados.
+- APP_VERSION '2026-12-10 calculo por equipo vida util'.

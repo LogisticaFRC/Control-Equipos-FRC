@@ -71,7 +71,25 @@ export const limiteDefecto = (t) => { t.horas = t.base.h ?? ''; t.anios = t.base
 // ---------- TOTAL DE MANTENCIONES EN TODA LA VIDA ÚTIL (2026-12-10) ----------
 // Por HORÓMETRO: de 0 al límite de horas, una mantención cada 250 h (250 → 250 · 500 → 500 · 750 → 250 · 1000 → 1000 …)
 // Por AÑO: años de vida × 1 mantención al año (del tipo elegido en "Mantención anual", por defecto la de 1000).
-export const modoTotalVida = ref('HORAS');   // 'HORAS' | 'ANIOS'
+// 2026-12-10 (v2): el modo se elige POR EQUIPO (columna "Cálculo por") · tabla bd_vida_modo (sql/vida_modo.sql). Por defecto: horómetro.
+export const modosEquipo = ref({});   // { AFI: 'HORAS' | 'ANIOS' }
+export const faltaSqlModo = ref(false);
+export const cargarModos = async () => {
+  try { const d = await sb(supabaseClient.from('bd_vida_modo').select('afi,modo')); modosEquipo.value = Object.fromEntries((d || []).map(r => [String(r.afi), r.modo])); faltaSqlModo.value = false; }
+  catch (err) { faltaSqlModo.value = /bd_vida_modo|schema cache|does not exist/i.test(errMsg(err)); }
+};
+export const modoDe = (afi) => modosEquipo.value[String(afi)] || 'HORAS';
+export const cambiarModo = async (afi, modo) => {
+  if (!puedeEditarLimites.value) return;
+  const k = String(afi), antes = modosEquipo.value[k];
+  if (modoDe(k) === modo) return;
+  modosEquipo.value = { ...modosEquipo.value, [k]: modo };
+  try { await sb(supabaseClient.from('bd_vida_modo').upsert({ afi: k, modo, updated_at: new Date().toISOString() }, { onConflict: 'afi' })); }
+  catch (err) {
+    const m = { ...modosEquipo.value }; if (antes) m[k] = antes; else delete m[k]; modosEquipo.value = m;
+    alert(/bd_vida_modo|schema cache/i.test(errMsg(err)) ? 'Falta ejecutar sql/vida_modo.sql en Supabase.' : 'No se pudo guardar: ' + errMsg(err));
+  }
+};
 
 /** Valor residual mínimo al final de la vida útil (fracción del valor de compra). */
 export const RESIDUAL = 0.10;
@@ -94,7 +112,7 @@ export const tipoAnual = ref('1000');
 export const cargandoVida = ref(false);
 export const cargarVida = async () => {
   cargandoVida.value = true;
-  try { await Promise.all([cargarConfigCostos(), cargarLimites(), F.compras.value.length ? null : F.cargar()]); } finally { cargandoVida.value = false; }
+  try { await Promise.all([cargarConfigCostos(), cargarLimites(), cargarModos(), F.compras.value.length ? null : F.cargar()]); } finally { cargandoVida.value = false; }
 };
 /** ¿El usuario ve las compras (Finanzas)? */
 export const veCompras = computed(() => F.compras.value.length > 0);
@@ -110,7 +128,7 @@ const serviciosEntre = (a, b, costo) => {
 };
 
 export const vidaUtil = computed(() => {
-  const _ = configCostos.value, __ = limitesTipo.value, modo = modoTotalVida.value;   // dependencias: costos, límites y modo
+  const _ = configCostos.value, __ = limitesTipo.value, ___ = modosEquipo.value;   // dependencias: costos, límites y modo por equipo
   const anioHoy = new Date().getFullYear();
   const cache = new Map();
   const costoDe = (e) => { const k = claveModelo(e.marca, e.modelo); if (!cache.has(k)) cache.set(k, costoModelo(e.marca, e.modelo)); return cache.get(k); };
@@ -152,7 +170,8 @@ export const vidaUtil = computed(() => {
       }
       r.mantVida = anual;
     }
-    // TOTAL de mantenciones en toda la vida útil (desde 0 hasta el límite) · según el switch Horómetro / Año
+    // TOTAL de mantenciones en toda la vida útil (desde 0 hasta el límite) · según el switch Horómetro / Año de cada equipo
+    const modo = r.modo = modoDe(e.afi);
     if (modo === 'HORAS' && L.h) { const s = serviciosEntre(0, L.h, costo); r.mantTotal = { ...s, modo: 'HORAS', detalle: `${s.cuenta['250']}×250 · ${s.cuenta['500']}×500 · ${s.cuenta['1000']}×1000` }; }
     else if (modo === 'ANIOS' && L.anios) { const n = L.anios, mt = tipoAnual.value; r.mantTotal = { n, total: n * costo.por[mt].total, modo: 'ANIOS', detalle: `${n} año(s) × mant. ${mt}` }; }
     // compra y depreciación
@@ -177,7 +196,7 @@ export const resumenVida = computed(() => {
   const L = vidaFiltrada.value, s = (k) => L.reduce((t, r) => t + (k(r) || 0), 0);
   return {
     n: L.length, cumplidos: L.filter(r => r.pctUsado >= 1).length, proximos: L.filter(r => r.pctUsado >= 0.8 && r.pctUsado < 1).length,
-    mantHoras: s(r => r.mantHoras?.total), nMantHoras: s(r => r.mantHoras?.n), mantTotal: s(r => r.mantTotal?.total), nMantTotal: s(r => r.mantTotal?.n), mantVida: s(r => r.mantVida?.total), nMantVida: s(r => r.mantVida?.n),
+    mantHoras: s(r => r.mantHoras?.total), nMantHoras: s(r => r.mantHoras?.n), mantTotal: s(r => r.mantTotal?.total), nMantTotal: s(r => r.mantTotal?.n), nPorAnio: L.filter(r => r.modo === 'ANIOS').length, mantVida: s(r => r.mantVida?.total), nMantVida: s(r => r.mantVida?.n),
     compra: s(r => r.compra), libro: s(r => r.valorLibro), sinCosto: L.filter(r => r.L.h && !r.costo.tieneFiltros).length
   };
 });
