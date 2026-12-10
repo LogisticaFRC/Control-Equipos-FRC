@@ -10,7 +10,8 @@
 //   Camiones / ramplas / camas bajas: sin límite por ahora.
 // El valor de compra sale de Finanzas → Compras de activos: solo lo ven usuarios con acceso a Finanzas (RLS).
 // =====================================================================
-import { dbEquipos } from '../../core/store.js';
+import { dbEquipos, esAdminGeneral, nivelEnArea } from '../../core/store.js';
+import { supabaseClient, sb, errMsg } from '../../core/supabase.js';
 import { esVehiculo, esEquipoOtros } from '../inventario/inventario.mapper.js';
 import { costoModelo, cargarConfigCostos, configCostos } from '../costos/costos.service.js';
 import { claveModelo } from '../filtros/filtros.mapper.js';
@@ -25,6 +26,53 @@ export const LIMITES = {
   OTROS: { h: 10000, anios: 7, label: 'Maquinaria / otros' },
   CAMION: { h: null, anios: null, label: 'Camión (sin límite)' }
 };
+// ---------- LÍMITES POR TIPO DE EQUIPO, EDITABLES (2026-12-10) · tabla bd_vida_limites (sql/vida_limites.sql) ----------
+// Cada tipo de equipo del Inventario (TORRE DE ILUMINACION, COMPRESOR, MANIPULADOR…) puede tener sus propias horas y años;
+// si no tiene, usa el de su categoría (LIMITES). Lo edita el Admin general o el Admin de Operaciones.
+export const limitesTipo = ref({});   // { 'TORRE DE ILUMINACION': { horas, anios } }
+export const faltaSqlLimites = ref(false);
+export const claveTipo = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim() || 'SIN TIPO';
+export const cargarLimites = async () => {
+  try { const d = await sb(supabaseClient.from('bd_vida_limites').select('*')); limitesTipo.value = Object.fromEntries((d || []).map(r => [r.tipo, { horas: r.horas, anios: r.anios }])); faltaSqlLimites.value = false; }
+  catch (err) { faltaSqlLimites.value = /bd_vida_limites|schema cache|does not exist/i.test(errMsg(err)); }
+};
+export const puedeEditarLimites = computed(() => esAdminGeneral.value || nivelEnArea('operaciones') === 'admin');
+/** Límite que aplica a un equipo: el de su tipo (si se definió) o el de su categoría. */
+export const limiteDe = (e) => {
+  const cat = categoriaDe(e), base = LIMITES[cat], x = limitesTipo.value[claveTipo(e.tipo)];
+  if (!x) return { ...base, propio: false };
+  return { h: x.horas != null ? Number(x.horas) || null : base.h, anios: x.anios != null ? Number(x.anios) || null : base.anios, label: base.label, propio: true };
+};
+/** Tipos de equipo de la flota (para la ventana de límites). */
+export const tiposFlota = computed(() => {
+  const m = new Map();
+  dbEquipos.value.filter(entra).forEach(e => { const k = claveTipo(e.tipo); if (!m.has(k)) m.set(k, { tipo: k, cat: categoriaDe(e), n: 0 }); m.get(k).n++; });
+  return [...m.values()].sort((a, b) => a.cat.localeCompare(b.cat) || b.n - a.n || a.tipo.localeCompare(b.tipo))
+    .map(t => { const base = LIMITES[t.cat], x = limitesTipo.value[t.tipo]; return { ...t, base, horas: x ? x.horas : base.h, anios: x ? x.anios : base.anios, propio: !!x }; });
+});
+export const formLimites = ref(null);
+export const abrirLimites = async () => { await cargarLimites(); formLimites.value = tiposFlota.value.map(t => ({ ...t, horas: t.horas ?? '', anios: t.anios ?? '' })); };
+export const guardandoLimites = ref(false);
+export const guardarLimites = async () => {
+  if (!puedeEditarLimites.value) return alert('Solo el Admin general o el Admin de Operaciones puede cambiar los límites.');
+  const num = (v) => (v === '' || v == null ? null : Math.max(0, Math.round(Number(String(v).replace(/\./g, '').replace(',', '.')) || 0)) || null);
+  const filas = formLimites.value.map(t => ({ tipo: t.tipo, horas: num(t.horas), anios: num(t.anios) }))
+    .filter(f => { const b = LIMITES[formLimites.value.find(t => t.tipo === f.tipo).cat]; return f.horas !== b.h || f.anios !== b.anios || limitesTipo.value[f.tipo]; });
+  guardandoLimites.value = true;
+  try {
+    if (filas.length) await sb(supabaseClient.from('bd_vida_limites').upsert(filas.map(f => ({ ...f, updated_at: new Date().toISOString() })), { onConflict: 'tipo' }));
+    await cargarLimites(); formLimites.value = null;
+  } catch (err) { alert(/bd_vida_limites|schema cache/i.test(errMsg(err)) ? 'Falta ejecutar sql/vida_limites.sql en Supabase.' : 'No se pudo guardar: ' + errMsg(err)); }
+  finally { guardandoLimites.value = false; }
+};
+/** Vuelve un tipo a su límite por defecto (el de la categoría). */
+export const limiteDefecto = (t) => { t.horas = t.base.h ?? ''; t.anios = t.base.anios ?? ''; };
+
+// ---------- TOTAL DE MANTENCIONES EN TODA LA VIDA ÚTIL (2026-12-10) ----------
+// Por HORÓMETRO: de 0 al límite de horas, una mantención cada 250 h (250 → 250 · 500 → 500 · 750 → 250 · 1000 → 1000 …)
+// Por AÑO: años de vida × 1 mantención al año (del tipo elegido en "Mantención anual", por defecto la de 1000).
+export const modoTotalVida = ref('HORAS');   // 'HORAS' | 'ANIOS'
+
 /** Valor residual mínimo al final de la vida útil (fracción del valor de compra). */
 export const RESIDUAL = 0.10;
 const sinTilde = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase();
@@ -46,7 +94,7 @@ export const tipoAnual = ref('1000');
 export const cargandoVida = ref(false);
 export const cargarVida = async () => {
   cargandoVida.value = true;
-  try { await Promise.all([cargarConfigCostos(), F.compras.value.length ? null : F.cargar()]); } finally { cargandoVida.value = false; }
+  try { await Promise.all([cargarConfigCostos(), cargarLimites(), F.compras.value.length ? null : F.cargar()]); } finally { cargandoVida.value = false; }
 };
 /** ¿El usuario ve las compras (Finanzas)? */
 export const veCompras = computed(() => F.compras.value.length > 0);
@@ -62,7 +110,7 @@ const serviciosEntre = (a, b, costo) => {
 };
 
 export const vidaUtil = computed(() => {
-  const _ = configCostos.value;   // dependencia: recalcula si cambian los costos
+  const _ = configCostos.value, __ = limitesTipo.value, modo = modoTotalVida.value;   // dependencias: costos, límites y modo
   const anioHoy = new Date().getFullYear();
   const cache = new Map();
   const costoDe = (e) => { const k = claveModelo(e.marca, e.modelo); if (!cache.has(k)) cache.set(k, costoModelo(e.marca, e.modelo)); return cache.get(k); };
@@ -71,7 +119,7 @@ export const vidaUtil = computed(() => {
   F.lista.value.forEach(c => { if (!c._e.eq) return; const k = sinTilde(c._e.eq.afi); const o = compraPorAfi.get(k) || { neto: 0, fecha: '', forma: [] }; o.neto += Number(c.valor_neto) || 0; o.fecha = o.fecha || c.fecha; if (c.forma_pago) o.forma.push(c.forma_pago); compraPorAfi.set(k, o); });
 
   return dbEquipos.value.filter(entra).map(e => {
-    const cat = categoriaDe(e), L = LIMITES[cat];
+    const cat = categoriaDe(e), L = limiteDe(e);
     const h = Number(e.horometros?.hAprox) || Number(e.horometroActual) || 0;
     const anio = Number(e.anioReg) || null;
     const edad = anio ? Math.max(0, anioHoy - anio) : null;
@@ -104,6 +152,9 @@ export const vidaUtil = computed(() => {
       }
       r.mantVida = anual;
     }
+    // TOTAL de mantenciones en toda la vida útil (desde 0 hasta el límite) · según el switch Horómetro / Año
+    if (modo === 'HORAS' && L.h) { const s = serviciosEntre(0, L.h, costo); r.mantTotal = { ...s, modo: 'HORAS', detalle: `${s.cuenta['250']}×250 · ${s.cuenta['500']}×500 · ${s.cuenta['1000']}×1000` }; }
+    else if (modo === 'ANIOS' && L.anios) { const n = L.anios, mt = tipoAnual.value; r.mantTotal = { n, total: n * costo.por[mt].total, modo: 'ANIOS', detalle: `${n} año(s) × mant. ${mt}` }; }
     // compra y depreciación
     const comp = compraPorAfi.get(sinTilde(e.afi));
     if (comp && comp.neto > 0) {
@@ -126,7 +177,7 @@ export const resumenVida = computed(() => {
   const L = vidaFiltrada.value, s = (k) => L.reduce((t, r) => t + (k(r) || 0), 0);
   return {
     n: L.length, cumplidos: L.filter(r => r.pctUsado >= 1).length, proximos: L.filter(r => r.pctUsado >= 0.8 && r.pctUsado < 1).length,
-    mantHoras: s(r => r.mantHoras?.total), nMantHoras: s(r => r.mantHoras?.n), mantVida: s(r => r.mantVida?.total), nMantVida: s(r => r.mantVida?.n),
+    mantHoras: s(r => r.mantHoras?.total), nMantHoras: s(r => r.mantHoras?.n), mantTotal: s(r => r.mantTotal?.total), nMantTotal: s(r => r.mantTotal?.n), mantVida: s(r => r.mantVida?.total), nMantVida: s(r => r.mantVida?.n),
     compra: s(r => r.compra), libro: s(r => r.valorLibro), sinCosto: L.filter(r => r.L.h && !r.costo.tieneFiltros).length
   };
 });

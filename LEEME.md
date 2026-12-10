@@ -1540,3 +1540,8 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 
 ## 2026-12-10 · VIDA ÚTIL: DECISIÓN AUTOMÁTICA DE VENTA
 - Tabla de vida útil (COMPITE): columna "Decisión venta" según la vida usada (mayor entre horas y años): 0–30 % Mantener (verde) · 30–60 % Vigilar (amarillo) · 60–90 % Aún puede un poco más (naranjo) · 90 % o más Vender (rojo). Leyenda arriba de la tabla. vida-util.js decisionVenta(). APP_VERSION '2026-12-10 decision venta'.
+
+## 2026-12-10 · VIDA ÚTIL: LÍMITES POR TIPO + TOTAL DE MANTENCIONES DE TODA LA VIDA
+- Botón "Límites por tipo de equipo": ventana con cada tipo de equipo de la flota (cantidad, límite por defecto) para cambiar horas y años (vacío = sin límite; ↺ vuelve al de defecto). Se guarda en bd_vida_limites (Admin general / Admin de Operaciones) y recalcula vida usada, decisión de venta y costos.
+- Columna "Total mant. vida útil" + tarjeta de total: switch Horómetro / Año. Horómetro: de 0 al límite, una mantención cada 250 h (250→250 · 500→500 · 750→250 · 1000→1000 …) con el costo del modelo. Año: años de vida × 1 mantención al año del tipo de "Mantención anual" (por defecto 1000).
+- Requiere sql/vida_limites.sql. APP_VERSION '2026-12-10 limites vida y total mant'.
