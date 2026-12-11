@@ -872,7 +872,10 @@ export const exportarProgramaGanttExcel = async (prog) => {
           return r.estado === T.ESTADO_REP.LISTO ? (sal >= iniP && sal <= finP) : (!ing || ing <= finP); })
         .sort((a, b) => String(a.fecha_ingreso || '').localeCompare(String(b.fecha_ingreso || '')))
         .map(r => ({ afi: r.afi, nave: r.nave || T.ultimaNaveRep(r) || '-', reparado: r.estado === T.ESTADO_REP.LISTO,
-          estado: T.ETIQUETA_ESTADO[r.estado] || r.estado, ingreso: r.fecha_ingreso || '', salida: r.fecha_salida || '', avance: T.progresoRep(r).pct }));
+          estado: T.ETIQUETA_ESTADO[r.estado] || r.estado, ingreso: r.fecha_ingreso || '', salida: r.fecha_salida || '', avance: T.progresoRep(r).pct,
+          // 2026-12-11: link al PDF de la reparación (con o sin OT) y N° de reportes dejados en este programa como no programado
+          pdf: { text: 'Ver PDF', hyperlink: `${location.origin}${location.pathname}?rep=${r.id}` },
+          reportes: dbIntervenciones.value.filter(m => upP(m.programaCorrespondiente) === nombreDePrograma(prog) && mismoEquipo(m.afi, r.afi)).length }));
       if (todos.length) await hojaInicioReparacion(wb, logo, { prog, nombre, vigencia, items: todos, naves: NAVES, det, ubicacion: ubicacionActualAfi, dias, fueraRango, noProg });
       NAVES.forEach(nave => {
         const items = obtenerItemsProgramaPorNave(prog.id, nave);

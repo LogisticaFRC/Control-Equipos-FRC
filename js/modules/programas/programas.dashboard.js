@@ -106,9 +106,9 @@ export const hojaInicioReparacion = async (wb, logo, { prog, nombre, vigencia, i
     { titulo: 'EQUIPOS ATRASADOS', columnas: [{ t: 'AFI' }, { t: 'TIPO EQUIPO' }, { t: 'NAVE' }, { t: 'UBICACIÓN' }, { t: 'FIN PROGRAMADO' }, { t: 'DÍAS DE ATRASO' }],
       filas: atrasados.sort((a, b) => f(a.fecha_fin).localeCompare(f(b.fecha_fin))).map(i => [`AFI ${i.afi}`, det(i.afi, 'tipo'), naveDe(i), ubicacion(i.afi), formatDateForDisplay(i.fecha_fin), diasEntre(hoy, f(i.fecha_fin))]) },
     // 2026-12-07: equipos que entraron al taller SIN estar en el programa (reparados y en curso)
-    { titulo: `EQUIPOS NO PROGRAMADOS (${noProg.length} · ${noProgRep} reparados)`, columnas: [{ t: 'AFI' }, { t: 'TIPO EQUIPO' }, { t: 'NAVE' }, { t: 'ESTADO' }, { t: 'INGRESO' }, { t: 'SALIDA' }, { t: '% AVANCE' }],
+    { titulo: `EQUIPOS NO PROGRAMADOS (${noProg.length} · ${noProgRep} reparados)`, columnas: [{ t: 'AFI' }, { t: 'TIPO EQUIPO' }, { t: 'NAVE' }, { t: 'ESTADO' }, { t: 'INGRESO' }, { t: 'SALIDA' }, { t: '% AVANCE' }, { t: 'REPORTES' }, { t: 'PDF REPARACIÓN' }],
       filas: [...noProg.filter(r => r.reparado), ...noProg.filter(r => !r.reparado)].map(r => [`AFI ${r.afi}`, det(r.afi, 'tipo'), r.nave, r.reparado ? 'REPARADO' : String(r.estado).toUpperCase(),
-        formatDateForDisplay(f(r.ingreso)) || '-', formatDateForDisplay(f(r.salida)) || '-', `${r.avance}%`]) }
+        formatDateForDisplay(f(r.ingreso)) || '-', formatDateForDisplay(f(r.salida)) || '-', `${r.avance}%`, r.reportes || '-', r.pdf || '-']) }
   ];
 
   return hojaDashboard(wb, logo, {

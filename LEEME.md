@@ -1582,3 +1582,7 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 - PDF de la reparación: un no programado junta los registros dejados en un programa de reparación (o el antiguo SIN PROGRAMA) desde su ingreso.
 - sql/historial_sin_programa.sql (reemplazado): pasa los registros anteriores de no programados (sin programa o en SIN PROGRAMA) al programa vigente principal.
 - APP_VERSION '2026-12-11 no programados dentro del programa'.
+
+## 2026-12-11 · EXCEL PROGRAMA DE REPARACIÓN: NO PROGRAMADOS CON LINK
+- Tabla "EQUIPOS NO PROGRAMADOS" (hoja Inicio): nuevas columnas REPORTES (registros del Historial dejados en el programa) y PDF REPARACIÓN (link "Ver PDF", con o sin OT).
+- APP_VERSION '2026-12-11 excel no programados con pdf'.
