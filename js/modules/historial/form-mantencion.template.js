@@ -65,8 +65,8 @@ export default /* html */ `
                   <select v-model="formMant.programaCorrespondiente" class="w-full p-2 border border-indigo-300 rounded-lg bg-indigo-50 font-bold text-indigo-900">
                     <option value="">-- Sin Programa --</option>
                     <optgroup v-if="tallerSinPrograma(formMant.afi)" :label="'En taller sin programa (no programado) · ' + tallerSinPrograma(formMant.afi).ubicacion">
-                      <option v-if="tallerSinPrograma(formMant.afi).valor" :value="tallerSinPrograma(formMant.afi).valor">[REPARACION] {{ tallerSinPrograma(formMant.afi).nombre }} · AFI {{ formMant.afi }} en {{ tallerSinPrograma(formMant.afi).ubicacion }} (no programado)</option>
-                      <option v-else value="__crear_sin__">➕ Crear el programa "REPARACION SIN PROGRAMA" y dejar este AFI ahí (no programado)</option>
+                      <option v-if="tallerSinPrograma(formMant.afi).valor" :value="tallerSinPrograma(formMant.afi).valor">[REPARACION] {{ tallerSinPrograma(formMant.afi).nombre }} · NO PROGRAMADOS · AFI {{ formMant.afi }} en {{ tallerSinPrograma(formMant.afi).ubicacion }}</option>
+                      <option v-else disabled value="__sin__">No hay un programa de reparación vigente para dejarlo como no programado</option>
                     </optgroup>
                     <optgroup v-if="programasDelAfi(formMant.afi).length" :label="'Programas con el AFI ' + formMant.afi">
                       <option v-for="x in programasDelAfi(formMant.afi)" :key="'a' + x.prog.id" :value="x.nombre">[{{ x.prog.carpeta || x.prog.tipo }}] {{ x.nombre }} · {{ x.etiqueta }}</option>

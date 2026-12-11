@@ -105,7 +105,7 @@ export const generarPDFReparacion = async (repId) => {
   const pr = T.progresoRep(rep);
   const it = T.itemDeRep(rep); const prog = it ? T.nombreProgId(it.programa_id) : '';
   // Historial unido: reportes del programa (mismo AFI) + registros con el N° de una OT de esta reparación
-  // + (sin programa) registros del programa "… SIN PROGRAMA" desde que entró al taller
+  // + (no programado) registros dejados en un programa de reparación (o el antiguo "… SIN PROGRAMA") desde que entró al taller
   let hist = [];
   try {
     const P = await import('../programas/programas.service.js');
@@ -114,7 +114,7 @@ export const generarPDFReparacion = async (repId) => {
     const mapa = new Map();
     if (it) P.reportesDeItem(it).forEach(m => mapa.set(m.id, m));
     T.otsDeRep(rep).forEach(o => O.mantencionesDeOT(o.folio).filter(m => String(m.afi).toUpperCase().replace(/^AFI\s*/, '') === String(rep.afi).toUpperCase()).forEach(m => mapa.set(m.id, m)));
-    if (!it) dbIntervenciones.value.filter(m => /SIN\s*PROGRAMA/i.test(m.programaCorrespondiente || '') && String(m.afi).toUpperCase() === String(rep.afi).toUpperCase() && (!desdeH || String(m.fecha || '').slice(0, 10) >= desdeH)).forEach(m => mapa.set(m.id, m));
+    if (!it) dbIntervenciones.value.filter(m => (/SIN\s*PROGRAMA/i.test(m.programaCorrespondiente || '') || P.programaEsReparacion(m.programaCorrespondiente || '')) && String(m.afi).toUpperCase() === String(rep.afi).toUpperCase() && (!desdeH || String(m.fecha || '').slice(0, 10) >= desdeH)).forEach(m => mapa.set(m.id, m));
     hist = [...mapa.values()].sort((a, b) => String(a.fecha || '').localeCompare(String(b.fecha || '')) || (a.id - b.id));
   } catch (_) { /* sin historial */ }
   let app = [];

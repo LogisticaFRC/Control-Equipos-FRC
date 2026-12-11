@@ -1573,3 +1573,12 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 ## 2026-12-11 · HISTORIAL: NO PROGRAMADOS DEL TALLER
 - En "Programa (Opcional)", si no existe el programa "REPARACION SIN PROGRAMA", la opción ahora lo crea (carpeta REPARACION, sin fechas para que no cuente como vigente en COMPITE ni en el Taller) y deja el registro en él. Antes la opción salía bloqueada.
 - APP_VERSION '2026-12-11 crear programa sin programa'.
+
+## 2026-12-11 · SQL: REGISTROS ANTERIORES DE NO PROGRAMADOS
+- sql/historial_sin_programa.sql: crea "REPARACION SIN PROGRAMA" si falta y pasa a ese programa los registros del Historial sin programa de los equipos que están hoy en el taller sin programa, desde su fecha de ingreso. Sin cambios en la web.
+
+## 2026-12-11 · NO PROGRAMADOS DENTRO DEL PROGRAMA DE REPARACIÓN VIGENTE
+- Se deshace lo de crear "REPARACION SIN PROGRAMA": en el Historial, un equipo del taller sin programa se deja en el programa de reparación vigente principal (ej. NOVIEMBRE/DICIEMBRE) como "NO PROGRAMADOS", igual que en el Excel del programa.
+- PDF de la reparación: un no programado junta los registros dejados en un programa de reparación (o el antiguo SIN PROGRAMA) desde su ingreso.
+- sql/historial_sin_programa.sql (reemplazado): pasa los registros anteriores de no programados (sin programa o en SIN PROGRAMA) al programa vigente principal.
+- APP_VERSION '2026-12-11 no programados dentro del programa'.
