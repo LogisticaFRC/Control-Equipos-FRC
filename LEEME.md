@@ -1590,3 +1590,7 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 ## 2026-12-11 · NO PROGRAMADOS: REPORTES = INTERVENCIONES ENLAZADAS
 - Excel (No programados) columna REPORTES y PDF de la reparación: cuentan/juntan todas las intervenciones del Historial del AFI entre su ingreso y su salida del taller (antes solo las dejadas en el programa).
 - APP_VERSION '2026-12-11 reportes no programados'.
+
+## 2026-12-11 · EXCEL REPARACIÓN: NAVES CON PROGRAMADOS Y NO PROGRAMADOS SEPARADOS
+- Cada hoja de nave muestra primero los equipos PROGRAMADOS y abajo una franja morada "NO PROGRAMADOS" con los que entraron a esa nave sin estar en el programa (fondo lila, condición NO PROGRAMADO, estado REPARADO/EN TALLER (NO PROG.), link al PDF, N° y texto de reportes del Historial entre ingreso y salida, Gantt lila ○ del ingreso a la salida).
+- APP_VERSION '2026-12-11 naves programados y no programados'.

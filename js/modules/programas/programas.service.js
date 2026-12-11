@@ -778,7 +778,7 @@ export const empresaActualAfi = (afi) => {
 
 // ---------- Exportar programa a Excel (con logo, todo centrado) ----------
 export const exportandoPrograma = ref(false);
-const FILL_GANTT = { prog: 'FFC7D2FE', atrasado: 'FFFECACA', hecho: 'FFA7F3D0', reprog: 'FFFDE68A' };
+const FILL_GANTT = { prog: 'FFC7D2FE', atrasado: 'FFFECACA', hecho: 'FFA7F3D0', reprog: 'FFFDE68A', noprog: 'FFDDD6FE' };
 const MARCA_GANTT = { prog: '●', atrasado: '!', hecho: '✓', reprog: 'P' };
 
 /** Colorea las celdas de días de un Gantt ya dibujado con hojaTabla. */
@@ -875,12 +875,18 @@ export const exportarProgramaGanttExcel = async (prog) => {
           estado: T.ETIQUETA_ESTADO[r.estado] || r.estado, ingreso: r.fecha_ingreso || '', salida: r.fecha_salida || '', avance: T.progresoRep(r).pct,
           // 2026-12-11: link al PDF de la reparación (con o sin OT) y N° de intervenciones enlazadas (Historial entre ingreso y salida del taller)
           pdf: { text: 'Ver PDF', hyperlink: `${location.origin}${location.pathname}?rep=${r.id}` },
+          hist: dbIntervenciones.value.filter(m => { const fm = normalizarFecha(m.fecha) || '', ing = String(r.fecha_ingreso || '').slice(0, 10), sal = String(r.fecha_salida || '').slice(0, 10);
+            return mismoEquipo(m.afi, r.afi) && (!ing || fm >= ing) && (!sal || fm <= sal); }).sort((a, b) => String(normalizarFecha(a.fecha)).localeCompare(String(normalizarFecha(b.fecha)))),
           reportes: dbIntervenciones.value.filter(m => { const fm = normalizarFecha(m.fecha) || '', ing = String(r.fecha_ingreso || '').slice(0, 10), sal = String(r.fecha_salida || '').slice(0, 10);
             return mismoEquipo(m.afi, r.afi) && (!ing || fm >= ing) && (!sal || fm <= sal); }).length }));   // intervenciones del Historial mientras estuvo en el taller (las mismas del PDF)
       if (todos.length) await hojaInicioReparacion(wb, logo, { prog, nombre, vigencia, items: todos, naves: NAVES, det, ubicacion: ubicacionActualAfi, dias, fueraRango, noProg });
+      // 2026-12-11: cada nave muestra primero los PROGRAMADOS y abajo, separados y en otro color, los NO PROGRAMADOS
+      const SEP_NP = '__SEP_NO_PROG__';
+      const textoHist = (l) => l.map(m => { const mec = [m.mec1, m.mec2, m.mec3, m.mec4].filter(x => String(x || '').trim()).join(', '); return `${formatDateForDisplay(m.fecha)}${m.numeroFolio ? ' · Folio ' + m.numeroFolio : ''}${m.numeroOT ? ' · OT ' + m.numeroOT : ''} · ${m.causaDetallada || m.causa || ''}${mec ? ' (' + mec + ')' : ''}${m.reparacionTerminada ? ' · TERMINADA' : ''}`; }).join('\n');
       NAVES.forEach(nave => {
         const items = obtenerItemsProgramaPorNave(prog.id, nave);
-        if (!items.length) return;
+        const noP = noProg.filter(n => String(n.nave || '').toUpperCase() === nave);
+        if (!items.length && !noP.length) return;
         hay = true;
         const filas = items.map(item => [
           det(item.afi, 'tipo'), `AFI ${item.afi}`, `${det(item.afi, 'marca')} ${det(item.afi, 'modelo')}`, ubicacionActualAfi(item.afi),
@@ -890,6 +896,20 @@ export const exportarProgramaGanttExcel = async (prog) => {
           reportesDeItem(item).length || '-', textoReportesExcel(item) || '-',
           ...dias.map(d => (esFechaEnRango(d.fechaStr, item.fecha_inicio, item.fecha_fin) ? '●' : ''))
         ]);
+        const nProg = filas.length;
+        if (noP.length) {
+          filas.push([SEP_NP, `NO PROGRAMADOS · ${noP.length} equipo(s) que entraron a la ${nave} sin estar en el programa`, ...Array(10 + dias.length).fill('')]);
+          noP.forEach(n => {
+            const ing = String(n.ingreso || '').slice(0, 10), sal = String(n.salida || '').slice(0, 10) || hoyISO();
+            filas.push([
+              det(n.afi, 'tipo'), `AFI ${n.afi}`, `${det(n.afi, 'marca')} ${det(n.afi, 'modelo')}`, ubicacionActualAfi(n.afi),
+              'NO PROGRAMADO', fechaExcel(ing) || '-', n.reparado ? (fechaExcel(sal) || '-') : '-',
+              n.reparado ? 'REPARADO (NO PROG.)' : 'EN TALLER (NO PROG.)', n.reparado ? 1 : (Number(n.avance) || 0) / 100, n.pdf,
+              n.reportes || '-', textoHist(n.hist || []) || '-',
+              ...dias.map(d => (ing && d.fechaStr >= ing && d.fechaStr <= sal ? '○' : ''))
+            ]);
+          });
+        }
         const ws = hojaTabla(wb, logo, {
           nombre: nave, titulo: `PROGRAMA DE REPARACIÓN · ${nombre}`, subtitulo: `${nave} · ${vigencia}`,
           columnas: [
@@ -898,12 +918,16 @@ export const exportarProgramaGanttExcel = async (prog) => {
             { t: '% AVANCE', w: 9, fmt: '0%', bold: true }, { t: 'INTERVENCIONES', w: 13 },
             { t: 'N° REPORTES', w: 9 }, { t: 'REPORTES DEL HISTORIAL (fecha · folio · OT · trabajo)', w: 60, al: 'left' }, ...colsDias
           ],
-          filas, estiloFila: (f) => estiloEstado(f[7] === 'REPARADO (ON)')
+          filas, estiloFila: (f) => (f[0] === SEP_NP ? { fill: 'FF4C1D95', font: { bold: true, color: { argb: 'FFFFFFFF' } } }
+            : f[4] === 'NO PROGRAMADO' ? { fill: 'FFF5F3FF', font: f[7] === 'REPARADO (NO PROG.)' ? { color: { argb: COLOR.verdeTxt } } : { color: { argb: 'FF5B21B6' } } }
+            : estiloEstado(f[7] === 'REPARADO (ON)'))
         });
+        // separador de NO PROGRAMADOS: una sola celda a lo ancho
+        if (noP.length) { const rS = 7 + nProg; ws.getCell(rS, 1).value = `NO PROGRAMADOS · ${noP.length} equipo(s) que entraron a la ${nave} sin estar en el programa`; ws.mergeCells(rS, 1, rS, 12); ws.getCell(rS, 1).alignment = { horizontal: 'left', vertical: 'middle', indent: 1 }; ws.getRow(rS).height = 20; }
         filas.forEach((f, i) => { const c = ws.getCell(7 + i, 10); if (c.value && c.value.hyperlink) c.font = { size: 9, color: { argb: 'FF1D4ED8' }, underline: true, bold: true };
           const r = ws.getCell(7 + i, 12); r.alignment = { wrapText: true, vertical: 'middle', horizontal: 'left' };
           const n = String(f[11] || '').split('\n').length; if (n > 1) ws.getRow(7 + i).height = Math.min(15 * n + 4, 160); });
-        pintarGantt(ws, filas.length, 13, v => (v === '●' ? 'prog' : ''));
+        pintarGantt(ws, filas.length, 13, v => (v === '●' ? 'prog' : v === '○' ? 'noprog' : ''));
       });
       if (fueraRango.length) {
         hay = true;
