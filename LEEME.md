@@ -1586,3 +1586,7 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 ## 2026-12-11 · EXCEL PROGRAMA DE REPARACIÓN: NO PROGRAMADOS CON LINK
 - Tabla "EQUIPOS NO PROGRAMADOS" (hoja Inicio): nuevas columnas REPORTES (registros del Historial dejados en el programa) y PDF REPARACIÓN (link "Ver PDF", con o sin OT).
 - APP_VERSION '2026-12-11 excel no programados con pdf'.
+
+## 2026-12-11 · NO PROGRAMADOS: REPORTES = INTERVENCIONES ENLAZADAS
+- Excel (No programados) columna REPORTES y PDF de la reparación: cuentan/juntan todas las intervenciones del Historial del AFI entre su ingreso y su salida del taller (antes solo las dejadas en el programa).
+- APP_VERSION '2026-12-11 reportes no programados'.

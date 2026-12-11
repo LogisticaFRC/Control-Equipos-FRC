@@ -9,7 +9,7 @@
 import { supabaseClient, sb } from '../../core/supabase.js';
 import { TABLAS } from '../../core/tablas.js';
 import { logoDataURL } from '../../core/excel.js';
-import { formatDateForDisplay } from '../../core/utils.js';
+import { formatDateForDisplay, normalizarFecha } from '../../core/utils.js';
 import { dbEquipos, dbProgramasCalendarios, dbIntervenciones, cargarDatosDesdeSupabase } from '../../core/store.js';
 import { libsPDF, renderHTML } from '../mecanicos/mecanicos.service.js';
 import * as T from './taller.service.js';
@@ -114,7 +114,10 @@ export const generarPDFReparacion = async (repId) => {
     const mapa = new Map();
     if (it) P.reportesDeItem(it).forEach(m => mapa.set(m.id, m));
     T.otsDeRep(rep).forEach(o => O.mantencionesDeOT(o.folio).filter(m => String(m.afi).toUpperCase().replace(/^AFI\s*/, '') === String(rep.afi).toUpperCase()).forEach(m => mapa.set(m.id, m)));
-    if (!it) dbIntervenciones.value.filter(m => (/SIN\s*PROGRAMA/i.test(m.programaCorrespondiente || '') || P.programaEsReparacion(m.programaCorrespondiente || '')) && String(m.afi).toUpperCase() === String(rep.afi).toUpperCase() && (!desdeH || String(m.fecha || '').slice(0, 10) >= desdeH)).forEach(m => mapa.set(m.id, m));
+    // 2026-12-11: NO PROGRAMADO → todas las intervenciones del Historial de ese AFI mientras estuvo en el taller (ingreso → salida)
+    const hastaH = String(rep.fecha_salida || '').slice(0, 10);
+    const limpia = (a) => String(a || '').toUpperCase().replace(/^AFI\s*/, '').trim();
+    if (!it) dbIntervenciones.value.filter(m => { const fm = normalizarFecha(m.fecha) || ''; return limpia(m.afi) === limpia(rep.afi) && (!desdeH || fm >= desdeH) && (!hastaH || fm <= hastaH); }).forEach(m => mapa.set(m.id, m));
     hist = [...mapa.values()].sort((a, b) => String(a.fecha || '').localeCompare(String(b.fecha || '')) || (a.id - b.id));
   } catch (_) { /* sin historial */ }
   let app = [];
