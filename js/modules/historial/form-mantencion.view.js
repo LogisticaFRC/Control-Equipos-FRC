@@ -11,6 +11,8 @@ import {
 import { listaTiposFiltro, listaProveedoresFiltro, listaMarcasFiltro, fmtPrecio } from '../filtros/filtros.service.js';
 import { programasDelAfi, programaEsReparacion } from '../programas/programas.service.js';
 import { dbOC, isAdmin, dbProgramasCalendarios } from '../../core/store.js';
+import { supabaseClient, sb, errMsg } from '../../core/supabase.js';
+import { TABLAS } from '../../core/tablas.js';
 import { dbOT, cargarOT, otsAbiertasDeAfi, textoOT, estadoOT, otPorFolio, otAbierta, mantencionesDeOT, ETIQUETA_ESTADO_OT } from '../ot/ot.service.js';
 import * as A from './form-ayudas.js';
 import { listaContratos, contratoDeEquipo, cargarContratos } from '../oficina/contratos.service.js';   // contrato de la mantención (2026-12-03)
@@ -44,6 +46,26 @@ export default {
       const p = progSinPrograma.value;
       return { ubicacion: m.ubicacionRep(activa), valor: p ? (p.nombre_programa || p.mes) : '', nombre: p ? (p.nombre_programa || p.mes) : '', rep: rep || activa };
     };
+    // 2026-12-11: si no existe el programa "REPARACION SIN PROGRAMA", al elegir la opción se crea solo (sin fechas,
+    // así no cuenta como programa vigente en COMPITE ni en el Taller) y queda seleccionado.
+    const NOMBRE_SIN = 'REPARACION SIN PROGRAMA';
+    const creandoSin = Vue.ref(false);
+    Vue.watch(() => formMant.value && formMant.value.programaCorrespondiente, async (v) => {
+      const f = formMant.value; if (v !== '__crear_sin__' || !f || creandoSin.value) return;
+      f.programaCorrespondiente = '';
+      if (progSinPrograma.value) { f.programaCorrespondiente = progSinPrograma.value.nombre_programa || progSinPrograma.value.mes; return; }
+      if (!confirm('Se creará el programa de reparación "' + NOMBRE_SIN + '" (para los equipos no programados del taller). ¿Continuar?')) return;
+      creandoSin.value = true;
+      const base = { tipo: 'REPARACION', carpeta: 'REPARACION', nombre_programa: NOMBRE_SIN, mes: NOMBRE_SIN };
+      try {
+        let data;
+        try { data = await sb(supabaseClient.from(TABLAS.PROGRAMAS).insert([{ ...base, fecha_inicio_programa: null, fecha_termino_programa: null }]).select()); }
+        catch (e0) { data = await sb(supabaseClient.from(TABLAS.PROGRAMAS).insert([{ ...base, fecha_inicio_programa: '2026-01-01', fecha_termino_programa: '2026-01-01' }]).select()); }   // si las fechas son obligatorias: fechas pasadas (no queda vigente)
+        if (data && data[0]) dbProgramasCalendarios.value = [...dbProgramasCalendarios.value, data[0]];
+        if (formMant.value) formMant.value.programaCorrespondiente = NOMBRE_SIN;
+      } catch (err) { alert('No se pudo crear el programa "' + NOMBRE_SIN + '": ' + errMsg(err)); }
+      finally { creandoSin.value = false; }
+    });
     // Contrato: se carga la lista y, si está vacío, se propone el de la ubicación actual del equipo
     cargarContratos();
     const contratoSugerido = Vue.computed(() => contratoDeEquipo(equipoFormMant.value));

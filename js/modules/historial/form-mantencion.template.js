@@ -66,7 +66,7 @@ export default /* html */ `
                     <option value="">-- Sin Programa --</option>
                     <optgroup v-if="tallerSinPrograma(formMant.afi)" :label="'En taller sin programa (no programado) · ' + tallerSinPrograma(formMant.afi).ubicacion">
                       <option v-if="tallerSinPrograma(formMant.afi).valor" :value="tallerSinPrograma(formMant.afi).valor">[REPARACION] {{ tallerSinPrograma(formMant.afi).nombre }} · AFI {{ formMant.afi }} en {{ tallerSinPrograma(formMant.afi).ubicacion }} (no programado)</option>
-                      <option v-else disabled value="__sin__">Falta crear el programa de reparación "REPARACION SIN PROGRAMA" en Programas Reparación</option>
+                      <option v-else value="__crear_sin__">➕ Crear el programa "REPARACION SIN PROGRAMA" y dejar este AFI ahí (no programado)</option>
                     </optgroup>
                     <optgroup v-if="programasDelAfi(formMant.afi).length" :label="'Programas con el AFI ' + formMant.afi">
                       <option v-for="x in programasDelAfi(formMant.afi)" :key="'a' + x.prog.id" :value="x.nombre">[{{ x.prog.carpeta || x.prog.tipo }}] {{ x.nombre }} · {{ x.etiqueta }}</option>

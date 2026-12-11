@@ -1569,3 +1569,7 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 - Crear un externo con un AFI que ya existe: avisa que no se puede y ofrece "Ir a ese equipo para hacer la intervención".
 - Historial: los registros de externos quedan con su AFI propio en "equipo" y en la tabla del Historial (OTROS) sale la etiqueta "AFI X". El SQL corrige los ya pasados.
 - APP_VERSION '2026-12-11 equipos externos separados'.
+
+## 2026-12-11 · HISTORIAL: NO PROGRAMADOS DEL TALLER
+- En "Programa (Opcional)", si no existe el programa "REPARACION SIN PROGRAMA", la opción ahora lo crea (carpeta REPARACION, sin fechas para que no cuente como vigente en COMPITE ni en el Taller) y deja el registro en él. Antes la opción salía bloqueada.
+- APP_VERSION '2026-12-11 crear programa sin programa'.
