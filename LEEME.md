@@ -1562,3 +1562,10 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 
 ## 2026-12-10 · COMPITE: CORREGIR SEMANAS CONGELADAS DE REPARACIÓN
 - sql/compite_reparacion_corregir.sql: en las semanas ya congeladas que promediaban 2 programas de reparación deja solo el programa principal (más equipos), con los realizados/total guardados ese día, y las deja congeladas. Guarda el valor anterior en detalle.valor_antes. Sin cambios en la web.
+
+## 2026-12-11 · APP: EQUIPOS EXTERNOS SEPARADOS Y REGISTRADOS
+- Cada equipo externo (AFI OTROS) ve solo SUS OT Terreno, fallas y últimos registros (se separan por el AFI propio guardado en "equipo": DESCRIPCIÓN · AFI X · EMPRESA). Antes un externo nuevo mostraba lo de otro.
+- Equipos → "Equipos externos creados": lista para volver a elegirlos (filtra con la búsqueda, muestra fallas abiertas). Se guardan en bd_equipos_externos (sql/equipos_externos.sql).
+- Crear un externo con un AFI que ya existe: avisa que no se puede y ofrece "Ir a ese equipo para hacer la intervención".
+- Historial: los registros de externos quedan con su AFI propio en "equipo" y en la tabla del Historial (OTROS) sale la etiqueta "AFI X". El SQL corrige los ya pasados.
+- APP_VERSION '2026-12-11 equipos externos separados'.

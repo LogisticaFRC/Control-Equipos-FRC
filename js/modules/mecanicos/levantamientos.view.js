@@ -87,7 +87,7 @@ export default {
     onMounted(() => { asegurarFallas(); });
     const abrir = ref({});
     const levs = computed(() => S.dbMec.value
-      .filter(r => r.modo === 'INSPECCION' && mismoAfi(r.afi, props.eq.afi) && (r.fallas || []).length)
+      .filter(r => r.modo === 'INSPECCION' && mismoAfi(r.afi, props.eq.afi) && (!props.eq.externo || afiExternoDe(r.equipo) === String(props.eq.afiExterno).toUpperCase()) && (r.fallas || []).length)   // externos: solo las de ESTE equipo
       .sort((a, b) => b.id - a.id)
       .map(r => ({ r, items: S.fallasDeLevantamiento(r), av: S.avanceLevantamiento(r) })));
     const activos = computed(() => levs.value.filter(l => l.items.some(i => ['PENDIENTE', 'AGREGADO'].includes(i.estado))));
@@ -95,9 +95,9 @@ export default {
     // Abiertas que no están en ningún levantamiento cargado
     const sueltas = computed(() => {
       const ids = new Set(levs.value.flatMap(l => l.items.map(i => String(i.id))));
-      return fallasAbiertasDe(props.eq.afi).filter(h => !ids.has(String(h.id)));
+      return fallasAbiertasDe(props.eq.afi, props.eq.externo ? props.eq.afiExterno : '').filter(h => !ids.has(String(h.id)));
     });
-    const nAbiertas = computed(() => fallasAbiertasDe(props.eq.afi).length);
+    const nAbiertas = computed(() => fallasAbiertasDe(props.eq.afi, props.eq.externo ? props.eq.afiExterno : '').length);
     // La carpeta más nueva con pendientes queda abierta
     watch(() => activos.value[0]?.r.id, (id) => { if (id && abrir.value[id] === undefined) abrir.value[id] = true; }, { immediate: true });
     // Desde "OT Terreno abiertas" del menú (2026-11-19): abre esa carpeta y la muestra
@@ -108,7 +108,7 @@ export default {
     }, { immediate: true });
     const reparar = (i, tipo, l) => {
       const h = { id: i.id, descripcion: i.descripcion, sistema: i.sistema, intervencion_id: l ? l.r.id : null, estado: i.estado };
-      const real = (fallasAbiertasDe(props.eq.afi).find(x => String(x.id) === String(i.id))) || h;
+      const real = (fallasAbiertasDe(props.eq.afi, props.eq.externo ? props.eq.afiExterno : '').find(x => String(x.id) === String(i.id))) || h;
       emit('reparar', { falla: real, tipo });
     };
     // 2026-11-27: falla u OT que dice "mantención" → se hace la PAUTA DE MANTENCIÓN (queda la intervención como opción)

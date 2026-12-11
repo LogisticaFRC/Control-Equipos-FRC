@@ -30,13 +30,21 @@ export const asegurarFallas = async (forzar = false) => {
 };
 
 /** Fallas abiertas de un equipo (taller y terreno), en orden de N°. */
-export const fallasAbiertasDe = (afi) => dbProblemas.value
-  .filter(h => mismoAfi(h.afi, afi) && ABIERTAS.includes(h.estado) && h.sistema !== 'OBSERVACIÓN GENERAL')
+// 2026-12-11: EQUIPOS EXTERNOS (AFI "OTROS"): cada uno ve solo SUS fallas (las de sus OT Terreno), no las de otros externos.
+// El servicio registra cómo saber qué OT Terreno son de cada externo (por el AFI externo guardado en "equipo").
+let idsLevsExterno = () => new Set();
+export const registrarLevsExterno = (fn) => { idsLevsExterno = fn; };
+/** "TORRE · AFI SDA · EMPRESA" → "SDA" */
+export const afiExternoDe = (txt) => { const m = String(txt || '').match(/·\s*AFI\s+(.+?)\s*·/); return m ? m[1].trim().toUpperCase() : ''; };
+const delExterno = (h, ext) => !ext || idsLevsExterno(ext).has(String(h.intervencion_id));
+/** Fallas abiertas de un equipo (taller y terreno), en orden de N°. ext = AFI externo (solo equipos externos). */
+export const fallasAbiertasDe = (afi, ext = '') => dbProblemas.value
+  .filter(h => mismoAfi(h.afi, afi) && ABIERTAS.includes(h.estado) && h.sistema !== 'OBSERVACIÓN GENERAL' && delExterno(h, ext))
   .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)) || (a.item_n || 0) - (b.item_n || 0));
 export const fallaPorId = (id) => dbProblemas.value.find(h => String(h.id) === String(id)) || null;
 /** Fallas reparadas de un equipo (las más nuevas primero). */
-export const fallasReparadasDe = (afi) => dbProblemas.value
-  .filter(h => mismoAfi(h.afi, afi) && h.estado === 'REPARADO')
+export const fallasReparadasDe = (afi, ext = '') => dbProblemas.value
+  .filter(h => mismoAfi(h.afi, afi) && h.estado === 'REPARADO' && delExterno(h, ext))
   .sort((a, b) => String(b.reparado_at || '').localeCompare(String(a.reparado_at || '')));
 export const textoFalla = (h) => [h.sistema ? String(h.sistema).toUpperCase() + ':' : '', String(h.descripcion || '').trim()].filter(Boolean).join(' ');
 
@@ -106,8 +114,8 @@ export const FallasAbiertas = {
 </div>`,
   setup(props, { emit }) {
     onMounted(() => { asegurarFallas(); });
-    const abiertas = computed(() => fallasAbiertasDe(props.eq.afi));
-    const reparadas = computed(() => fallasReparadasDe(props.eq.afi));
+    const abiertas = computed(() => fallasAbiertasDe(props.eq.afi, props.eq.externo ? props.eq.afiExterno : ''));
+    const reparadas = computed(() => fallasReparadasDe(props.eq.afi, props.eq.externo ? props.eq.afiExterno : ''));
     const fecha = (t) => { const m = String(t || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[3]}-${m[2]}-${m[1]}` : ''; };
     const reparar = (h, tipo) => emit('reparar', { falla: h, tipo });
     return { abiertas, reparadas, fecha, reparar };

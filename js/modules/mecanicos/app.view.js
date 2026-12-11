@@ -496,11 +496,11 @@ export default {
         <!-- Últimos registros -->
         <div class="bg-white rounded-2xl shadow-sm p-4">
           <div class="lbl mb-2">Últimos registros del equipo</div>
-          <div v-for="r in S.ultimosRegistros(eq.afi)" :key="r.id" class="py-2 border-b last:border-0 text-sm">
+          <div v-for="r in S.ultimosRegistros(eq.afi, 4, eq.externo ? eq.afiExterno : '')" :key="r.id" class="py-2 border-b last:border-0 text-sm">
             <div class="flex justify-between"><b>{{ r.causa || r.tipoMant }}</b><span class="text-xs text-slate-500 font-mono">{{ formatDateForDisplay(r.fecha) }}</span></div>
             <div class="text-xs text-slate-500 line-clamp-2">{{ r.causaDetallada || r.descripcion }}</div>
           </div>
-          <div v-if="!S.ultimosRegistros(eq.afi).length" class="text-sm text-slate-400 italic">Sin registros.</div>
+          <div v-if="!S.ultimosRegistros(eq.afi, 4, eq.externo ? eq.afiExterno : '').length" class="text-sm text-slate-400 italic">Sin registros.</div>
         </div>
       </section>
     </template>
@@ -556,12 +556,27 @@ export default {
         <div v-if="S.extForm.value" class="fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center p-3" @click.self="S.extForm.value = null">
           <div class="bg-white rounded-3xl w-full max-w-md p-5 space-y-3">
             <div class="flex items-center gap-2"><b class="text-lg text-slate-800"><i class="fa-solid fa-building text-violet-600 mr-1"></i>Equipo externo</b><button @click="S.extForm.value = null" class="ml-auto text-xl text-slate-400" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button></div>
-            <label class="block"><span class="lbl">AFI / N° interno *</span><input v-model="S.extForm.value.afi" class="inp font-mono uppercase" placeholder="Ej: EXT-01"></label>
+            <label class="block"><span class="lbl">AFI / N° interno *</span><input v-model="S.extForm.value.afi" @input="S.extForm.value.existe = null" class="inp font-mono uppercase" placeholder="Ej: EXT-01"></label>
+            <!-- 2026-12-11: AFI ya creado → no se crea de nuevo; se ofrece ir a ese equipo -->
+            <div v-if="S.extForm.value.existe || S.externoExistente(S.extForm.value.afi)" class="rounded-2xl border-2 border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 space-y-2" data-ext-existe>
+              <div><i class="fa-solid fa-triangle-exclamation mr-1"></i>El AFI <b>{{ (S.extForm.value.existe || S.externoExistente(S.extForm.value.afi)).afi }}</b> ya está creado: <b>{{ (S.extForm.value.existe || S.externoExistente(S.extForm.value.afi)).descripcion }}</b> de {{ (S.extForm.value.existe || S.externoExistente(S.extForm.value.afi)).empresa }}. No se puede crear otro con el mismo AFI.</div>
+              <button @click="S.abrirExterno(S.extForm.value.existe || S.externoExistente(S.extForm.value.afi))" class="w-full py-3 rounded-xl bg-amber-500 text-white font-extrabold" data-ir-externo><i class="fa-solid fa-arrow-right mr-1"></i>Ir a ese equipo para hacer la intervención</button>
+            </div>
             <label class="block"><span class="lbl">Descripción del equipo *</span><input v-model="S.extForm.value.descripcion" class="inp uppercase" placeholder="Ej: GENERADOR CAT 150 KVA"></label>
             <label class="block"><span class="lbl">Empresa *</span><input v-model="S.extForm.value.empresa" class="inp uppercase" placeholder="Dueño del equipo"></label>
             <label class="block"><span class="lbl">Horómetro</span><input v-model="S.extForm.value.horometro" inputmode="decimal" class="inp font-mono" placeholder="Opcional"></label>
-            <button @click="S.confirmarEquipoExterno()" class="w-full py-3.5 rounded-2xl bg-violet-600 text-white font-extrabold text-lg">Continuar<i class="fa-solid fa-chevron-right ml-2"></i></button>
+            <button v-if="!(S.extForm.value.existe || S.externoExistente(S.extForm.value.afi))" @click="S.confirmarEquipoExterno()" :disabled="S.guardandoExterno.value" class="w-full py-3.5 rounded-2xl bg-violet-600 text-white font-extrabold text-lg disabled:opacity-50">Crear y continuar<i class="fa-solid fa-chevron-right ml-2"></i></button>
           </div>
+        </div>
+        <!-- 2026-12-11: EQUIPOS EXTERNOS CREADOS (se eligen de nuevo para hacerles intervenciones) -->
+        <div v-if="!S.esChofer.value && externosFiltrados.length" class="bg-white rounded-2xl shadow-sm p-3 space-y-2 border border-violet-200" data-externos-creados>
+          <b class="text-sm text-violet-900 flex items-center gap-2"><i class="fa-solid fa-building"></i>Equipos externos creados <span class="ml-auto text-[11px] font-black px-2 py-0.5 rounded-full bg-violet-100 text-violet-800">{{ externosFiltrados.length }}</span></b>
+          <button v-for="x in externosFiltrados.slice(0, verTodosExt ? 999 : 5)" :key="x.afi" @click="S.abrirExterno(x)" class="w-full flex items-center gap-3 rounded-xl border border-violet-100 bg-violet-50/60 px-3 py-2.5 text-left active:scale-[.99]" :data-externo="x.afi">
+            <span class="flex-1 min-w-0"><b class="block text-[#1f4d3a]">AFI {{ x.afi }}</b><span class="block text-xs text-slate-600 truncate">{{ x.descripcion }} · {{ x.empresa }}</span></span>
+            <span v-if="F.fallasAbiertasDe('OTROS', x.afi).length" class="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-500 text-white whitespace-nowrap">{{ F.fallasAbiertasDe('OTROS', x.afi).length }} falla(s)</span>
+            <i class="fa-solid fa-chevron-right text-slate-300"></i>
+          </button>
+          <button v-if="externosFiltrados.length > 5" @click="verTodosExt = !verTodosExt" class="w-full text-xs font-bold text-violet-700 py-1">{{ verTodosExt ? 'Ver menos' : 'Ver todos (' + externosFiltrados.length + ')' }}</button>
         </div>
         <button v-for="e in listaEquipos.slice(0, limite)" :key="e.id" @click="S.abrirEquipo(e)" class="w-full bg-white rounded-2xl shadow-sm p-4 text-left active:scale-[.99] transition">
           <div class="flex items-start justify-between gap-2">
@@ -640,7 +655,7 @@ export default {
     // 2026-11-18: el LEVANTAMIENTO termina en el paso 2 (Crear); la REPARACIÓN de cada falla lleva tiempos, ART, bloqueo y firmas
     const pasos = computed(() => (S.formInt.value?.tipo === 'MANTENCION' ? ['Datos', 'Pauta', 'Repuestos', 'Firmas'] : S.formInt.value?.tipo === 'INSPECCION' ? ['Datos', 'Inspección', 'Firmas'] : S.formInt.value?.modo === 'INSPECCION' ? ['Datos', 'Fallas encontradas'] : ['Datos', 'Trabajo realizado', 'Seguridad', 'Firmas']));
     const f = computed(() => S.formInt.value || {});
-    const fallasEq = computed(() => (S.formInt.value ? F.fallasAbiertasDe(S.formInt.value.afi) : []));
+    const fallasEq = computed(() => (S.formInt.value ? F.fallasAbiertasDe(S.formInt.value.afi, S.formInt.value.afi_externo || '') : []));   // externos: solo sus fallas
     const b = computed(() => (S.formInt.value && S.formInt.value.registro_bloqueo) || {});
     const eq = computed(() => S.equipoSel.value || {});
     const nombreCorto = computed(() => String(usuarioActivo.value?.nombre || usuarioActivo.value?.usuario || '').split(' ')[0]);
@@ -662,7 +677,7 @@ export default {
       rec.onend = () => { dictando.value = ''; };
       dictando.value = campo; rec.start();
     };
-    onMounted(() => { S.cargarMec(); F.asegurarFallas(); if (S.esTaller.value) recargarTaller(); });
+    onMounted(() => { S.cargarMec(); S.cargarExternos(); F.asegurarFallas(); if (S.esTaller.value) recargarTaller(); });
     // SIN INTERNET (2026-11-19): al subir lo guardado se recargan los datos de la app
     const alSincronizar = (ev) => {
       S.avisoApp(`✔ Se envió lo guardado sin señal (${ev.detail?.ok || 0}).`);
@@ -712,6 +727,9 @@ export default {
       { tab: 'riesgos', titulo: 'Riesgos de fatalidad', sub: '31 RF Codelco · controles críticos que salvan vidas', icon: 'fa-heart-pulse', color: 'bg-orange-100 text-orange-700' }
     ]);
     // TALLER: equipos en nave primero
+    // 2026-12-11: externos creados (filtrados por la búsqueda de Equipos)
+    const verTodosExt = ref(false);
+    const externosFiltrados = computed(() => { const q = String(S.busquedaEq.value || '').trim().toUpperCase(); return S.externosCreados.value.filter(x => !q || [x.afi, x.descripcion, x.empresa].join(' ').toUpperCase().includes(q)); });
     const listaEquipos = computed(() => S.esTaller.value
       ? [...S.equiposApp.value].sort((a, b) => (Boolean(naveDeAfi(b.afi)) - Boolean(naveDeAfi(a.afi))))
       : S.equiposApp.value);
@@ -731,7 +749,7 @@ export default {
       salir();
     };
     const irPaso = (n) => { S.pasoInt.value = n; window.scrollTo(0, 0); };   // 2026-11-27: pasos con nombre
-    return { nombreActividad, salirActividad, CATEGORIAS_HALLAZGO, irPaso, pautaTitulo, verOTAbiertas, verTodasOT, esMia, F, fallasEq, hoyISO, S, CH, K, LOGO_CRTG, naveDeAfi, colorNave, navesLibres, cuposNave, CAPACIDAD_NAVE, TITULOS, irA, tarjetas, listaEquipos, ocupado, agregarANave, usuarioActivo, tab, limite, pasos, f, b, eq, nombreCorto, fmtH, pendientesMios, hayVoz, dictando, dictar, formatDateForDisplay, textoEstado, logoSrc, onLogoError, config,
+    return { verTodosExt, externosFiltrados, nombreActividad, salirActividad, CATEGORIAS_HALLAZGO, irPaso, pautaTitulo, verOTAbiertas, verTodasOT, esMia, F, fallasEq, hoyISO, S, CH, K, LOGO_CRTG, naveDeAfi, colorNave, navesLibres, cuposNave, CAPACIDAD_NAVE, TITULOS, irA, tarjetas, listaEquipos, ocupado, agregarANave, usuarioActivo, tab, limite, pasos, f, b, eq, nombreCorto, fmtH, pendientesMios, hayVoz, dictando, dictar, formatDateForDisplay, textoEstado, logoSrc, onLogoError, config,
       CAUSAS_ELECTRICA, CAUSAS_FALLA_MEC, CAUSAS_MEC_RAPIDAS, listaCausas, ACEITES, LUGARES, ENERGIAS, DOCUMENTOS_BLOQUEO, REGLAS_ORO, TIPOS_EQUIPO_BLOQUEO };
   }
 };

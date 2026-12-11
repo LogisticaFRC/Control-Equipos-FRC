@@ -22,7 +22,7 @@ import { logoDataURL } from '../../core/excel.js';
 import { listaCausas } from '../historial/historial.service.js';
 import { ACEITES } from '../historial/historial.mapper.js';
 import { naveDeAfi, TABLA_PROBLEMAS } from '../taller/taller.service.js';   // TALLER: solo equipos en nave (2026-11-17)
-import { crearFallasDeInspeccion, marcarFallaReparada, fallaPorId, textoFalla, asegurarFallas, SQL_FALLAS, dbProblemasRef } from './fallas-equipo.js';   // 2026-11-18
+import { crearFallasDeInspeccion, marcarFallaReparada, fallaPorId, textoFalla, asegurarFallas, SQL_FALLAS, dbProblemasRef, afiExternoDe, registrarLevsExterno } from './fallas-equipo.js';   // 2026-11-18
 import * as OFF from '../../core/offline.js';   // SIN INTERNET (2026-11-19)
 import { pautaDeEquipo, pautaVacia, hojaPauta, resumenPauta } from './pautas.js';   // PAUTAS DE MANTENCIÓN (2026-11-26)
 import { requeridosPorModelo } from '../filtros/filtros.service.js';
@@ -92,16 +92,70 @@ export const cerrarEquipo = () => { equipoSel.value = null; };
  *  AFI / descripción / empresa / horómetro y se abre su ficha para hacer intervenciones y mantenciones. */
 export const AFI_OTROS = 'OTROS';
 export const extForm = ref(null);
-export const abrirEquipoExterno = () => { extForm.value = { afi: '', descripcion: '', empresa: '', horometro: '' }; };
-export const confirmarEquipoExterno = () => {
+// 2026-12-11: los EXTERNOS CREADOS quedan registrados (tabla bd_equipos_externos · sql/equipos_externos.sql) y se listan
+// en Equipos para volver a elegirlos. Cada externo ve SOLO sus OT Terreno / fallas / registros (se separan por el AFI externo,
+// que va en el texto "equipo": "DESCRIPCIÓN · AFI X · EMPRESA").
+export const TABLA_EXTERNOS = 'bd_equipos_externos';
+export const dbExternos = ref([]);
+export const faltaSqlExternos = ref(false);
+export const cargarExternos = async () => {
+  try {
+    const d = (await sb(supabaseClient.from(TABLA_EXTERNOS).select('*').order('created_at', { ascending: false }))) || [];
+    const ks = new Set(d.map(x => String(x.afi || '').trim().toUpperCase()));
+    dbExternos.value = [...dbExternos.value.filter(x => x._local && !ks.has(String(x.afi).toUpperCase())), ...d];   // los creados sin señal / sin SQL se mantienen
+    faltaSqlExternos.value = false;
+  }
+  catch (err) { faltaSqlExternos.value = /bd_equipos_externos|schema cache|does not exist/i.test(errMsg(err)); }
+};
+const claveExt = (v) => String(v || '').trim().toUpperCase();
+/** Externos creados: los de la tabla + los que ya tienen reports en la app (por si se crearon antes de la tabla). */
+export const externosCreados = computed(() => {
+  const m = new Map();
+  dbExternos.value.forEach(x => { const k = claveExt(x.afi); if (k) m.set(k, { afi: k, descripcion: x.descripcion || '', empresa: x.empresa || '', horometro: Number(x.horometro) || null, fecha: String(x.created_at || '').slice(0, 10), creado_por: x.creado_por || '' }); });
+  dbMec.value.filter(r => mismoAfi(r.afi, AFI_OTROS)).forEach(r => {
+    const k = afiExternoDe(r.equipo); if (!k) return;
+    const partes = String(r.equipo).split('·').map(t => t.trim());
+    const o = m.get(k) || { afi: k, descripcion: partes[0] || '', empresa: partes[2] || '', horometro: null, fecha: r.fecha || '', creado_por: r.creado_por || '' };
+    const h = Number(r.horometro) || 0;
+    if (h && (!o._fh || String(r.fecha) >= o._fh)) { o.horometro = h; o._fh = String(r.fecha); }
+    if (!o.ultimo || String(r.fecha) > o.ultimo) o.ultimo = r.fecha;
+    m.set(k, o);
+  });
+  return [...m.values()].sort((a, b) => String(b.ultimo || b.fecha).localeCompare(String(a.ultimo || a.fecha)) || a.afi.localeCompare(b.afi));
+});
+/** Ficha en memoria de un externo (AFI "OTROS" en la base). */
+export const fichaExterno = (x) => ({ id: 'EXT-' + x.afi, afi: AFI_OTROS, afiExterno: x.afi, tipo: x.descripcion, marca: '', modelo: '', ubicacion: x.empresa, empresaArriendo: x.empresa, disponibilidad: '', externo: true,
+  horometros: { hTomado: x.horometro || null, fechaUltimoHorometro: x.horometro ? (x._fh || x.fecha || hoyISO()) : null } });
+export const abrirExterno = (x) => { extForm.value = null; abrirEquipo(fichaExterno(x)); };
+// OT Terreno de cada externo (para separar sus fallas de las de otros externos)
+registrarLevsExterno((ext) => new Set(dbMec.value.filter(r => mismoAfi(r.afi, AFI_OTROS) && afiExternoDe(r.equipo) === claveExt(ext)).map(r => String(r.id))));
+export const abrirEquipoExterno = () => { cargarExternos(); extForm.value = { afi: '', descripcion: '', empresa: '', horometro: '', existe: null }; };
+/** Mientras se escribe el AFI: si ya está creado, se avisa y se ofrece ir a ese equipo. */
+export const externoExistente = (afi) => externosCreados.value.find(x => x.afi === claveExt(afi)) || null;
+export const guardandoExterno = ref(false);
+export const confirmarEquipoExterno = async () => {
   const d = extForm.value || {};
-  const afi = String(d.afi || '').trim().toUpperCase(), desc = String(d.descripcion || '').trim().toUpperCase(), emp = String(d.empresa || '').trim().toUpperCase();
-  if (!afi || !desc || !emp) return alert('Completa AFI, descripción del equipo y empresa.');
+  const afi = claveExt(d.afi), desc = String(d.descripcion || '').trim().toUpperCase(), emp = String(d.empresa || '').trim().toUpperCase();
+  if (!afi) return alert('Escribe el AFI / N° interno.');
+  const ya = externoExistente(afi);
+  if (ya) { d.existe = ya; return; }   // no se crea de nuevo: la ventana ofrece ir al equipo ya creado
+  if (!desc || !emp) return alert('Completa AFI, descripción del equipo y empresa.');
   const h = Number(String(d.horometro || '').replace(/\./g, '').replace(',', '.')) || 0;
+  const x = { afi, descripcion: desc, empresa: emp, horometro: h || null, fecha: hoyISO(), creado_por: usuarioActivo.value?.usuario || '' };
+  guardandoExterno.value = true;
+  try {
+    await sb(supabaseClient.from(TABLA_EXTERNOS).insert([{ afi, descripcion: desc, empresa: emp, horometro: h || null, creado_por: x.creado_por || null }]));
+    await cargarExternos();
+    if (!externoExistente(afi)) dbExternos.value = [{ ...x, _local: true, created_at: new Date().toISOString() }, ...dbExternos.value];
+  } catch (err) {
+    const m = errMsg(err);
+    if (/duplicate|unique|23505/i.test(m)) { await cargarExternos(); const y = externoExistente(afi); if (y) { d.existe = y; return; } }
+    else if (!/bd_equipos_externos|schema cache|does not exist/i.test(m)) console.warn('[Externos]', m);   // sin SQL o sin señal: se sigue igual
+    dbExternos.value = [{ ...x, _local: true, created_at: new Date().toISOString() }, ...dbExternos.value.filter(z => claveExt(z.afi) !== afi)];
+  } finally { guardandoExterno.value = false; }
   extForm.value = null;
   // en la base queda con AFI "OTROS" (conjunto de equipos externos); el nombre propio va en "equipo"
-  abrirEquipo({ id: 'EXT-' + afi, afi: AFI_OTROS, afiExterno: afi, tipo: desc, marca: '', modelo: '', ubicacion: emp, empresaArriendo: emp, disponibilidad: '', externo: true,
-    horometros: { hTomado: h || null, fechaUltimoHorometro: h ? hoyISO() : null } });
+  abrirEquipo(fichaExterno(x));
 };
 export const enTaller = (e) => empresaDe(e) === EMPRESA_TALLER;
 
@@ -129,8 +183,8 @@ export const guardarHorometro = async (e) => {
 };
 
 /** Último reporte de cada equipo (para la ficha). */
-export const ultimosRegistros = (afi, n = 4) => dbIntervenciones.value
-  .filter(i => mismoAfi(i.afi, afi))
+export const ultimosRegistros = (afi, n = 4, ext = '') => dbIntervenciones.value
+  .filter(i => mismoAfi(i.afi, afi) && (!ext || afiExternoDe(i.equipo) === claveExt(ext)))   // externos: solo los de ESE equipo
   .sort((a, b) => String(normalizarFecha(b.fecha)).localeCompare(String(normalizarFecha(a.fecha))))
   .slice(0, n);
 
@@ -938,7 +992,7 @@ export const pasarAHistorial = async (r, opciones = {}) => {
       r.operador ? `Operador: ${r.operador}` : '', r.vale_consumo ? `Vale de consumo N° ${r.vale_consumo}` : ''
     ].filter(Boolean);
     const payload = {
-      afi: limpiarAfi(r.afi), fecha: r.fecha, equipo: (dbEquipos.value.find(e => mismoAfi(e.afi, r.afi)) || {}).tipo || r.equipo || '',
+      afi: limpiarAfi(r.afi), fecha: r.fecha, equipo: (mismoAfi(r.afi, AFI_OTROS) && afiExternoDe(r.equipo) ? r.equipo : (dbEquipos.value.find(e => mismoAfi(e.afi, r.afi)) || {}).tipo || r.equipo || ''),   // externo: queda su AFI propio
       lugar: r.lugar || '', tipo_documento: r.tipo === 'MANTENCION' ? 'PAUTA MANTENCION' : r.tipo === 'INSPECCION' ? 'INSPECCION' : 'INTERVENCION', causa: causaHistorial(r),
       tipo_mantencion: r.tipo === 'MANTENCION' ? tipoMantPauta(r) : r.tipo === 'INSPECCION' ? 'INSPECCION VISUAL' : r.tipo === 'ELECTRICA' ? 'INTERVENCION ELECTRICA' : 'INTERVENCION MECANICA',
       horometro: Number(r.horometro) || null,
