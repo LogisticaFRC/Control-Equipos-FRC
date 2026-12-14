@@ -42,6 +42,25 @@ export default /* html */ `
     <i class="fa-solid fa-check"></i> Archivo ya adjunto y vinculado correctamente.
     <a :href="formMant.linkDrive" target="_blank" rel="noopener" class="underline ml-1">Ver</a>
   </p>
+  <!-- 2026-12-14: ART y BLOQUEO DE EQUIPO por separado (también se separan solos del PDF completo al leerlo) -->
+  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2" data-docs-aparte>
+    <div v-for="d in [{ campo: 'linkArt', t: 'ART', i: 'fa-clipboard-check', c: 'amber' }, { campo: 'linkBloqueo', t: 'Bloqueo de equipo', i: 'fa-lock', c: 'rose' }]" :key="d.campo"
+      :class="['rounded-lg border p-2 flex items-center gap-2', formMant[d.campo] ? 'bg-emerald-50 border-emerald-200' : 'bg-white border-slate-200']" :data-doc="d.campo">
+      <i :class="['fa-solid', d.i, formMant[d.campo] ? 'text-emerald-600' : 'text-slate-400']"></i>
+      <span class="font-bold text-slate-700 text-[11px]">{{ d.t }}</span>
+      <template v-if="formMant[d.campo]">
+        <a :href="formMant[d.campo]" target="_blank" rel="noopener" class="text-[11px] font-bold text-emerald-700 underline">Ver / descargar</a>
+        <button type="button" @click="quitarDocAparte(d.campo)" class="ml-auto text-[11px] text-rose-600 hover:underline" title="Quitar"><i class="fa-solid fa-xmark"></i></button>
+      </template>
+      <label class="ml-auto text-[11px] font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 px-2 py-1 rounded cursor-pointer whitespace-nowrap">
+        <i class="fa-solid fa-upload mr-0.5"></i>{{ formMant[d.campo] ? 'Cambiar' : 'Subir' }}
+        <input type="file" accept=".pdf,image/*" class="hidden" @change="subirDocAparte($event, d.campo)">
+      </label>
+    </div>
+  </div>
+  <p class="text-[10px] text-slate-500">Si subes el PDF completo arriba (hoja + ART + bloqueo) y está marcado "Leer el documento", el ART y el bloqueo se separan solos. El PDF completo queda con todo.
+    <button v-if="formMant.linkDrive && (!formMant.linkArt || !formMant.linkBloqueo)" type="button" @click="separarDelAdjunto" :disabled="!!separandoDocs" class="ml-1 font-bold text-indigo-700 underline disabled:opacity-50" data-separar-adjunto><i class="fa-solid fa-scissors"></i> Separar ART y bloqueo del PDF ya adjunto</button></p>
+  <p v-if="separandoDocs" class="text-[11px] text-indigo-700 font-bold"><i class="fa-solid fa-spinner fa-spin"></i> {{ separandoDocs }}</p>
   <p v-if="lecturaForm.estado" class="text-[11px] text-indigo-700 font-bold"><i class="fa-solid fa-spinner fa-spin"></i> {{ lecturaForm.estado }}</p>
   <div v-else-if="lecturaForm.resumen" class="bg-indigo-50 border border-indigo-200 rounded-lg p-2 text-[11px] space-y-0.5">
     <p class="font-bold text-indigo-900"><i class="fa-solid fa-wand-magic-sparkles"></i> Leído: {{ lecturaForm.resumen }}</p>

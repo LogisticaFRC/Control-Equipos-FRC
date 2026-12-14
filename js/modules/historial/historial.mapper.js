@@ -95,6 +95,7 @@ export const mapIntervencion = (item) => {
     ocLista: ocsDeTexto(item.numero_oc),   // una mantención puede tener varias OC ("123, 456") → módulo OC
     numeroOT: String(item.numero_ot || ''),
     linkDrive: String(item.link || ''),
+    linkArt: String(item.link_art || ''), linkBloqueo: String(item.link_bloqueo || ''),   // 2026-12-14: ART y bloqueo por separado
     // Datos del documento escaneado (columnas nuevas: sql/historial_documentos.sql)
     usoArt: String(item.art || ''),
     bloqueo: String(item.bloqueo_de_equipo || ''),

@@ -6,7 +6,8 @@ import { comunes } from '../../core/comunes.js';
 import {
   showFormMantencionModal, isEditingMantencion, formMant, guardarMantencionForm,
   agregarFilaFiltro, eliminarFilaFiltro, subirArchivoHistorial, leerAlAdjuntar, lecturaForm, CAUSAS_FALLA_HOJA,
-  equipoFormMant, filtrosRequeridosFormMant, cargarFiltrosDelModelo, autocompletarFilaFiltro
+  equipoFormMant, filtrosRequeridosFormMant, cargarFiltrosDelModelo, autocompletarFilaFiltro,
+  separandoDocs, subirDocAparte, quitarDocAparte, separarDelAdjunto
 } from './historial.service.js';
 import { listaTiposFiltro, listaProveedoresFiltro, listaMarcasFiltro, fmtPrecio } from '../filtros/filtros.service.js';
 import { programasDelAfi, programaEsReparacion } from '../programas/programas.service.js';
@@ -63,6 +64,7 @@ export default {
       // si quedó un N° OC escrito sin presionar "Agregar", se agrega antes de guardar
       guardarMantencionForm: () => { agregarOCFormMant(); return guardarMantencionForm(); },
       agregarFilaFiltro, eliminarFilaFiltro, subirArchivoHistorial, leerAlAdjuntar, lecturaForm, CAUSAS_FALLA_HOJA,
+      separandoDocs, subirDocAparte, quitarDocAparte, separarDelAdjunto,
       equipoFormMant, filtrosRequeridosFormMant, cargarFiltrosDelModelo, autocompletarFilaFiltro,
       listaTiposFiltro, listaProveedoresFiltro, listaMarcasFiltro, fmtPrecio, programasDelAfi, programaEsReparacion,
       dbOC, fmtCLP, ocNuevaFormMant, ocsFormMant, totalOcsFormMant, agregarOCFormMant, quitarOCFormMant, ocsSugeridasFormMant

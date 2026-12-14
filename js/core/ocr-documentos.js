@@ -108,10 +108,13 @@ const CLAVES = {
     otras: ['REEMPLAZO', 'REFERENCIAFILTRO', 'LUBRICANTES', 'REPUESTOS', 'PROXMANT', 'FILTRODECOMBUSTIBLE', 'COMBUSTIBLEPRIMARIO', 'COMBUSTIBLESECUNDARIO', 'UNIDADCOMPRESORA', 'NIVELDEACEITE', 'NIVELDEREFRIGERANTE', 'LIQUIDOREFRIGERANTE', 'TIPOMANTENCION'] },
   ART: { titulo: ['CONTROLESCRITICOS', 'TARJETAVERDE', 'PREGUNTASTRANSVERSALES', 'VALIDACIONART'],
     otras: ['CONTROLCRITICO', 'TRABAJOSENSIMULTANEO', 'RIESGOSCRITICOS', 'OTROSRIESGOS', 'SUPERVISORQUE', 'ASIGNAELTRABAJO', 'EPPDEFINIDOS', 'SEGREGACION', 'FRECUENCIARADIAL', 'MEDIDADECONTROL', 'EQUIPOEJECUTOR', 'TRABAJADOR1', 'PLANIFICACIONDELTRABAJO', 'PROTOCOLODEEMERGENCIA'] },
+  // 2026-12-14: REGISTRO DE BLOQUEO (FRC-RE-OP-015) para separarlo del PDF completo
+  BLOQUEO: { titulo: ['REGISTRODEBLOQUEO', 'BLOQUEOPERSONAL', 'REGLASDEORO', 'ENERGIACERO', 'BLOQUEODEEQUIPO'],
+    otras: ['SOLICITANTEDELBLOQUEO', 'MOTIVODELBLOQUEO', 'ENERGIASACONTROLAR', 'VERIFICACIONDEENERGIA', 'AISLAR', 'CANDADO', 'TARJETADEBLOQUEO', 'FRCREOP015', 'DETENEREQUIPO', 'CORTEDEENERGIA', 'INSTALARBLOQUEO'] },
   OC: { titulo: ['ORDENDECOMPRA'],
     otras: ['PROVEEDOR', 'CONDICIONDEPAGO', 'FORMADEPAGO', 'PRECIOUNITARIO', 'VALORNETO', 'SUBTOTAL', 'FACTURARA', 'DESPACHARA', 'FECHAENTREGA'] }
 };
-export const ETIQUETA_PAGINA = { INTERVENCION: 'Intervención mecánica', PAUTA: 'Pauta de mantención', ART: 'ART', OC: 'Orden de compra', OTRO: 'Otro' };
+export const ETIQUETA_PAGINA = { INTERVENCION: 'Intervención mecánica', PAUTA: 'Pauta de mantención', ART: 'ART', BLOQUEO: 'Bloqueo de equipo', OC: 'Orden de compra', OTRO: 'Otro' };
 
 const clasificar = (txt) => {
   const t = sinTildes(txt).replace(/[^A-Z0-9]/g, '');
@@ -291,7 +294,7 @@ const leerUno = async (file, onProgreso) => {
   const arch = await abrirArchivo(file);
   // principales = hojas de intervención / pauta. Una pauta de 2 hojas (generador, manipulador…) es UNA sola:
   // la página siguiente del mismo tipo sin folio (o con el mismo folio) se considera continuación.
-  const res = { paginas: [], total: arch.total, principales: [], tipo: '', esIntervencion: false, folio: '', art: false, oc: null, ocs: [], equipoPauta: '' };
+  const res = { paginas: [], total: arch.total, principales: [], tipo: '', esIntervencion: false, folio: '', art: false, bloqueo: false, oc: null, ocs: [], equipoPauta: '' };
   try {
     for (let k = 0; k < arch.n; k++) {
       onProgreso(`Leyendo página ${k + 1} de ${arch.n}…`);
@@ -301,6 +304,7 @@ const leerUno = async (file, onProgreso) => {
       const tipo = clasificar(txt);
       res.paginas.push({ n: k + 1, tipo });
       if (tipo === 'ART') res.art = true;
+      if (tipo === 'BLOQUEO') res.bloqueo = true;
       if (tipo === 'OC') { const oc = leerOC(txt); if (oc && !res.ocs.some(o => o.numero === oc.numero)) res.ocs.push(oc); }
       if (tipo === 'INTERVENCION' || tipo === 'PAUTA') {
         let folio = '';
@@ -332,8 +336,26 @@ export const resumenLectura = (r) => {
   if (r.tipo) partes.push(ETIQUETA_PAGINA[r.tipo] + (r.equipoPauta ? ' ' + r.equipoPauta.toLowerCase() : ''));
   if (r.folio) partes.push('folio ' + r.folio);
   if (r.art) partes.push('trae ART');
+  if (r.bloqueo) partes.push('trae bloqueo');
   if ((r.ocs || []).length) partes.push('OC ' + r.ocs.map(o => o.numero).join(', '));
   if ((r.principales || []).length > 1) partes.push(r.principales.length + ' hojas principales');
   partes.push(`${r.paginas.length}${r.total > r.paginas.length ? '/' + r.total : ''} pág.`);
   return partes.join(' · ');
 };
+
+// ---------------------------------------------------------------------
+// SEPARAR PÁGINAS DE UN PDF (2026-12-14): ART y Bloqueo de equipo se sacan del PDF completo
+// (el PDF completo queda igual, con todo). Usa pdf-lib (se carga solo la primera vez).
+// ---------------------------------------------------------------------
+const PDFLIB_URL = 'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js';
+/** Nuevo PDF (Blob) solo con las páginas pedidas (números desde 1). */
+export const pdfConPaginas = async (file, paginas) => {
+  const PDFLib = await cargarScript(PDFLIB_URL, 'PDFLib');
+  const src = await PDFLib.PDFDocument.load(await file.arrayBuffer(), { ignoreEncryption: true });
+  const out = await PDFLib.PDFDocument.create();
+  const copias = await out.copyPages(src, paginas.map(n => n - 1).filter(i => i >= 0 && i < src.getPageCount()));
+  copias.forEach(p => out.addPage(p));
+  return new Blob([await out.save()], { type: 'application/pdf' });
+};
+/** Páginas de cada tipo según la lectura: { ART: [2,3], BLOQUEO: [4] } */
+export const paginasPorTipo = (r) => (r && r.paginas ? r.paginas : []).reduce((o, p) => { (o[p.tipo] = o[p.tipo] || []).push(p.n); return o; }, {});

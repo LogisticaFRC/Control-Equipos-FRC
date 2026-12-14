@@ -8,7 +8,7 @@ import { TABLA_HISTORIAL, ACEITES, aceitesVacios, COL_FILTROS_ESCRITURA } from '
 import { TABLA_INVENTARIO } from '../inventario/inventario.mapper.js';
 import { registrarFiltrosDesdeMantencion, requeridosPorModelo, autocompletarFiltro } from '../filtros/filtros.service.js';
 import { sincronizarProgramaConHistorial, programaEsReparacion } from '../programas/programas.service.js';
-import { leerDocumento, resumenLectura, avisoVariasHojas } from '../../core/ocr-documentos.js';
+import { leerDocumento, resumenLectura, avisoVariasHojas, pdfConPaginas, paginasPorTipo } from '../../core/ocr-documentos.js';
 import { leerNombre } from './carga-documentos.service.js';
 import { ocsDeTexto } from '../oc/oc.mapper.js';
 
@@ -64,6 +64,12 @@ const guardarConRespaldo = async (payload, op) => {
       if (!avisoSqlRep) { avisoSqlRep = true; alert('Guardado. OJO: falta ejecutar sql/reparacion_terminada.sql en Supabase para guardar "Reparación terminada".'); }
       return;
     }
+    if (/'link_(art|bloqueo)' column|column \S*link_(art|bloqueo)\b/i.test(m) && ('link_art' in payload || 'link_bloqueo' in payload)) {   // 2026-12-14: sin sql/historial_art_bloqueo.sql
+      const p = { ...payload }; delete p.link_art; delete p.link_bloqueo;
+      await guardarConRespaldo(p, op);
+      if (payload.link_art || payload.link_bloqueo) alert('Guardado SIN el ART / bloqueo por separado. Falta ejecutar sql/historial_art_bloqueo.sql en Supabase.');
+      return;
+    }
     if (/'contrato' column|column \S*contrato\b/i.test(m) && 'contrato' in payload) {   // 2026-12-03: sin sql/contratos.sql → guarda igual sin el contrato
       const p = { ...payload }; delete p.contrato;
       await guardarConRespaldo(p, op);
@@ -81,7 +87,7 @@ const guardarConRespaldo = async (payload, op) => {
 const FORM_MANT_DEFAULT = (afiInicial = "") => ({
   id: null, afi: afiInicial || (dbEquipos.value.length > 0 ? dbEquipos.value[0].afi : ""),
   fecha: hoyISO(), lugar: "", causa: "MANTENCION", tipoMant: "PREVENTIVA 250 HRS", tipoHorasMant: "250 hrs", horometro: "",
-  programaCorrespondiente: "", horaInicio: "", horaTermino: "", linkDrive: "",
+  programaCorrespondiente: "", horaInicio: "", horaTermino: "", linkDrive: "", linkArt: "", linkBloqueo: "",
   mec1: "", mec2: "", mec3: "", mec4: "", causaDetallada: "", descripcion: "", interferencia: "", empresaArriendo: "", contrato: "", costo: 0, numeroOC: "", numeroOT: "",
   usoArt: "", bloqueo: "", horaFalla: "", numeroFolio: "", causaFalla: "", reparacionTerminada: false,
   filtrosLista: [],
@@ -166,6 +172,7 @@ const aplicarLecturaAlForm = (r, file) => {
   }
   if (r.folio && !f.numeroFolio) { f.numeroFolio = r.folio; cambios.push('N° folio ' + r.folio); }
   if (r.art && !f.usoArt) { f.usoArt = 'SI'; cambios.push('Uso de ART = SI'); }
+  if (r.bloqueo && !f.bloqueo) { f.bloqueo = 'SI'; cambios.push('Bloqueo de equipo = SI'); }
   (r.ocs || []).forEach(oc => {
     if (oc.numero && !ocsDeTexto(f.numeroOC).includes(oc.numero)) { f.numeroOC = [f.numeroOC, oc.numero].filter(Boolean).join(', '); cambios.push('OC ' + oc.numero); }
   });
@@ -181,6 +188,64 @@ const aplicarLecturaAlForm = (r, file) => {
   return { cambios, avisos };
 };
 
+// ---------- ART y BLOQUEO DE EQUIPO por separado (2026-12-14 · sql/historial_art_bloqueo.sql) ----------
+// Se pueden subir aparte (botones arriba del formulario) o vienen dentro del PDF completo: al leerlo se SEPARAN
+// solas sus páginas en un PDF de ART y otro de Bloqueo. El PDF completo queda igual, con todo.
+export const separandoDocs = ref('');
+const esPDF = (file) => /\.pdf$/i.test(file.name || '') || file.type === 'application/pdf';
+/** Del PDF completo ya leído saca ART y Bloqueo (solo si aún no hay uno subido aparte). Devuelve los avisos. */
+const separarArtBloqueo = async (file, r) => {
+  const f = formMant.value, hecho = [];
+  if (!file || !r || !esPDF(file)) return hecho;
+  const pags = paginasPorTipo(r);
+  const tareas = [['ART', 'linkArt', 'ART'], ['BLOQUEO', 'linkBloqueo', 'BLOQUEO']].filter(([t, campo]) => (pags[t] || []).length && !f[campo]);
+  for (const [t, campo, nom] of tareas) {
+    try {
+      separandoDocs.value = `Separando ${nom === 'ART' ? 'ART' : 'bloqueo'} (pág. ${pags[t].join(', ')})…`;
+      const blob = await pdfConPaginas(file, pags[t]);
+      const base = String(file.name || 'documento').replace(/\.pdf$/i, '').replace(/\s+/g, '_');
+      f[campo] = await subirArchivoStorage(`${Date.now()}_${nom}_${base}.pdf`, new File([blob], `${nom}_${base}.pdf`, { type: 'application/pdf' }));
+      hecho.push(`${nom === 'ART' ? 'ART' : 'Bloqueo'} separado (pág. ${pags[t].join(', ')})`);
+    } catch (err) { console.warn('[Separar]', err); hecho.push(`No se pudo separar ${nom}: ${errMsg(err)}`); }
+  }
+  separandoDocs.value = '';
+  return hecho;
+};
+/** Botón ART / Bloqueo: sube ese documento aparte. campo = 'linkArt' | 'linkBloqueo' */
+export const subirDocAparte = async (e, campo) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    separandoDocs.value = 'Subiendo…';
+    formMant.value[campo] = await subirArchivoStorage(`${Date.now()}_${campo === 'linkArt' ? 'ART' : 'BLOQUEO'}_${file.name.replace(/\s+/g, '_')}`, file);
+    if (campo === 'linkArt' && !formMant.value.usoArt) formMant.value.usoArt = 'SI';
+    if (campo === 'linkBloqueo' && !formMant.value.bloqueo) formMant.value.bloqueo = 'SI';
+  } catch (err) { alert('Error al subir el archivo: ' + errMsg(err)); }
+  finally { separandoDocs.value = ''; resetInputFile(e); }
+};
+export const quitarDocAparte = (campo) => { if (confirm('¿Quitar este documento del registro? (el PDF completo no se toca)')) formMant.value[campo] = ''; };
+/** Registro ya guardado: separa ART y Bloqueo del PDF completo que ya estaba adjunto. */
+export const separarDelAdjunto = async () => {
+  const f = formMant.value;
+  if (!f.linkDrive) return;
+  try {
+    separandoDocs.value = 'Descargando el PDF completo…';
+    const resp = await fetch(f.linkDrive);
+    if (!resp.ok) throw new Error('no se pudo descargar el archivo (' + resp.status + ')');
+    const blob = await resp.blob();
+    const file = new File([blob], decodeURIComponent(String(f.linkDrive).split('/').pop().split('?')[0] || 'documento.pdf'), { type: blob.type || 'application/pdf' });
+    if (!esPDF(file)) { separandoDocs.value = ''; return alert('El documento adjunto no es PDF: sube el ART y el bloqueo con sus botones.'); }
+    const r = await leerDocumento(file, (m) => { separandoDocs.value = m || 'Leyendo…'; });
+    const pags = paginasPorTipo(r);
+    if (!(pags.ART || []).length && !(pags.BLOQUEO || []).length) { separandoDocs.value = ''; return alert('No se encontraron páginas de ART ni de Bloqueo en el PDF (' + resumenLectura(r) + '). Súbelos con sus botones.'); }
+    const hecho = await separarArtBloqueo(file, r);
+    if (pags.ART && !f.usoArt) f.usoArt = 'SI';
+    if (pags.BLOQUEO && !f.bloqueo) f.bloqueo = 'SI';
+    alert(hecho.join('\n') + '\n\nPresiona Guardar para dejarlo en el registro.');
+  } catch (err) { alert('No se pudo separar: ' + errMsg(err)); }
+  finally { separandoDocs.value = ''; }
+};
+
 export const subirArchivoHistorial = async (e) => {
   const file = e.target.files[0];
   if (!file) return;
@@ -190,7 +255,8 @@ export const subirArchivoHistorial = async (e) => {
   // Se lee en paralelo mientras se sube
   const lectura = leerAlAdjuntar.value
     ? leerDocumento(file, (m) => { lecturaForm.value.estado = m; })
-        .then(r => { const a = aplicarLecturaAlForm(r, file); lecturaForm.value = { estado: '', resumen: resumenLectura(r), ...a }; })
+        .then(async r => { const a = aplicarLecturaAlForm(r, file); lecturaForm.value = { estado: '', resumen: resumenLectura(r), ...a };
+          const sep = await separarArtBloqueo(file, r); if (sep.length) lecturaForm.value.cambios = [...lecturaForm.value.cambios, ...sep]; })
         .catch(err => { console.warn('[Lectura]', err); lecturaForm.value = { estado: '', resumen: 'No se pudo leer: ' + errMsg(err), cambios: [], avisos: [] }; })
     : Promise.resolve();
   try {
@@ -237,6 +303,7 @@ export const guardarMantencionForm = async () => {
     empresa: parseStr(f.empresaArriendo),
     ...(parseStr(f.contrato) ? { contrato: parseStr(f.contrato).toUpperCase() } : {}),   // 2026-12-03
     link: parseStr(f.linkDrive),
+    ...((f.linkArt || f.linkBloqueo || f.id) ? { link_art: parseStr(f.linkArt), link_bloqueo: parseStr(f.linkBloqueo) } : {}),   // 2026-12-14
     [COL_FILTROS_ESCRITURA]: filtrosValidos.length > 0 ? JSON.stringify(filtrosValidos) : "",
     costo: parseNum(f.costo),
     numero_oc: parseStr(f.numeroOC),

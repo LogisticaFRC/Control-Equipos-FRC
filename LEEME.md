@@ -1594,3 +1594,10 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 ## 2026-12-11 · EXCEL REPARACIÓN: NAVES CON PROGRAMADOS Y NO PROGRAMADOS SEPARADOS
 - Cada hoja de nave muestra primero los equipos PROGRAMADOS y abajo una franja morada "NO PROGRAMADOS" con los que entraron a esa nave sin estar en el programa (fondo lila, condición NO PROGRAMADO, estado REPARADO/EN TALLER (NO PROG.), link al PDF, N° y texto de reportes del Historial entre ingreso y salida, Gantt lila ○ del ingreso a la salida).
 - APP_VERSION '2026-12-11 naves programados y no programados'.
+
+## 2026-12-14 · HISTORIAL: ART Y BLOQUEO DE EQUIPO POR SEPARADO
+- Editar/Nueva mantención: botones para subir el ART y el Bloqueo de equipo aparte (Ver/descargar, Cambiar, Quitar).
+- Si se sube el PDF completo (hoja + ART + bloqueo) con "Leer el documento", el lector reconoce las páginas de ART y de REGISTRO DE BLOQUEO y las separa en 2 PDF (pdf-lib). El PDF completo queda igual, con todo. En registros ya guardados: botón "Separar ART y bloqueo del PDF ya adjunto".
+- Detalle del Historial (ART / Bloqueo): botones "Descargar ART" y "Descargar bloqueo". Columnas link_art y link_bloqueo (sql/historial_art_bloqueo.sql).
+- Corrección: al guardar un registro de un equipo NO PROGRAMADO con el programa vigente, ya no se agrega como equipo programado (queda en No programados).
+- APP_VERSION '2026-12-14 art y bloqueo separados'.

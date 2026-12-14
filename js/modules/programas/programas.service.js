@@ -1174,9 +1174,17 @@ const agregarFaltantesReparacion = async (prog, afi = '') => {
   const porAfi = new Map();
   regs.forEach(m => { const k = upP(limpiarAfi(m.afi)); if (k) (porAfi.get(k) || porAfi.set(k, []).get(k)).push(m); });
   let n = 0;
+  // 2026-12-14: los NO PROGRAMADOS (entraron al taller sin estar en el programa) se dejan en el programa vigente
+  // SOLO como "No programados": NO se agregan como equipo programado.
+  let T = null;
+  try { T = await import('../taller/taller.service.js'); if (!T.dbReparaciones.value.length) await T.cargarReparaciones(); } catch (_) { T = null; }
+  const esNoProgramado = (k, ms) => Boolean(T) && T.dbReparaciones.value.some(r => mismoEquipo(r.afi, k) && r.programa_id == null && r.programa_item_id == null
+    && ms.some(m => { const fm = normalizarFecha(m.fecha) || '', ing = String(r.fecha_ingreso || '').slice(0, 10), sal = String(r.fecha_salida || '').slice(0, 10);
+      return (!ing || fm >= ing) && (!sal || fm <= sal); }));
   for (const [k, ms] of porAfi) {
     // Una sola fila por equipo: si ya está en el programa no se agrega nada (los reportes se suman a esa fila)
     if (obtenerItemsPrograma(prog.id).some(i => mismoEquipo(i.afi, k))) continue;
+    if (esNoProgramado(k, ms)) continue;   // no programado del taller: queda en "No programados", no como programado
     const ord = ms.sort((a, b) => String(normalizarFecha(a.fecha)).localeCompare(String(normalizarFecha(b.fecha))) || (a.id - b.id));
     for (const m of ord.slice(0, 1)) {
       const fecha = normalizarFecha(m.fecha) || null;

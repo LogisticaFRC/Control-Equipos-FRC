@@ -67,6 +67,9 @@ const template = /* html */ `
               <div v-for="d in detalle(i)" :key="d.l" :class="d.ancho ? 'col-span-2 md:col-span-4' : ''">
                 <span class="block text-[9px] font-bold uppercase text-slate-500">{{ d.l }}</span>
                 <span :class="['block break-words', d.cls || 'text-slate-800']">{{ d.v }}</span>
+                <span v-if="d.docs" class="flex flex-wrap gap-1 mt-0.5" data-docs-art-bloqueo>
+                  <a v-for="x in d.docs" :key="x.t" :href="x.url" target="_blank" rel="noopener" download @click.stop class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100"><i class="fa-solid fa-download mr-0.5"></i>{{ x.t }}</a>
+                </span>
               </div>
               <div>
                 <span class="block text-[9px] font-bold uppercase text-slate-500">N° OC</span>
@@ -127,7 +130,8 @@ export default {
       { l: 'Costo', v: '$' + Number(i.costo || 0).toLocaleString('es-CL'), cls: 'font-bold text-emerald-700' },
       { l: 'Interferencia', v: i.interferencia || '-' },
       { l: 'N° folio hoja', v: i.numeroFolio || '-', cls: 'font-mono font-bold' },
-      { l: 'ART / Bloqueo', v: `ART: ${i.usoArt || '-'} · Bloqueo: ${i.bloqueo || '-'}` },
+      { l: 'ART / Bloqueo', v: `ART: ${i.usoArt || '-'} · Bloqueo: ${i.bloqueo || '-'}`,
+        docs: [i.linkArt && { t: 'Descargar ART', url: i.linkArt }, i.linkBloqueo && { t: 'Descargar bloqueo', url: i.linkBloqueo }].filter(Boolean) },   // 2026-12-14
       { l: 'Hora falla / causa falla', v: [i.horaFalla, i.causaFalla].filter(Boolean).join(' · ') || '-' },
       { l: 'Sistema detectado', v: cat(i).label + (cat(i).otras.length ? ' (también: ' + cat(i).otras.map(k => k.toLowerCase()).join(', ') + ')' : '') },
       { l: 'Pieza · motivo detectado', v: piezaMotivoTexto(i), cls: 'text-rose-800 font-semibold' },
