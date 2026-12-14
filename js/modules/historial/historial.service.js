@@ -202,7 +202,7 @@ const separarArtBloqueo = async (file, r) => {
   for (const [t, campo, nom] of tareas) {
     try {
       separandoDocs.value = `Separando ${nom === 'ART' ? 'ART' : 'bloqueo'} (pág. ${pags[t].join(', ')})…`;
-      const blob = await pdfConPaginas(file, pags[t]);
+      const blob = await pdfConPaginas(file, pags[t], r.rotaciones || {});   // las hojas leídas de lado quedan derechas
       const base = String(file.name || 'documento').replace(/\.pdf$/i, '').replace(/\s+/g, '_');
       f[campo] = await subirArchivoStorage(`${Date.now()}_${nom}_${base}.pdf`, new File([blob], `${nom}_${base}.pdf`, { type: 'application/pdf' }));
       hecho.push(`${nom === 'ART' ? 'ART' : 'Bloqueo'} separado (pág. ${pags[t].join(', ')})`);

@@ -1606,3 +1606,7 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 - Lector: una página con el título "REGISTRO DE BLOQUEO" (o "Bloqueo personal" / "Reglas de oro") es BLOQUEO aunque nombre el ART (antes podía quedar como ART). El resumen "Leído" muestra qué se reconoció en cada página.
 - Formulario: "Separar a mano del PDF completo" (ART págs. / Bloqueo págs., ej. 3 o 2-4) por si el lector no reconoce la hoja.
 - APP_VERSION '2026-12-14 bloqueo por titulo y a mano'.
+
+## 2026-12-14 · LECTOR: HOJAS ESCANEADAS DE LADO
+- Si una página no se reconoce (ej. Registro de Bloqueo horizontal escaneado de lado), el lector la gira 90° y 270° y la vuelve a leer. Al separar el ART / Bloqueo, esa hoja queda derecha en su PDF.
+- APP_VERSION '2026-12-14 lee hojas de lado'.

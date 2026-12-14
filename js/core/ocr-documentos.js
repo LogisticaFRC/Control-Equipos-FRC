@@ -79,6 +79,16 @@ const abrirArchivo = async (file) => {
   } finally { URL.revokeObjectURL(url); }
 };
 
+/** Canvas girado en sentido horario (90 / 180 / 270 grados). */
+const rotarCanvas = (src, grados) => {
+  const c = document.createElement('canvas');
+  const lado = grados % 180 !== 0;
+  c.width = lado ? src.height : src.width; c.height = lado ? src.width : src.height;
+  const ctx = c.getContext('2d');
+  ctx.translate(c.width / 2, c.height / 2); ctx.rotate(grados * Math.PI / 180);
+  ctx.drawImage(src, -src.width / 2, -src.height / 2);
+  return c;
+};
 /** Copia de una zona del canvas usando solo el canal ROJO y en blanco/negro:
  *  así la tinta de color del folio (verde/azul/rojo oscuro) se ve negra y el fondo blanco. */
 const recorteRojo = (src, x, y, w, h) => {
@@ -296,15 +306,25 @@ const leerUno = async (file, onProgreso) => {
   const arch = await abrirArchivo(file);
   // principales = hojas de intervención / pauta. Una pauta de 2 hojas (generador, manipulador…) es UNA sola:
   // la página siguiente del mismo tipo sin folio (o con el mismo folio) se considera continuación.
-  const res = { paginas: [], total: arch.total, principales: [], tipo: '', esIntervencion: false, folio: '', art: false, bloqueo: false, oc: null, ocs: [], equipoPauta: '' };
+  const res = { paginas: [], total: arch.total, principales: [], tipo: '', esIntervencion: false, folio: '', art: false, bloqueo: false, oc: null, ocs: [], equipoPauta: '', rotaciones: {} };
   try {
     for (let k = 0; k < arch.n; k++) {
       onProgreso(`Leyendo página ${k + 1} de ${arch.n}…`);
       let c = await arch.pagina(k);
-      const { data } = await worker.recognize(c, {}, { text: true, blocks: true });
-      const txt = data.text || '';
-      const tipo = clasificar(txt);
-      res.paginas.push({ n: k + 1, tipo });
+      let { data } = await worker.recognize(c, {}, { text: true, blocks: true });
+      let txt = data.text || '';
+      let tipo = clasificar(txt), rot = 0;
+      // 2026-12-14: hoja escaneada DE LADO (ej. Registro de Bloqueo horizontal): si no se reconoce, se gira 90° y 270° y se lee de nuevo
+      for (const g of [90, 270]) {
+        if (tipo !== 'OTRO') break;
+        onProgreso(`Leyendo página ${k + 1} de ${arch.n} (girada)…`);
+        const cg = rotarCanvas(c, g);
+        const r2 = await worker.recognize(cg, {}, { text: true, blocks: true });
+        const t2 = clasificar(r2.data.text || '');
+        if (t2 !== 'OTRO') { tipo = t2; rot = g; data = r2.data; txt = r2.data.text || ''; c = cg; }
+      }
+      res.paginas.push({ n: k + 1, tipo, rot });
+      if (rot) res.rotaciones[k + 1] = rot;
       if (tipo === 'ART') res.art = true;
       if (tipo === 'BLOQUEO') res.bloqueo = true;
       if (tipo === 'OC') { const oc = leerOC(txt); if (oc && !res.ocs.some(o => o.numero === oc.numero)) res.ocs.push(oc); }
@@ -353,12 +373,13 @@ export const resumenLectura = (r) => {
 // ---------------------------------------------------------------------
 const PDFLIB_URL = 'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js';
 /** Nuevo PDF (Blob) solo con las páginas pedidas (números desde 1). */
-export const pdfConPaginas = async (file, paginas) => {
+export const pdfConPaginas = async (file, paginas, rotaciones = {}) => {   // rotaciones: { n: grados } → la hoja queda derecha
   const PDFLib = await cargarScript(PDFLIB_URL, 'PDFLib');
   const src = await PDFLib.PDFDocument.load(await file.arrayBuffer(), { ignoreEncryption: true });
   const out = await PDFLib.PDFDocument.create();
   const copias = await out.copyPages(src, paginas.map(n => n - 1).filter(i => i >= 0 && i < src.getPageCount()));
-  copias.forEach(p => out.addPage(p));
+  const ns = paginas.filter(n => n - 1 >= 0 && n - 1 < src.getPageCount());
+  copias.forEach((p, i) => { const g = rotaciones[ns[i]]; if (g) p.setRotation(PDFLib.degrees(((p.getRotation().angle || 0) + g) % 360)); out.addPage(p); });
   return new Blob([await out.save()], { type: 'application/pdf' });
 };
 /** Páginas de cada tipo según la lectura: { ART: [2,3], BLOQUEO: [4] } */
