@@ -29,6 +29,7 @@ export const FiltrosCriticos = {
       <option :value="12">12 a 24 h/día</option><option :value="16">16 a 24 h/día</option><option :value="20">20 a 24 h/día (24/7)</option>
     </select>
     <input v-model="texto" placeholder="Buscar código, tipo, AFI…" class="border rounded-lg px-3 py-1 flex-1 min-w-[180px]">
+    <button v-if="$adminGeneral" @click="exportar" :disabled="exportando || !equipos.length" class="bg-slate-700 hover:bg-slate-800 text-white font-bold px-3 py-1.5 rounded-lg text-xs disabled:opacity-50" data-exportar-criticos><i :class="['fa-solid mr-1', exportando ? 'fa-spinner fa-spin' : 'fa-file-excel']"></i>Exportar Excel</button>
     <label class="flex items-center gap-1 text-xs text-slate-600">Cobertura mínima
       <select v-model.number="diasMin" class="border rounded px-1 py-0.5"><option :value="15">15 días</option><option :value="30">30 días</option><option :value="60">60 días</option></select></label>
   </div>
@@ -123,10 +124,11 @@ export const FiltrosCriticos = {
       return out;
     };
 
+    const detalle = [];   // una fila por equipo × filtro (para el Excel)
     const filas = computed(() => {
       void configCostos.value;
       const stockDe = (codigos) => { const ks = new Set(codigos.map(claveCodigo)); return dbBodegaStock.value.filter(s => ks.has(claveCodigo(s.codigo))).reduce((t, s) => t + (Number(s.cantidad) || 0), 0); };
-      const m = new Map();
+      const m = new Map(); detalle.length = 0;
       equipos.value.forEach(e => {
         const m7 = mantsEnPlazo(e, 7), m30 = mantsEnPlazo(e, 30);
         e.tipos.forEach(t => {
@@ -140,9 +142,11 @@ export const FiltrosCriticos = {
           equiv.forEach(c => { if (!f.equiv.includes(c)) f.equiv.push(c); });
           if (!f.equipos.some(x => x.afi === e.afi)) f.equipos.push({ afi: e.afi, tipo: e.tipo, rate: e.rate });
           const cant = Number(t.cantidad) || 1;
-          f.mes += unidades1000(t) * (e.rate * 30) / 1000;
-          f.n7 += m7.filter(mt => incluyeTipo(t, mt)).length * cant;
-          f.n30 += m30.filter(mt => incluyeTipo(t, mt)).length * cant;
+          const mesE = unidades1000(t) * (e.rate * 30) / 1000, n7E = m7.filter(mt => incluyeTipo(t, mt)).length * cant, n30E = m30.filter(mt => incluyeTipo(t, mt)).length * cant;
+          f.mes += mesE; f.n7 += n7E; f.n30 += n30E;
+          detalle.push({ e, k, tipo: t.tipo, codigo: cod, equiv, marcaFiltro: (t.mejor && t.mejor.marca) || '', cant,
+            va: ['250', '500', '1000'].filter(mt => incluyeTipo(t, mt)).join(' / ') || '-', mes: mesE, n7: n7E, n30: n30E,
+            proveedor: (t.mejor && t.mejor.proveedor) || '', precio: (t.mejor && t.mejor.precio) || 0 });
         });
       });
       return [...m.values()].map(f => {
@@ -154,6 +158,58 @@ export const FiltrosCriticos = {
       const q = texto.value.trim().toUpperCase();
       return !q ? filas.value : filas.value.filter(f => [f.tipo, f.codigo, f.marca, f.proveedor, ...f.equiv, ...f.equipos.map(e => e.afi)].join(' ').toUpperCase().includes(q));
     });
-    return { umbral, texto, diasMin, equipos, sinFiltros, filas, filasVista, fmtN, fmtPrecio, hoyISO, sumarDiasISO };
+    // ---------- EXCEL (Admin general): separado POR EQUIPO con marca/modelo y filtros equivalentes ----------
+    const exportando = ref(false);
+    const exportar = async () => {
+      if (exportando.value) return;
+      exportando.value = true;
+      try {
+        const X = await import('../../core/excel.js');
+        const porK = new Map(filas.value.map(f => [f.k, f]));
+        const PESOS = '"$"#,##0', SEP = '__EQ__';
+        const sub = `Equipos que trabajan ${umbral.value} a 24 h/día · ${equipos.value.length} equipos · ${filas.value.length} filtros críticos`;
+        const { wb, logo } = await X.nuevoLibro();
+        // 1) POR EQUIPO
+        const rows = [];
+        equipos.value.forEach(e => {
+          const mios = detalle.filter(d => d.e.afi === e.afi);
+          rows.push([SEP, `AFI ${e.afi} · ${e.tipo} · ${[e.marca, e.modelo].filter(Boolean).join(' ') || 'sin marca/modelo'} · ${e.rate} h/día · próx. mantención ${e.proxTipo} h el ${e.proxFecha}${e.dias <= 0 ? ' (vencida)' : ' (en ' + e.dias + ' días)'}${mios.length ? '' : ' · SIN FILTROS CARGADOS'}`]);
+          mios.forEach(d => {
+            const g = porK.get(d.k) || {};
+            rows.push([`AFI ${e.afi}`, e.tipo, e.marca || '-', e.modelo || '-', e.rate, d.tipo, d.codigo, d.equiv.filter(c => c !== d.codigo).join(', ') || '-', d.marcaFiltro || '-',
+              d.cant, d.va, Math.round(d.mes * 10) / 10, d.n7 || 0, d.n30 || 0, g.stock ?? 0, g.cobertura >= 999 ? '-' : g.cobertura, d.proveedor || '-', d.precio || '-', Math.round(d.mes * (d.precio || 0))]);
+          });
+        });
+        const cols = [{ t: 'AFI', w: 10, bold: true }, { t: 'EQUIPO', w: 16 }, { t: 'MARCA EQUIPO', w: 14 }, { t: 'MODELO EQUIPO', w: 14 }, { t: 'USO h/día', w: 8 },
+          { t: 'TIPO FILTRO', w: 20, bold: true }, { t: 'CÓDIGO', w: 15, bold: true }, { t: 'FILTROS EQUIVALENTES', w: 26 }, { t: 'MARCA FILTRO', w: 12 },
+          { t: 'CANT.', w: 6 }, { t: 'VA EN MANT.', w: 17 }, { t: 'CONSUMO / MES', w: 10 }, { t: 'PRÓX. 7 DÍAS', w: 9 }, { t: 'PRÓX. 30 DÍAS', w: 9 },
+          { t: 'STOCK BODEGA', w: 9, bold: true }, { t: 'COBERTURA (días)', w: 10, bold: true }, { t: 'MEJOR PROVEEDOR', w: 16 }, { t: 'PRECIO', w: 11, fmt: PESOS }, { t: 'COSTO / MES', w: 11, fmt: PESOS }];
+        const ws = X.hojaTabla(wb, logo, { nombre: 'Por equipo', titulo: 'FILTROS CRÍTICOS POR EQUIPO', subtitulo: sub, columnas: cols, filas: rows,
+          estiloFila: (v) => (v[0] === SEP ? { fill: 'FF312E81', font: { bold: true, color: { argb: 'FFFFFFFF' } } }
+            : typeof v[15] === 'number' && v[15] < 15 ? { fill: 'FFFFE4E6' } : typeof v[15] === 'number' && v[15] < diasMin.value ? { fill: 'FFFEF3C7' } : null) });
+        rows.forEach((v, i) => { if (v[0] !== SEP) return; const r = 7 + i; ws.mergeCells(r, 1, r, cols.length); const c = ws.getCell(r, 1); c.value = v[1]; c.alignment = { horizontal: 'left', vertical: 'middle', indent: 1 }; ws.getRow(r).height = 20; });
+        // 2) RESUMEN POR FILTRO
+        X.hojaTabla(wb, logo, { nombre: 'Resumen por filtro', titulo: 'FILTROS CRÍTICOS · RESUMEN POR FILTRO', subtitulo: sub,
+          columnas: [{ t: 'TIPO FILTRO', w: 20, bold: true }, { t: 'CÓDIGO', w: 15, bold: true }, { t: 'FILTROS EQUIVALENTES', w: 26 }, { t: 'MARCA', w: 12 },
+            { t: 'EQUIPOS QUE LO USAN', w: 34, al: 'left' }, { t: 'CONSUMO / MES', w: 10 }, { t: 'PRÓX. 7 DÍAS', w: 9 }, { t: 'PRÓX. 30 DÍAS', w: 9 }, { t: 'STOCK BODEGA', w: 9, bold: true },
+            { t: 'COBERTURA (días)', w: 10, bold: true }, { t: 'MEJOR PROVEEDOR', w: 16 }, { t: 'PRECIO', w: 11, fmt: PESOS }, { t: 'COSTO / MES', w: 11, fmt: PESOS }],
+          filas: filas.value.map(f => [f.tipo, f.codigo, f.equiv.filter(c => c !== f.codigo).join(', ') || '-', f.marca || '-',
+            f.equipos.map(e => `AFI ${e.afi} (${e.tipo})`).join(', '), f.mes, f.n7 || 0, f.n30 || 0, f.stock, f.cobertura >= 999 ? '-' : f.cobertura, f.proveedor || '-', f.precio || '-', f.costoMes]),
+          estiloFila: (v) => (typeof v[9] === 'number' && v[9] < 15 ? { fill: 'FFFFE4E6' } : typeof v[9] === 'number' && v[9] < diasMin.value ? { fill: 'FFFEF3C7' } : null),
+          totales: ['TOTAL', '', '', '', '', Math.round(filas.value.reduce((s, f) => s + f.mes, 0) * 10) / 10, filas.value.reduce((s, f) => s + f.n7, 0), filas.value.reduce((s, f) => s + f.n30, 0), '', '', '', '', filas.value.reduce((s, f) => s + f.costoMes, 0)] });
+        // 3) EQUIPOS CRÍTICOS
+        X.hojaTabla(wb, logo, { nombre: 'Equipos', titulo: 'FILTROS CRÍTICOS · EQUIPOS QUE TRABAJAN ' + umbral.value + '–24 H/DÍA', subtitulo: sub, apaisado: false,
+          columnas: [{ t: 'AFI', w: 10, bold: true }, { t: 'EQUIPO', w: 18 }, { t: 'MARCA', w: 14 }, { t: 'MODELO', w: 14 }, { t: 'USO h/día', w: 9, bold: true },
+            { t: 'HORÓMETRO APROX.', w: 11, fmt: '#,##0' }, { t: 'PRÓX. MANT.', w: 9 }, { t: 'FECHA PRÓX. MANT.', w: 12 }, { t: 'DÍAS', w: 7 },
+            { t: 'TIPOS DE FILTRO', w: 9 }, { t: 'UNID. / MES', w: 9 }, { t: 'COSTO FILTROS / MES', w: 12, fmt: PESOS }],
+          filas: equipos.value.map(e => { const mios = detalle.filter(d => d.e.afi === e.afi);
+            return [`AFI ${e.afi}`, e.tipo, e.marca || '-', e.modelo || '-', e.rate, Math.round(e.hAprox), `${e.proxTipo} h`, e.proxFecha, e.dias <= 0 ? 'vencida' : e.dias,
+              mios.length || 'sin filtros', Math.round(mios.reduce((t, d) => t + d.mes, 0) * 10) / 10, Math.round(mios.reduce((t, d) => t + d.mes * (d.precio || 0), 0))]; }),
+          estiloFila: (v) => (v[9] === 'sin filtros' ? { fill: 'FFFEF3C7' } : v[8] === 'vencida' || (typeof v[8] === 'number' && v[8] <= 7) ? { fill: 'FFFFE4E6' } : null) });
+        await X.descargarLibro(wb, `Filtros_criticos_${hoyISO()}.xlsx`);
+      } catch (err) { alert('No se pudo exportar: ' + (err && err.message ? err.message : err)); }
+      finally { exportando.value = false; }
+    };
+    return { umbral, texto, diasMin, equipos, sinFiltros, filas, filasVista, fmtN, fmtPrecio, hoyISO, sumarDiasISO, exportar, exportando };
   }
 };

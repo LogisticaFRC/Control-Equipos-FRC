@@ -1618,3 +1618,7 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 ## 2026-12-14 · FILTROS CRÍTICOS (EQUIPOS 12–24 H/DÍA)
 - Filtros → pestaña "Filtros críticos": equipos con uso real de 12 a 24 h/día (elegible 12/16/20) y los filtros de sus modelos: consumo estimado al mes, unidades para las mantenciones de los próximos 7 y 30 días, stock en Bodega (con equivalentes), cobertura en días (rojo/ámbar/verde), mejor proveedor y costo mensual. Lista de esos equipos con su próxima mantención y aviso de los que no tienen filtros cargados. Archivo nuevo js/modules/filtros/filtros-criticos.js.
 - APP_VERSION '2026-12-14 filtros criticos'.
+
+## 2026-12-14 · FILTROS CRÍTICOS: EXCEL POR EQUIPO
+- Botón "Exportar Excel" (Admin general) en Filtros críticos: hoja Por equipo (franja por equipo con AFI, tipo, marca/modelo, h/día y próxima mantención; debajo sus filtros con código, equivalentes, marca, cantidad, en qué mantención va, consumo/mes, próx. 7 y 30 días, stock, cobertura, proveedor, precio y costo/mes), hoja Resumen por filtro (con totales) y hoja Equipos. Con logo, centrado y colores por cobertura.
+- APP_VERSION '2026-12-14 excel filtros criticos'.
