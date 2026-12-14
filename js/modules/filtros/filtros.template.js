@@ -53,7 +53,11 @@ export default /* html */ `
     <div class="flex flex-wrap gap-2 border-b pb-2">
       <button @click="vistaFiltros = 'precios'" :class="['px-3 py-2 rounded-lg font-bold border transition', vistaFiltros === 'precios' ? 'bg-slate-800 text-white border-slate-800 shadow' : 'bg-white text-slate-700 hover:bg-slate-100']"><i class="fa-solid fa-scale-balanced mr-1"></i> Comparativo de precios por proveedor ({{ filasComparativo.length }})</button>
       <button @click="vistaFiltros = 'cruzada'" :class="['px-3 py-2 rounded-lg font-bold border transition', vistaFiltros === 'cruzada' ? 'bg-slate-800 text-white border-slate-800 shadow' : 'bg-white text-slate-700 hover:bg-slate-100']"><i class="fa-solid fa-code-compare mr-1"></i> Referencia cruzada por equipo ({{ gruposPorModelo.length }})</button>
+      <button @click="vistaFiltros = 'criticos'" :class="['px-3 py-2 rounded-lg font-bold border transition', vistaFiltros === 'criticos' ? 'bg-rose-700 text-white border-rose-700 shadow' : 'bg-white text-rose-700 border-rose-200 hover:bg-rose-50']" data-vista-criticos><i class="fa-solid fa-fire mr-1"></i> Filtros críticos (equipos 12–24 h/día)</button>
     </div>
+
+    <!-- VISTA 3 · FILTROS CRÍTICOS (2026-12-14) -->
+    <filtros-criticos v-if="vistaFiltros === 'criticos'"></filtros-criticos>
 
     <!-- VISTA 1 · COMPARATIVO DE PRECIOS (igual a la planilla) -->
     <template v-if="vistaFiltros === 'precios'">

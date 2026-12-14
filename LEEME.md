@@ -1614,3 +1614,7 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 ## 2026-12-14 · FILTROS: EXCEL DEL COMPARATIVO
 - Botón "Exportar Excel" (Admin general) del comparativo: Excel con logo, centrado y con los filtros aplicados. Hoja Comparativo (proveedores en columnas, más barato en verde, más caro en rojo, mejor proveedor/precio, ahorro $ y %, equipos donde se usa), hoja Resumen proveedores (cotizados, veces más barato/caro, sobrecosto promedio, último precio) y hoja Detalle de precios (código × proveedor con fecha, diferencia vs mejor y posición).
 - APP_VERSION '2026-12-14 excel comparativo filtros'.
+
+## 2026-12-14 · FILTROS CRÍTICOS (EQUIPOS 12–24 H/DÍA)
+- Filtros → pestaña "Filtros críticos": equipos con uso real de 12 a 24 h/día (elegible 12/16/20) y los filtros de sus modelos: consumo estimado al mes, unidades para las mantenciones de los próximos 7 y 30 días, stock en Bodega (con equivalentes), cobertura en días (rojo/ámbar/verde), mejor proveedor y costo mensual. Lista de esos equipos con su próxima mantención y aviso de los que no tienen filtros cargados. Archivo nuevo js/modules/filtros/filtros-criticos.js.
+- APP_VERSION '2026-12-14 filtros criticos'.
