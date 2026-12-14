@@ -438,13 +438,101 @@ export const importarPreciosExcel = async (e) => {
 };
 
 /** Exportar el comparativo tal como se ve (mismo formato que la planilla). */
-export const exportarComparativo = (exportarCSV) => {
-  const provs = proveedoresColumnas.value;
-  exportarCSV(filasComparativo.value.map(c => ({
-    CODIGO: c.codigo, MARCA: c.marca, TIPO: c.tipo,
-    ...Object.fromEntries(provs.map(p => [p, c.precios[p]?.precio || ''])),
-    MEJOR_PROVEEDOR: c.mejorProveedor, MEJOR_PRECIO: c.min || '', APLICA_A: c.modelos.join(' / ')
-  })), 'Comparativo_Filtros');
+// 2026-12-14: EXCEL del comparativo (Admin general) · centrado, con logo, proveedores en columnas y 3 hojas:
+//   1) Comparativo (código × proveedor, más barato en verde y más caro en rojo, ahorro y equipos donde se usa)
+//   2) Resumen por proveedor (cuántos cotiza, cuántas veces es el más barato, sobrecosto promedio)
+//   3) Detalle de precios (una fila por código y proveedor, con fecha del precio y diferencia vs el mejor)
+export const exportandoComparativo = ref(false);
+export const exportarComparativo = async () => {
+  if (exportandoComparativo.value) return;
+  exportandoComparativo.value = true;
+  try {
+    const X = await import('../../core/excel.js');
+    const filas = filasComparativo.value;
+    if (!filas.length) return alert('No hay códigos para exportar con los filtros actuales.');
+    const provs = unicos(filas.flatMap(c => Object.keys(c.precios))).sort((a, b) => a.localeCompare(b));
+    const PESOS = '"$"#,##0', VERDE = 'FFD1FAE5', ROJO = 'FFFFE4E6';
+    const f = filtroVista.value;
+    const filtrosTxt = [f.tipo !== 'ALL' && 'Tipo ' + f.tipo, f.proveedor !== 'ALL' && 'Proveedor ' + f.proveedor,
+      f.equipoMarca !== 'ALL' && 'Marca ' + f.equipoMarca, f.equipoModelo !== 'ALL' && 'Modelo ' + f.equipoModelo, f.texto && `Búsqueda "${f.texto}"`].filter(Boolean).join(' · ');
+    const sub = `${filas.length} códigos · ${provs.length} proveedores${filtrosTxt ? ' · ' + filtrosTxt : ''}`;
+    const fechaP = (v) => X.fechaExcel(String(v || '').slice(0, 10)) || (v ? String(v) : '-');
+    const { wb, logo } = await X.nuevoLibro();
+
+    // ---------- 1) COMPARATIVO ----------
+    const nFijas = 4, colMejor = nFijas + provs.length + 1;
+    const ws = X.hojaTabla(wb, logo, {
+      nombre: 'Comparativo', titulo: 'COMPARATIVO DE PRECIOS DE FILTROS', subtitulo: sub,
+      columnas: [
+        { t: 'N°', w: 5 }, { t: 'TIPO', w: 20, bold: true }, { t: 'CÓDIGO', w: 16, bold: true }, { t: 'MARCA', w: 13 },
+        ...provs.map(p => ({ t: p, w: 13, fmt: PESOS })),
+        { t: 'MEJOR PROVEEDOR', w: 18, bold: true }, { t: 'MEJOR PRECIO', w: 13, fmt: PESOS, bold: true }, { t: 'PRECIO MÁS ALTO', w: 13, fmt: PESOS },
+        { t: 'AHORRO (mejor vs más alto)', w: 13, fmt: PESOS }, { t: '% AHORRO', w: 9, fmt: '0%' }, { t: 'N° PROV.', w: 8 },
+        { t: 'EQUIPOS DONDE SE USA', w: 42, al: 'left' }
+      ],
+      filas: filas.map((c, i) => [i + 1, c.tipo || '-', c.codigo, c.marca || '-',
+        ...provs.map(p => (c.precios[p] ? c.precios[p].precio : '—')),
+        c.mejorProveedor || '-', c.min || '-', c.nPrecios > 1 ? c.max : '-', c.nPrecios > 1 ? c.ahorro : '-',
+        c.nPrecios > 1 && c.max ? c.ahorro / c.max : '-', c.nPrecios || 0, (c.modelosTxt || c.modelos || []).join('\n') || '-'])
+    });
+    filas.forEach((c, i) => {
+      const r = 7 + i;
+      provs.forEach((p, j) => {
+        const cell = ws.getCell(r, nFijas + 1 + j), v = c.precios[p]?.precio;
+        if (!v) { cell.font = { size: 9, color: { argb: 'FF94A3B8' } }; return; }
+        if (v === c.min) { cell.fill = X.fill(VERDE); cell.font = { size: 9, bold: true, color: { argb: X.COLOR.verdeTxt } }; }
+        else if (c.nPrecios > 1 && v === c.max) { cell.fill = X.fill(ROJO); cell.font = { size: 9, color: { argb: X.COLOR.rojoTxt } }; }
+      });
+      [colMejor, colMejor + 1].forEach(k => { const cell = ws.getCell(r, k); if (c.min) { cell.fill = X.fill(VERDE); cell.font = { size: 9, bold: true, color: { argb: X.COLOR.verdeTxt } }; } });
+      const lineas = ((c.modelosTxt || c.modelos || []).length) || 1;
+      ws.getRow(r).height = Math.min(Math.max(18, 13 * lineas + 4), 120);
+    });
+    const rL = 7 + filas.length + 1;
+    ws.mergeCells(rL, 1, rL, Math.min(colMejor + 6, nFijas + provs.length + 7));
+    const ley = ws.getCell(rL, 1);
+    ley.value = 'Verde = precio más barato del código · Rojo = precio más alto · — = el proveedor no lo cotiza · Ahorro = diferencia entre el más alto y el más barato';
+    ley.font = { italic: true, size: 9, color: { argb: 'FF475569' } }; ley.alignment = { horizontal: 'center', vertical: 'middle' };
+
+    // ---------- 2) RESUMEN POR PROVEEDOR ----------
+    const resumen = provs.map(p => {
+      const cot = filas.filter(c => c.precios[p]);
+      const barato = cot.filter(c => c.precios[p].precio === c.min);
+      const caro = cot.filter(c => c.nPrecios > 1 && c.precios[p].precio === c.max && c.max !== c.min);
+      const comp = cot.filter(c => c.nPrecios > 1 && c.min > 0);
+      const sobre = comp.length ? comp.reduce((s, c) => s + (c.precios[p].precio - c.min) / c.min, 0) / comp.length : null;
+      const ult = cot.map(c => String(c.precios[p].fechaPrecio || '').slice(0, 10)).filter(Boolean).sort().pop() || '';
+      return { p, cot: cot.length, barato: barato.length, caro: caro.length, sobre, ult };
+    }).sort((a, b) => b.barato - a.barato || b.cot - a.cot);
+    const top = resumen[0] && resumen[0].barato;
+    X.hojaTabla(wb, logo, {
+      nombre: 'Resumen proveedores', titulo: 'COMPARATIVO DE FILTROS · RESUMEN POR PROVEEDOR', subtitulo: sub, apaisado: false,
+      columnas: [{ t: 'PROVEEDOR', w: 24, bold: true }, { t: 'CÓDIGOS COTIZADOS', w: 12 }, { t: '% DEL TOTAL', w: 10, fmt: '0%' },
+        { t: 'VECES MÁS BARATO', w: 12, bold: true }, { t: '% MÁS BARATO (de lo que cotiza)', w: 14, fmt: '0%' }, { t: 'VECES MÁS CARO', w: 11 },
+        { t: 'SOBRECOSTO PROMEDIO vs MEJOR', w: 14, fmt: '0.0%' }, { t: 'ÚLTIMO PRECIO', w: 13, fmt: 'dd-mm-yyyy' }],
+      filas: resumen.map(x => [x.p, x.cot, x.cot / filas.length, x.barato, x.cot ? x.barato / x.cot : 0, x.caro, x.sobre == null ? '-' : x.sobre, fechaP(x.ult)]),
+      estiloFila: (v) => (top && v[3] === top ? { fill: VERDE, font: { color: { argb: X.COLOR.verdeTxt } } } : null),
+      totales: ['TOTAL', resumen.reduce((s, x) => s + x.cot, 0), '', resumen.reduce((s, x) => s + x.barato, 0), '', resumen.reduce((s, x) => s + x.caro, 0), '', '']
+    });
+
+    // ---------- 3) DETALLE DE PRECIOS ----------
+    const det = filas.flatMap(c => Object.entries(c.precios).sort((a, b) => a[1].precio - b[1].precio).map(([p, x]) => ({ c, p, x })));
+    X.hojaTabla(wb, logo, {
+      nombre: 'Detalle de precios', titulo: 'COMPARATIVO DE FILTROS · DETALLE DE PRECIOS', subtitulo: sub,
+      columnas: [{ t: 'TIPO', w: 20 }, { t: 'CÓDIGO', w: 16, bold: true }, { t: 'MARCA', w: 13 }, { t: 'PROVEEDOR', w: 20, bold: true },
+        { t: 'PRECIO', w: 13, fmt: PESOS, bold: true }, { t: 'FECHA DEL PRECIO', w: 13, fmt: 'dd-mm-yyyy' }, { t: 'DIF. vs MEJOR', w: 13, fmt: PESOS },
+        { t: 'DIF. %', w: 9, fmt: '0.0%' }, { t: 'POSICIÓN', w: 10 }, { t: 'EQUIPOS DONDE SE USA', w: 38, al: 'left' }],
+      filas: det.map(({ c, p, x }) => {
+        const pos = Object.values(c.precios).filter(y => y.precio < x.precio).length + 1;
+        return [c.tipo || '-', c.codigo, c.marca || '-', p, x.precio, fechaP(x.fechaPrecio), x.precio - c.min, c.min ? (x.precio - c.min) / c.min : 0,
+          `${pos}° de ${c.nPrecios}`, (c.modelosTxt || c.modelos || []).join(' / ') || '-'];
+      }),
+      estiloFila: (v) => (v[6] === 0 ? { fill: VERDE, font: { color: { argb: X.COLOR.verdeTxt } } } : null)
+    });
+
+    await X.descargarLibro(wb, `Comparativo_Filtros_${hoyISO()}.xlsx`);
+  } catch (err) {
+    alert('No se pudo exportar: ' + errMsg(err));
+  } finally { exportandoComparativo.value = false; }
 };
 
 // =====================================================================

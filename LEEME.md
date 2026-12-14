@@ -1610,3 +1610,7 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 ## 2026-12-14 · LECTOR: HOJAS ESCANEADAS DE LADO
 - Si una página no se reconoce (ej. Registro de Bloqueo horizontal escaneado de lado), el lector la gira 90° y 270° y la vuelve a leer. Al separar el ART / Bloqueo, esa hoja queda derecha en su PDF.
 - APP_VERSION '2026-12-14 lee hojas de lado'.
+
+## 2026-12-14 · FILTROS: EXCEL DEL COMPARATIVO
+- Botón "Exportar Excel" (Admin general) del comparativo: Excel con logo, centrado y con los filtros aplicados. Hoja Comparativo (proveedores en columnas, más barato en verde, más caro en rojo, mejor proveedor/precio, ahorro $ y %, equipos donde se usa), hoja Resumen proveedores (cotizados, veces más barato/caro, sobrecosto promedio, último precio) y hoja Detalle de precios (código × proveedor con fecha, diferencia vs mejor y posición).
+- APP_VERSION '2026-12-14 excel comparativo filtros'.
