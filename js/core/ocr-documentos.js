@@ -118,6 +118,8 @@ export const ETIQUETA_PAGINA = { INTERVENCION: 'Intervención mecánica', PAUTA:
 
 const clasificar = (txt) => {
   const t = sinTildes(txt).replace(/[^A-Z0-9]/g, '');
+  // 2026-12-14: el título "REGISTRO DE BLOQUEO" manda (aunque la hoja nombre el ART o el OCR cambie O por 0)
+  if (/REG[I1L]STR[O0]DEBL[O0]QUE[O0]|BL[O0]QUE[O0]PERS[O0]NAL|REGLASDE[O0]R[O0]/.test(t)) return 'BLOQUEO';
   let mejor = 'OTRO', pts = 0;
   Object.entries(CLAVES).forEach(([k, c]) => {
     const p = c.titulo.reduce((s, w) => s + (t.includes(w) ? 3 : 0), 0) + c.otras.reduce((s, w) => s + (t.includes(w) ? 1 : 0), 0);
@@ -340,6 +342,8 @@ export const resumenLectura = (r) => {
   if ((r.ocs || []).length) partes.push('OC ' + r.ocs.map(o => o.numero).join(', '));
   if ((r.principales || []).length > 1) partes.push(r.principales.length + ' hojas principales');
   partes.push(`${r.paginas.length}${r.total > r.paginas.length ? '/' + r.total : ''} pág.`);
+  // 2026-12-14: qué se reconoció en cada página (para ver si el ART / bloqueo se detectó)
+  if ((r.paginas || []).length > 1) partes.push('(' + r.paginas.map(p => `p${p.n}: ${p.tipo === 'OTRO' ? '?' : ETIQUETA_PAGINA[p.tipo]}`).join(', ') + ')');
   return partes.join(' · ');
 };
 

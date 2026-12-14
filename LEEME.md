@@ -1601,3 +1601,8 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 - Detalle del Historial (ART / Bloqueo): botones "Descargar ART" y "Descargar bloqueo". Columnas link_art y link_bloqueo (sql/historial_art_bloqueo.sql).
 - Corrección: al guardar un registro de un equipo NO PROGRAMADO con el programa vigente, ya no se agrega como equipo programado (queda en No programados).
 - APP_VERSION '2026-12-14 art y bloqueo separados'.
+
+## 2026-12-14 · BLOQUEO: SE RECONOCE POR SU TÍTULO + SEPARAR A MANO
+- Lector: una página con el título "REGISTRO DE BLOQUEO" (o "Bloqueo personal" / "Reglas de oro") es BLOQUEO aunque nombre el ART (antes podía quedar como ART). El resumen "Leído" muestra qué se reconoció en cada página.
+- Formulario: "Separar a mano del PDF completo" (ART págs. / Bloqueo págs., ej. 3 o 2-4) por si el lector no reconoce la hoja.
+- APP_VERSION '2026-12-14 bloqueo por titulo y a mano'.

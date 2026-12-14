@@ -108,7 +108,7 @@ export const abrirFormularioNuevaMantencion = (afiInicial = "") => {
   isEditingMantencion.value = false;
   formMant.value = FORM_MANT_DEFAULT(typeof afiInicial === 'string' ? afiInicial : "");
   lecturaForm.value = { estado: '', resumen: '', cambios: [], avisos: [] };
-  limpiarDocLocal();
+  limpiarDocLocal(); ultimoArchivo = null; pagsManual.value = { art: '', bloqueo: '' };
   showFormMantencionModal.value = true;
 };
 
@@ -117,7 +117,7 @@ export const editarMantencion = (item) => {
   formMant.value = JSON.parse(JSON.stringify(item));
   if (!formMant.value.filtrosLista) formMant.value.filtrosLista = [];
   lecturaForm.value = { estado: '', resumen: '', cambios: [], avisos: [] };
-  limpiarDocLocal();
+  limpiarDocLocal(); ultimoArchivo = null; pagsManual.value = { art: '', bloqueo: '' };
   showFormMantencionModal.value = true;
 };
 
@@ -223,6 +223,38 @@ export const subirDocAparte = async (e, campo) => {
   } catch (err) { alert('Error al subir el archivo: ' + errMsg(err)); }
   finally { separandoDocs.value = ''; resetInputFile(e); }
 };
+/** 2026-12-14: separar A MANO indicando las páginas (si el lector no reconoció la hoja). paginas: "3" o "2-3" o "2,4" */
+export const pagsManual = ref({ art: '', bloqueo: '' });
+let ultimoArchivo = null;   // último PDF completo adjuntado en esta pantalla (si no, se descarga el ya guardado)
+const numerosDe = (txt) => String(txt || '').split(/[,;\s]+/).flatMap(x => { const m = x.match(/^(\d+)\s*-\s*(\d+)$/); if (m) { const a = +m[1], b = +m[2]; return Array.from({ length: Math.max(0, b - a + 1) }, (_, k) => a + k); } return /^\d+$/.test(x) ? [+x] : []; }).filter(n => n > 0);
+export const separarManual = async () => {
+  const f = formMant.value, pm = pagsManual.value;
+  const art = numerosDe(pm.art), bloq = numerosDe(pm.bloqueo);
+  if (!art.length && !bloq.length) return alert('Escribe las páginas, ej. "3" o "2-3".');
+  try {
+    let file = ultimoArchivo;
+    if (!file) {
+      if (!f.linkDrive) return alert('Primero adjunta el PDF completo.');
+      separandoDocs.value = 'Descargando el PDF completo…';
+      const resp = await fetch(f.linkDrive); if (!resp.ok) throw new Error('no se pudo descargar el archivo (' + resp.status + ')');
+      const blob = await resp.blob();
+      file = new File([blob], decodeURIComponent(String(f.linkDrive).split('/').pop().split('?')[0] || 'documento.pdf'), { type: blob.type || 'application/pdf' });
+    }
+    if (!esPDF(file)) return alert('El documento completo no es PDF: sube el ART y el bloqueo con sus botones.');
+    const base = String(file.name || 'documento').replace(/\.pdf$/i, '').replace(/\s+/g, '_');
+    for (const [pags, campo, nom] of [[art, 'linkArt', 'ART'], [bloq, 'linkBloqueo', 'BLOQUEO']]) {
+      if (!pags.length) continue;
+      separandoDocs.value = `Separando ${nom === 'ART' ? 'ART' : 'bloqueo'} (pág. ${pags.join(', ')})…`;
+      const blob = await pdfConPaginas(file, pags);
+      f[campo] = await subirArchivoStorage(`${Date.now()}_${nom}_${base}.pdf`, new File([blob], `${nom}_${base}.pdf`, { type: 'application/pdf' }));
+    }
+    if (art.length && !f.usoArt) f.usoArt = 'SI';
+    if (bloq.length && !f.bloqueo) f.bloqueo = 'SI';
+    pagsManual.value = { art: '', bloqueo: '' };
+    alert('Listo. Presiona Guardar para dejarlo en el registro.');
+  } catch (err) { alert('No se pudo separar: ' + errMsg(err)); }
+  finally { separandoDocs.value = ''; }
+};
 export const quitarDocAparte = (campo) => { if (confirm('¿Quitar este documento del registro? (el PDF completo no se toca)')) formMant.value[campo] = ''; };
 /** Registro ya guardado: separa ART y Bloqueo del PDF completo que ya estaba adjunto. */
 export const separarDelAdjunto = async () => {
@@ -252,6 +284,7 @@ export const subirArchivoHistorial = async (e) => {
   lecturaForm.value = { estado: '', resumen: '', cambios: [], avisos: [] };
   limpiarDocLocal();
   docUrlLocal.value = URL.createObjectURL(file); docTipoLocal.value = file.type || '';
+  ultimoArchivo = file;   // para separar ART / bloqueo a mano
   // Se lee en paralelo mientras se sube
   const lectura = leerAlAdjuntar.value
     ? leerDocumento(file, (m) => { lecturaForm.value.estado = m; })

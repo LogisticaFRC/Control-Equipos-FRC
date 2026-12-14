@@ -61,6 +61,13 @@ export default /* html */ `
   <p class="text-[10px] text-slate-500">Si subes el PDF completo arriba (hoja + ART + bloqueo) y está marcado "Leer el documento", el ART y el bloqueo se separan solos. El PDF completo queda con todo.
     <button v-if="formMant.linkDrive && (!formMant.linkArt || !formMant.linkBloqueo)" type="button" @click="separarDelAdjunto" :disabled="!!separandoDocs" class="ml-1 font-bold text-indigo-700 underline disabled:opacity-50" data-separar-adjunto><i class="fa-solid fa-scissors"></i> Separar ART y bloqueo del PDF ya adjunto</button></p>
   <p v-if="separandoDocs" class="text-[11px] text-indigo-700 font-bold"><i class="fa-solid fa-spinner fa-spin"></i> {{ separandoDocs }}</p>
+  <!-- 2026-12-14: si no se reconoció la hoja, se indican las páginas a mano -->
+  <div v-if="formMant.linkDrive && (!formMant.linkArt || !formMant.linkBloqueo)" class="flex flex-wrap items-center gap-1.5 text-[11px] bg-slate-50 border rounded-lg p-2" data-separar-manual>
+    <span class="font-bold text-slate-600"><i class="fa-solid fa-scissors"></i> Separar a mano del PDF completo · páginas:</span>
+    <label v-if="!formMant.linkArt" class="flex items-center gap-1">ART <input v-model="pagsManual.art" placeholder="ej. 2" class="w-16 border rounded px-1.5 py-0.5 font-mono"></label>
+    <label v-if="!formMant.linkBloqueo" class="flex items-center gap-1">Bloqueo <input v-model="pagsManual.bloqueo" placeholder="ej. 3-4" class="w-16 border rounded px-1.5 py-0.5 font-mono"></label>
+    <button type="button" @click="separarManual" :disabled="!!separandoDocs" class="px-2 py-0.5 rounded bg-indigo-600 text-white font-bold disabled:opacity-50">Separar</button>
+  </div>
   <p v-if="lecturaForm.estado" class="text-[11px] text-indigo-700 font-bold"><i class="fa-solid fa-spinner fa-spin"></i> {{ lecturaForm.estado }}</p>
   <div v-else-if="lecturaForm.resumen" class="bg-indigo-50 border border-indigo-200 rounded-lg p-2 text-[11px] space-y-0.5">
     <p class="font-bold text-indigo-900"><i class="fa-solid fa-wand-magic-sparkles"></i> Leído: {{ lecturaForm.resumen }}</p>
