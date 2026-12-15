@@ -165,12 +165,28 @@ export const confiabilidad = computed(() => {
   const conMtbf = filas.filter(f => f.mtbf != null);
   const correctivas = intervF.value.filter(i => !esNoFalla(i)).map(i => horas(i.horaTotal)).filter(h => h > 0 && h < 200);
   const reps = dbReparaciones.value.filter(r => enFiltro(r.afi) && r.fecha_ingreso && r.fecha_salida && dentro(r.fecha_salida)).map(r => dias(r.fecha_ingreso, r.fecha_salida)).filter(d => d >= 0);
+  // 2026-12-15: TODOS los equipos del filtro con su MTBF (horas y días) y MTTR (horas por correctiva del período)
+  const porEquipo = equiposF.value.map(e => {
+    const afi = String(e.afi).trim().toUpperCase();
+    const lista = porAfi.get(afi) || [];
+    const f0 = filas.find(x => x.afi === afi);
+    const fechas = [...new Set(lista.map(i => f10(i.fecha)).filter(Boolean))].sort();
+    const difD = []; for (let j = 1; j < fechas.length; j++) { const d = dias(fechas[j - 1], fechas[j]); if (d > 0) difD.push(d); }
+    const corr = lista.filter(i => dentro(i.fecha)).map(i => horas(i.horaTotal)).filter(h => h > 0 && h < 200);
+    const rp = dbReparaciones.value.filter(r => mismoAfi(r.afi, afi) && r.fecha_ingreso && r.fecha_salida && dentro(r.fecha_salida)).map(r => dias(r.fecha_ingreso, r.fecha_salida)).filter(d => d >= 0);
+    return { afi: e.afi, tipo: e.tipo || '', marca: e.marca || '', modelo: e.modelo || '', vehiculo: esVehiculo(e),
+      fallas: lista.length, fallasPeriodo: lista.filter(i => dentro(i.fecha)).length, ultima: fechas[fechas.length - 1] || '',
+      mtbf: f0 ? f0.mtbf : null, mtbfDias: difD.length ? Math.round(prom(difD)) : null,
+      mttr: corr.length ? Math.round(prom(corr) * 10) / 10 : null, nCorr: corr.length,
+      diasTaller: rp.length ? Math.round(prom(rp) * 10) / 10 : null };
+  });
   return {
     mtbf: conMtbf.length ? Math.round(prom(conMtbf.map(f => f.mtbf))) : null,
     mttrHoras: correctivas.length ? Math.round(prom(correctivas) * 10) / 10 : null,
     mttrDias: reps.length ? Math.round(prom(reps) * 10) / 10 : null,
     fallasPeriodo: intervF.value.filter(i => !esNoFalla(i)).length,
-    peores: conMtbf.sort((a, b) => a.mtbf - b.mtbf).slice(0, 10)
+    peores: conMtbf.sort((a, b) => a.mtbf - b.mtbf).slice(0, 10),
+    porEquipo
   };
 });
 
@@ -291,7 +307,9 @@ export const exportarKPIExcel = () => {
   hoja('Disponibilidad histórica', dispHistorica.value.meses.map(x => ({ Mes: x.mes, 'Disponibilidad %': x.disp ?? '—', 'Utilización %': x.util ?? '—', 'Días medidos': x.dias })));
   hoja('Mantenciones por mes', m.porMes.map(x => ({ Mes: x.mes, '250 HRS': x['250 HRS'], '500 HRS': x['500 HRS'], '1000 HRS': x['1000 HRS'], Intermedia: x.INTERMEDIA, Correctivas: x.correctivas })));
   hoja('Horas-hombre', m.hh.map(x => ({ Mecánico: x.mecanico, Horas: x.horas })));
-  hoja('MTBF por equipo', c.peores.map(x => ({ AFI: x.afi, Tipo: x.tipo, Fallas: x.fallas, 'MTBF (h)': x.mtbf })));
+  hoja('MTBF y MTTR por equipo', c.porEquipo.slice().sort((a, b) => b.fallasPeriodo - a.fallasPeriodo || b.fallas - a.fallas).map(x => ({ AFI: x.afi, Tipo: x.tipo, Marca: x.marca, Modelo: x.modelo,
+    'Fallas (total)': x.fallas, 'Fallas período': x.fallasPeriodo, 'Última falla': x.ultima || '—', 'MTBF (h)': x.mtbf ?? '—', 'MTBF (días)': x.mtbfDias ?? '—',
+    'MTTR (h por correctiva)': x.mttr ?? '—', 'Correctivas con horas': x.nCorr, 'Días en taller (prom.)': x.diasTaller ?? '—' })));
   hoja('Salidas del taller', t.salidas.map(x => ({ AFI: x.afi, Fecha: x.fecha, Días: x.dias, Resultado: x.reparado ? 'Reparado' : 'Con faltantes', Faltante: x.faltante })));
   hoja('OT por mes', t.porMes.map(x => ({ Mes: x.mes, Abiertas: x.ABIERTA, Cerradas: x.CERRADA, Anuladas: x.ANULADA })));
   hoja('Costo por equipo', r.costos.map(x => ({ AFI: x.afi, Tipo: x.tipo, 'Gasto OC': x.oc, 'Horas trabajadas': x.horas, 'Costo por hora': x.porHora ?? '—' })));

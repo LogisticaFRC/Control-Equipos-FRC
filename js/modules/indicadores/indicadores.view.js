@@ -81,6 +81,38 @@ export default {
         <p class="text-[11px] font-bold uppercase text-slate-500 mb-1">Equipos que fallan más seguido (menor MTBF)</p>
         <div class="h-56"><canvas ref="cMtbf"></canvas></div>
       </div>
+      <!-- 2026-12-15: MTBF y MTTR de TODOS los equipos, con buscador y orden -->
+      <div class="space-y-2" data-mtbf-equipos>
+        <div class="flex flex-wrap items-center gap-2">
+          <p class="text-[11px] font-bold uppercase text-slate-500">MTBF y MTTR por equipo ({{ eqFiltrados.length }})</p>
+          <input v-model="buscaEq" placeholder="Buscar AFI, tipo, marca, modelo…" class="ml-auto border rounded-lg px-3 py-1.5 text-sm w-full sm:w-72" data-busca-mtbf>
+          <label class="text-xs text-slate-600 flex items-center gap-1"><input type="checkbox" v-model="soloConFallas"> solo con fallas</label>
+        </div>
+        <div class="overflow-x-auto border rounded-xl max-h-[480px] overflow-y-auto">
+          <table class="w-full text-xs">
+            <thead class="bg-slate-800 text-white text-[10px] uppercase sticky top-0"><tr>
+              <th v-for="c in COLS_EQ" :key="c.k" @click="ordenarEq(c.k)" :class="['p-2 cursor-pointer select-none whitespace-nowrap', c.al === 'l' ? 'text-left' : 'text-center']" :title="c.ayuda || ''">{{ c.t }} <i v-if="ordenEq.k === c.k" :class="['fa-solid', ordenEq.asc ? 'fa-arrow-up' : 'fa-arrow-down']"></i></th>
+            </tr></thead>
+            <tbody>
+              <tr v-for="x in eqFiltrados.slice(0, verTodosEq ? 9999 : 50)" :key="x.afi" class="border-t hover:bg-slate-50">
+                <td class="p-2 font-black">{{ x.afi }}</td>
+                <td class="p-2">{{ x.tipo }}</td>
+                <td class="p-2 text-slate-600">{{ [x.marca, x.modelo].filter(Boolean).join(' ') || '—' }}</td>
+                <td class="p-2 text-center">{{ x.fallas || '—' }}</td>
+                <td class="p-2 text-center font-bold">{{ x.fallasPeriodo || '—' }}</td>
+                <td class="p-2 text-center">{{ x.ultima ? fecha(x.ultima) : '—' }}</td>
+                <td class="p-2 text-center"><span v-if="x.mtbf != null" :class="['px-2 py-0.5 rounded font-black', x.mtbf < 250 ? 'bg-rose-100 text-rose-700' : x.mtbf < 1000 ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800']">{{ fmt(x.mtbf) }} h</span><span v-else class="text-slate-300" :title="x.vehiculo ? 'Vehículo: su horómetro es km' : 'Menos de 2 fallas con horómetro'">—</span></td>
+                <td class="p-2 text-center">{{ x.mtbfDias != null ? x.mtbfDias + ' d' : '—' }}</td>
+                <td class="p-2 text-center"><b v-if="x.mttr != null">{{ fmt(x.mttr) }} h</b><span v-else class="text-slate-300">—</span><div v-if="x.nCorr" class="text-[10px] text-slate-400">{{ x.nCorr }} correctiva(s)</div></td>
+                <td class="p-2 text-center">{{ x.diasTaller != null ? fmt(x.diasTaller) + ' d' : '—' }}</td>
+              </tr>
+              <tr v-if="!eqFiltrados.length"><td :colspan="COLS_EQ.length" class="p-4 text-center text-slate-400">Sin equipos</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <button v-if="eqFiltrados.length > 50" @click="verTodosEq = !verTodosEq" class="text-xs font-bold text-emerald-700">{{ verTodosEq ? 'Ver menos' : 'Ver todos (' + eqFiltrados.length + ')' }}</button>
+        <p class="text-[10px] text-slate-400">MTBF (h) = horas de horómetro promedio entre fallas (necesita 2 o más fallas con horómetro; rojo &lt; 250 h, ámbar &lt; 1.000 h). MTBF (días) = días promedio entre fallas. MTTR = horas promedio por correctiva del período (hora inicio → término). Las mantenciones, inspecciones y estandarizaciones no cuentan como falla. Clic en un título para ordenar.</p>
+      </div>
     </div>
 
     <!-- 3b. Tiempo promedio por actividad (por equipo y tipo de equipo) -->
@@ -147,6 +179,19 @@ export default {
     const fecha = (x) => (x ? formatDateForDisplay(x) : '—');
     const refs = { cFlota: ref(null), cDispHist: ref(null), cMant: ref(null), cHH: ref(null), cMtbf: ref(null), cOT: ref(null), cRep: ref(null), cMov: ref(null), cClientes: ref(null), cEst: ref(null), cEstItems: ref(null) };
     const hayHist = computed(() => K.dispHistorica.value.meses.some(m => m.disp != null && m.dias >= 1));
+    // 2026-12-15: tabla MTBF / MTTR por equipo
+    const COLS_EQ = [{ k: 'afi', t: 'AFI', al: 'l' }, { k: 'tipo', t: 'Tipo', al: 'l' }, { k: 'marca', t: 'Marca / modelo', al: 'l' }, { k: 'fallas', t: 'Fallas total' }, { k: 'fallasPeriodo', t: 'Fallas período' },
+      { k: 'ultima', t: 'Última falla' }, { k: 'mtbf', t: 'MTBF (h)', ayuda: 'Horas promedio entre fallas' }, { k: 'mtbfDias', t: 'MTBF (días)' }, { k: 'mttr', t: 'MTTR (h)', ayuda: 'Horas promedio por correctiva' }, { k: 'diasTaller', t: 'Días taller' }];
+    const buscaEq = ref(''), soloConFallas = ref(true), verTodosEq = ref(false), ordenEq = ref({ k: 'fallasPeriodo', asc: false });
+    const ordenarEq = (k) => { ordenEq.value = ordenEq.value.k === k ? { k, asc: !ordenEq.value.asc } : { k, asc: ['afi', 'tipo', 'marca', 'mtbf', 'mtbfDias'].includes(k) }; };
+    const eqFiltrados = computed(() => {
+      const q = buscaEq.value.trim().toUpperCase(), { k, asc } = ordenEq.value;
+      const val = (x) => (k === 'marca' ? [x.marca, x.modelo].join(' ') : x[k]);
+      return (K.confiabilidad.value.porEquipo || [])
+        .filter(x => (!soloConFallas.value || x.fallas > 0) && (!q || [x.afi, x.tipo, x.marca, x.modelo].join(' ').toUpperCase().includes(q)))
+        .sort((a, b) => { const va = val(a), vb = val(b); if (va == null || va === '') return 1; if (vb == null || vb === '') return -1;
+          const r = typeof va === 'number' && typeof vb === 'number' ? va - vb : String(va).localeCompare(String(vb), 'es', { numeric: true }); return asc ? r : -r; });
+    });
 
     const tarjetas = computed(() => [
       // 2026-12-01: disponibilidad igual que COMPITE (operacional y comercial / Ready to Rent), sin equipos a la venta
@@ -194,6 +239,6 @@ export default {
     watch([K.flota, K.mantencion, K.confiabilidad, K.taller, K.repuestos, K.logistica, K.estandar, K.dispHistorica], dibujar);
     onMounted(async () => { dibujar(); await K.cargarDatosKPI(); dibujar(); });
     onBeforeUnmount(() => Object.values(charts).forEach(ch => ch.destroy()));
-    return { K, PERIODOS, periodoSel, periodo, fecha, tarjetas, hayHist, fmt, fmtCLP, ...refs };
+    return { K, PERIODOS, periodoSel, periodo, fecha, tarjetas, hayHist, fmt, fmtCLP, ...refs, COLS_EQ, buscaEq, soloConFallas, verTodosEq, ordenEq, ordenarEq, eqFiltrados };
   }
 };

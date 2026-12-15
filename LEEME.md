@@ -1622,3 +1622,7 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 ## 2026-12-14 · FILTROS CRÍTICOS: EXCEL POR EQUIPO
 - Botón "Exportar Excel" (Admin general) en Filtros críticos: hoja Por equipo (franja por equipo con AFI, tipo, marca/modelo, h/día y próxima mantención; debajo sus filtros con código, equivalentes, marca, cantidad, en qué mantención va, consumo/mes, próx. 7 y 30 días, stock, cobertura, proveedor, precio y costo/mes), hoja Resumen por filtro (con totales) y hoja Equipos. Con logo, centrado y colores por cobertura.
 - APP_VERSION '2026-12-14 excel filtros criticos'.
+
+## 2026-12-15 · INDICADORES: MTBF Y MTTR POR EQUIPO
+- Fallas y confiabilidad: tabla con TODOS los equipos del filtro (AFI, tipo, marca/modelo, fallas total y del período, última falla, MTBF en horas y días, MTTR en horas por correctiva, días en taller), buscador, "solo con fallas" y orden por columna. El Excel de indicadores trae la hoja "MTBF y MTTR por equipo" completa (antes solo los 10 peores).
+- APP_VERSION '2026-12-15 mtbf mttr por equipo'.
