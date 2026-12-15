@@ -12,7 +12,8 @@ import { categorizar, minutosTrabajo, fmtMin, piezaMotivoTexto, detectarPiezas, 
 import { tieneConocimiento } from '../../core/conocimiento-fallas.js';
 import { claseMantencion } from '../../core/horometros.js';
 import { tipoNumeroOT, irAOT } from '../ot/ot.service.js';
-import { abrirDocumento, idDocApp } from '../mecanicos/doc-app.js';   // PDF al momento (2026-11-20)   // OTR / OTT (2026-11-18)
+import { abrirDocumento, idDocApp } from '../mecanicos/doc-app.js';
+import { verDocumento, extrasDe, armandoVer } from './ver-documento.js';   // 2026-12-15: Ver = report + ART + bloqueo   // PDF al momento (2026-11-20)   // OTR / OTT (2026-11-18)
 
 const { ref, computed, watch } = Vue;
 
@@ -54,7 +55,7 @@ const template = /* html */ `
           <td class="p-2 text-center hidden sm:table-cell"><span v-if="min(i)" class="font-mono font-bold text-sky-800">{{ fmtMin(min(i)) }}</span><span v-else class="text-slate-300">-</span>
             <span v-if="i.horaInicio && i.horaInicio !== '-'" class="block text-[9px] text-slate-400 font-mono">{{ i.horaInicio }}–{{ i.horaTermino }}</span></td>
           <td class="p-2 text-right font-mono font-bold text-amber-900 hidden sm:table-cell">{{ i.horometro ? Number(i.horometro).toLocaleString('es-CL') + (esPatente(i.afi) ? ' km' : ' h') : '-' }}</td>
-          <td class="p-2 text-center"><a v-if="i.linkDrive" @click.stop.prevent="abrirDocumento(i.linkDrive)" :href="i.linkDrive" target="_blank" rel="noopener" class="inline-flex items-center gap-1 bg-rose-100 hover:bg-rose-200 text-rose-800 px-1.5 py-0.5 rounded font-bold text-[10px]" :title="idDocApp(i.linkDrive) ? 'Report de la app: el PDF se arma al momento' : 'Abrir documento'"><i class="fa-solid fa-file-pdf"></i> Ver</a><span v-else class="text-slate-300">—</span></td>
+          <td class="p-2 text-center"><a v-if="i.linkDrive || i.linkArt || i.linkBloqueo" @click.stop.prevent="verDocumento(i)" :href="i.linkDrive || i.linkArt || i.linkBloqueo" target="_blank" rel="noopener" class="inline-flex items-center gap-1 bg-rose-100 hover:bg-rose-200 text-rose-800 px-1.5 py-0.5 rounded font-bold text-[10px]" :title="(idDocApp(i.linkDrive) ? 'Report de la app (se arma al momento)' : 'Report') + (extrasDe(i).length ? ' + ' + extrasDe(i).map(x => x[0]).join(' + ') : '')"><i :class="['fa-solid', armandoVer === i.id ? 'fa-spinner fa-spin' : 'fa-file-pdf']"></i> Ver<span v-if="extrasDe(i).length" class="text-[9px] font-black text-rose-600">+{{ extrasDe(i).length }}</span></a><span v-else class="text-slate-300">—</span></td>
           <td class="p-2 text-center whitespace-nowrap">
             <button v-if="puedeEditar" @click.stop="editarMantencion(i)" class="text-amber-700 hover:text-amber-900 px-1" title="Editar"><i class="fa-solid fa-pen-to-square"></i></button>
             <!-- 2026-11-30: sin botón Eliminar (Historial y Perfil). Borrar solo en emergencia, desde Supabase. -->
@@ -144,7 +145,7 @@ export default {
     const piezaDe = (i) => esNoFalla(i) ? '' : (detectarPiezas(i).find(tieneConocimiento) || '');
     /** 2026-12-11: equipo externo (AFI "OTROS"): su AFI propio sale del texto "DESCRIPCIÓN · AFI X · EMPRESA". */
     const afiExterno = (i) => { if (String(i.afi || '').trim().toUpperCase() !== 'OTROS') return ''; const m = String(i.equipo || '').match(/·\s*AFI\s+(.+?)\s*·/); return m ? m[1].trim().toUpperCase() : ''; };
-    return { afiExterno, abrirDocumento, idDocApp, sinFirma, tipoNumeroOT, irAOT, ...c, piezaDe, detectarMotivo, abierto, limite, visibles, toggle, cat, min, fmtMin, detalle, claseMantencion,
+    return { verDocumento, extrasDe, armandoVer, afiExterno, abrirDocumento, idDocApp, sinFirma, tipoNumeroOT, irAOT, ...c, piezaDe, detectarMotivo, abierto, limite, visibles, toggle, cat, min, fmtMin, detalle, claseMantencion,
       editarMantencion, eliminarMantencion, detalleOCsMantencion, totalOCMantencion, fmtCLP, irAOC };
   }
 };

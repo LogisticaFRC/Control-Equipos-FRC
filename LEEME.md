@@ -1637,3 +1637,7 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 ## 2026-12-15 · PAUTAS YA LLENADAS CON EL FORMATO NUEVO
 - Las pautas llenadas antes del cambio se ven con el formato nuevo (PDF / documento APP-n y resumen): cada ítem antiguo pasa a su ítem nuevo sin verbo y con su modo; si dos ítems antiguos quedaron en uno, manda Reemplazo > Revisión/Realizado > N/A. No se modifica lo guardado en la base.
 - APP_VERSION '2026-12-15 pautas antiguas formato nuevo'.
+
+## 2026-12-15 · HISTORIAL: "VER" = REPORT + ART + BLOQUEO
+- El botón Ver arma un solo PDF con el report (escaneado o el de la app armado al momento) + el ART + el Registro de Bloqueo subidos aparte (fotos JPG/PNG como página). Si el ART / bloqueo se separaron del mismo PDF completo no se repiten. Sin ART/bloqueo funciona como antes. El botón muestra "+1" / "+2" cuando agrega documentos. Archivo nuevo js/modules/historial/ver-documento.js.
+- APP_VERSION '2026-12-15 ver report art bloqueo'.
