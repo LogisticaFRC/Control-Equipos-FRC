@@ -1633,3 +1633,7 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 - PDF de la pauta: subgrupos por modo con sus columnas (REVISIÓN / REEMPLAZO / REALIZADO / N/A).
 - Formatos → Operaciones → Nuevos documentos creados: "Pautas de mantención en blanco" con PDF (formato de la app) y Excel (plantillas/pautas/*.xlsx). Archivo nuevo js/modules/formatos/pautas-formato.js.
 - APP_VERSION '2026-12-15 pautas por modo'.
+
+## 2026-12-15 · PAUTAS YA LLENADAS CON EL FORMATO NUEVO
+- Las pautas llenadas antes del cambio se ven con el formato nuevo (PDF / documento APP-n y resumen): cada ítem antiguo pasa a su ítem nuevo sin verbo y con su modo; si dos ítems antiguos quedaron en uno, manda Reemplazo > Revisión/Realizado > N/A. No se modifica lo guardado en la base.
+- APP_VERSION '2026-12-15 pautas antiguas formato nuevo'.
