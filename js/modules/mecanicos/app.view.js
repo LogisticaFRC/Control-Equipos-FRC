@@ -14,6 +14,9 @@ import { formatDateForDisplay, hoyISO } from '../../core/utils.js';
 import { textoEstado } from '../../core/comunes.js';   // 2026-11-23: "En Mantencion" → "En Reparación"
 import { logoSrc, onLogoError } from '../configuracion/configuracion.service.js';
 import TallerMecanico from '../taller/taller-mecanico.view.js';
+import { listaContratos, contratoDeEquipo, cargarContratos } from '../oficina/contratos.service.js';   // contrato (2026-12-15)
+import { dbEquipos } from '../../core/store.js';
+import { mismoAfi } from '../../core/utils.js';
 import ActividadesEquipo from './actividades-equipo.view.js';
 import EstandarBoton from '../estandarizacion/estandar-form.view.js';
 import PautaMantencion from './pauta-form.view.js';   // PAUTAS DE MANTENCIÓN (2026-11-26)
@@ -85,6 +88,11 @@ export default {
           </div>
           <label class="block"><span class="lbl">Lugar de la intervención</span><input v-model="f.lugar" list="mec-lugares" class="inp uppercase" placeholder="Ej: TALLER FRC">
             <datalist id="mec-lugares"><option v-for="l in LUGARES" :key="l" :value="l"></option></datalist></label>
+          <label class="block"><span class="lbl"><i class="fa-solid fa-file-contract mr-1"></i>Contrato</span>
+            <select v-model="f.contrato" class="inp">
+              <option value="">Automático{{ contratoAuto(f) ? ' · ' + contratoAuto(f) : ' (sin contrato)' }}</option>
+              <option v-for="c in listaContratos" :key="c.nombre" :value="c.nombre">{{ c.nombre }}</option>
+            </select></label>
           <div v-if="f.modo == null && f.tipo !== 'INSPECCION'" class="grid grid-cols-3 gap-2">
             <label v-for="h in [['hora_falla','Hora falla'],['hora_inicio','Hora inicio'],['hora_termino','Hora término']]" :key="h[0]" class="block">
               <span class="lbl">{{ h[1] }}</span><input type="time" v-model="f[h[0]]" class="inp px-2">
@@ -758,7 +766,9 @@ export default {
       salir();
     };
     const irPaso = (n) => { S.pasoInt.value = n; window.scrollTo(0, 0); };   // 2026-11-27: pasos con nombre
-    return { verTodosExt, externosFiltrados, nombreActividad, salirActividad, CATEGORIAS_HALLAZGO, irPaso, pautaTitulo, verOTAbiertas, verTodasOT, esMia, F, fallasEq, hoyISO, S, CH, K, LOGO_CRTG, naveDeAfi, colorNave, navesLibres, cuposNave, CAPACIDAD_NAVE, TITULOS, irA, tarjetas, listaEquipos, ocupado, agregarANave, usuarioActivo, tab, limite, pasos, f, b, eq, nombreCorto, fmtH, pendientesMios, hayVoz, dictando, dictar, formatDateForDisplay, textoEstado, logoSrc, onLogoError, config,
+    cargarContratos().catch(() => {});   // 2026-12-15: contrato de la intervención
+    const contratoAuto = (f) => contratoDeEquipo(dbEquipos.value.find(e => mismoAfi(e.afi, f && f.afi)));
+    return { listaContratos, contratoAuto, verTodosExt, externosFiltrados, nombreActividad, salirActividad, CATEGORIAS_HALLAZGO, irPaso, pautaTitulo, verOTAbiertas, verTodasOT, esMia, F, fallasEq, hoyISO, S, CH, K, LOGO_CRTG, naveDeAfi, colorNave, navesLibres, cuposNave, CAPACIDAD_NAVE, TITULOS, irA, tarjetas, listaEquipos, ocupado, agregarANave, usuarioActivo, tab, limite, pasos, f, b, eq, nombreCorto, fmtH, pendientesMios, hayVoz, dictando, dictar, formatDateForDisplay, textoEstado, logoSrc, onLogoError, config,
       CAUSAS_ELECTRICA, CAUSAS_FALLA_MEC, CAUSAS_MEC_RAPIDAS, listaCausas, ACEITES, LUGARES, ENERGIAS, DOCUMENTOS_BLOQUEO, REGLAS_ORO, TIPOS_EQUIPO_BLOQUEO };
   }
 };

@@ -28,22 +28,48 @@ export const nombreArea = (area) => { const e = nodo(area.padreId); return normC
 /** Áreas de clientes (no FRC). */
 export const areasCliente = computed(() => dbLocaciones.value.filter(n => n.tipo === TIPOS.EMPRESA && !esFRC(n))
   .flatMap(emp => hijos(emp.id).filter(a => a.tipo === TIPOS.AREA).map(a => ({ id: a.id, empresa: emp.nombre, area: a.nombre, nombre: nombreArea(a) }))));
-/** Lista para el desplegable: manuales activos + áreas de clientes. */
+// ---------- CONTRATOS QUE AGRUPAN ÁREAS (2026-12-15) ----------
+// Un contrato creado a mano puede juntar varias áreas de clientes (bd_contratos.areas, sql/contratos_grupos.sql).
+// Ej.: GENERADORES Y TORRES = CODELCO DET › ÁREA ALTA + CODELCO DET › ÁREA BAJA. Esas áreas dejan de salir solas:
+// sus equipos, mantenciones (aunque se hayan guardado con el nombre del área) y movimientos cuentan en el contrato.
+export const kContrato = (s) => up(normContrato(s));
+const areasDe = (c) => (Array.isArray(c && c.areas) ? c.areas : []).map(normContrato).filter(Boolean);
+/** Mapa área (clave) → nombre del contrato que la agrupa. */
+export const grupoDeArea = computed(() => {
+  const m = new Map();
+  dbContratos.value.filter(c => c.activo !== false).forEach(c => areasDe(c).forEach(a => m.set(kContrato(a), normContrato(c.nombre))));
+  return m;
+});
+/** Nombre de contrato "efectivo": si es un área agrupada → el contrato que la agrupa. */
+export const contratoEfectivo = (nombre) => { const n = normContrato(nombre); return n ? (grupoDeArea.value.get(kContrato(n)) || n) : ''; };
+/** Cliente PRINCIPAL (se muestra aparte): CODELCO / DET. */
+export const esPrincipal = (txt) => /CODELCO|\bDET\b/.test(up(txt));
+/** Lista para el desplegable: manuales activos + áreas de clientes (sin las que están dentro de un contrato). */
 export const listaContratos = computed(() => [
-  ...dbContratos.value.filter(c => c.activo !== false).map(c => ({ nombre: normContrato(c.nombre), cliente: c.cliente || '', manual: true, id: c.id })),
-  ...areasCliente.value.map(a => ({ nombre: a.nombre, cliente: a.empresa, manual: false, areaId: a.id }))
+  ...dbContratos.value.filter(c => c.activo !== false).map(c => ({ nombre: normContrato(c.nombre), cliente: c.cliente || '', manual: true, id: c.id, areas: areasDe(c) })),
+  ...areasCliente.value.filter(a => !grupoDeArea.value.has(kContrato(a.nombre))).map(a => ({ nombre: a.nombre, cliente: a.empresa, manual: false, areaId: a.id }))
 ].filter((c, i, l) => l.findIndex(x => x.nombre === c.nombre) === i));
-/** Contrato según la ubicación ACTUAL del equipo (área de cliente) o ''. */
+/** Ids de las áreas (Áreas y Locaciones) de un contrato de la lista. */
+export const areaIdsDe = (c) => (c.areaId ? [c.areaId] : areasCliente.value.filter(a => (c.areas || []).some(x => kContrato(x) === kContrato(a.nombre))).map(a => a.id));
+/** Contrato según la ubicación ACTUAL del equipo (área de cliente o el contrato que la agrupa) o ''. */
 export const contratoDeEquipo = (eq) => {
   let n = eq && eq.locacionId != null ? nodo(eq.locacionId) : null;
   while (n && n.tipo !== TIPOS.AREA) n = nodo(n.padreId);
   if (!n) return '';
   const e = nodo(n.padreId);
-  return e && !esFRC(e) ? nombreArea(n) : '';
+  return e && !esFRC(e) ? contratoEfectivo(nombreArea(n)) : '';
 };
-export const crearContrato = async (nombre, cliente = '') => {
+/** Guarda las áreas que agrupa un contrato manual. */
+export const guardarAreasContrato = async (id, areas) => {
+  const lista = [...new Set((areas || []).map(normContrato).filter(Boolean))];
+  try { await sb(supabaseClient.from('bd_contratos').update({ areas: lista }).eq('id', id)); dbContratos.value = dbContratos.value.map(x => (x.id === id ? { ...x, areas: lista } : x)); return true; }
+  catch (e) { alert(/areas|column|schema cache/i.test(errMsg(e)) ? 'Falta ejecutar sql/contratos_grupos.sql en Supabase (columna areas de bd_contratos).' : 'No se pudo guardar: ' + errMsg(e)); return false; }
+};
+export const crearContrato = async (nombre, cliente = '', areas = []) => {
   const n = normContrato(nombre); if (!n) return;
-  try { const [r] = await sb(supabaseClient.from('bd_contratos').insert([{ nombre: n, cliente: normContrato(cliente) || null, activo: true }]).select()); dbContratos.value = [...dbContratos.value, r]; }
+  const fila = { nombre: n, cliente: normContrato(cliente) || null, activo: true };
+  if (areas.length) fila.areas = areas.map(normContrato);
+  try { const [r] = await sb(supabaseClient.from('bd_contratos').insert([fila]).select()); dbContratos.value = [...dbContratos.value, r]; }
   catch (e) { alert(/bd_contratos|relation|schema cache/i.test(errMsg(e)) ? SQL_CONTRATOS : 'No se pudo crear: ' + errMsg(e)); }
 };
 export const desactivarContrato = async (c) => {

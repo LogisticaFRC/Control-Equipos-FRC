@@ -26,6 +26,7 @@ import { crearFallasDeInspeccion, marcarFallaReparada, fallaPorId, textoFalla, a
 import * as OFF from '../../core/offline.js';   // SIN INTERNET (2026-11-19)
 import { pautaDeEquipo, pautaVacia, hojaPauta, resumenPauta } from './pautas.js';   // PAUTAS DE MANTENCIÓN (2026-11-26)
 import { requeridosPorModelo } from '../filtros/filtros.service.js';
+import { contratoDeEquipo, contratoEfectivo } from '../oficina/contratos.service.js';   // contrato de la intervención (2026-12-15)
 import { hojaInspeccion, resumenInspeccion, hallazgoVacio } from './inspeccion.js';   // INSPECCIÓN (solo visual) 2026-11-27
 import { PLANTILLA_INT, hojaIntervencion, hojaBloqueo, bloqueoVacio, ANCHO_VERTICAL, ANCHO_HORIZONTAL, TIPOS_EQUIPO_BLOQUEO } from './hojas.js';
 
@@ -570,6 +571,7 @@ const filaDB = (f) => ({
   lubricantes: (f.lubricantes || []).filter(l => l.key || String(l.tipo || '').trim()),
   usuario_arriendo: String(f.usuario_arriendo || '').trim() || null, operador: String(f.operador || '').trim() || null,
   vale_consumo: String(f.vale_consumo || '').trim() || null,
+  ...(String(f.contrato || '').trim() ? { contrato: String(f.contrato).trim() } : {}),   // 2026-12-15: contrato elegido (sql/contratos_grupos.sql)
   registro_bloqueo: f.bloqueo && f.modo == null && f.tipo !== 'MANTENCION' ? f.registro_bloqueo : null,   // 2026-11-18: formato nuevo = foto del papel
   ...(f.tipo === 'MANTENCION' && f.pauta ? {   // PAUTA DE MANTENCIÓN (2026-11-26, sql/pauta_mantencion.sql)
     pauta: f.pauta,
@@ -669,6 +671,7 @@ export const enviarIntervencion = async () => {
   } catch (err) {
     if (offline && err && err.antesDeGuardar && OFF.esErrorRed(err)) return guardarSinSenal(f);   // se cortó al enviar: queda guardado
     const m = errMsg(err);
+    if (/'contrato'/i.test(m)) return alert('Falta ejecutar sql/contratos_grupos.sql en Supabase (columna contrato de las intervenciones de la app). Mientras tanto deja el contrato en "Automático".');
     if (/'pauta'|column.*pauta/i.test(m)) return alert('Falta ejecutar sql/pauta_mantencion.sql en Supabase (SQL Editor → Run) para guardar las pautas de mantención.');
     alert(/'(modo|fallas|falla_id|falla_texto|fecha_termino|terminado|duracion_min|levantamiento_id|art_fotos|bloqueo_foto|codigo_repuesto|serie_motor|fecha_falla|disp_anterior|ot_fallas_folio|folio_falla)'/i.test(m) ? SQL_FALLAS : /bd_mec_intervenciones|schema cache|does not exist/i.test(m) ? 'Falta ejecutar sql/mecanicos.sql en Supabase.' : 'No se pudo enviar: ' + m);
   } finally { enviando.value = false; }
@@ -1008,6 +1011,7 @@ export const pasarAHistorial = async (r, opciones = {}) => {
       art: r.uso_art ? 'SI' : 'NO', numero_folio: `APP-${r.id}`,
       causa_falla: r.tipo === 'MECANICA' && ['ACCIDENTE', 'FALLA OPERACIONAL', 'CONDICION DE LA OPERACION', 'FALLA MECANICA'].includes(r.causa_falla) ? r.causa_falla : '',
       ...aceites,
+      contrato: contratoEfectivo(r.contrato) || contratoDeEquipo(dbEquipos.value.find(e => mismoAfi(e.afi, r.afi))) || '',   // 2026-12-15: el elegido o el de la ubicación del equipo
       falta_firma: provisional   // 2026-11-20: marca notoria en el Historial (sql/firma_pendiente.sql)
     };
     if (r.tipo === 'INSPECCION') payload.causa_falla = '';
@@ -1026,8 +1030,8 @@ export const pasarAHistorial = async (r, opciones = {}) => {
       data = [{ id: r.historial_id }];
     } else try { data = await sb(supabaseClient.from(TABLAS.HISTORIAL).insert([payload]).select('id')); }
     catch (err) {
-      if (!/'(art|numero_folio|causa_falla|numero_ot|falta_firma)'|column/i.test(errMsg(err))) throw err;
-      const p = { ...payload }; delete p.art; delete p.numero_folio; delete p.causa_falla; delete p.numero_ot; delete p.falta_firma;
+      if (!/'(art|numero_folio|causa_falla|numero_ot|falta_firma|contrato)'|column/i.test(errMsg(err))) throw err;
+      const p = { ...payload }; delete p.contrato; delete p.art; delete p.numero_folio; delete p.causa_falla; delete p.numero_ot; delete p.falta_firma;
       data = await sb(supabaseClient.from(TABLAS.HISTORIAL).insert([p]).select('id'));
     }
     const cambios = { historial_id: data?.[0]?.id || null, documento_url: url, ...(provisional ? {} : { estado: 'EN_HISTORIAL' }) };

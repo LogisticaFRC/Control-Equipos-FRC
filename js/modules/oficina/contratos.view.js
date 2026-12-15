@@ -8,11 +8,13 @@
 //   · reparación sin OC → $0 "sin OC"
 // Solo usuarios del área Oficina Técnica y Admin general (soloMiembros).
 // =====================================================================
-import { dbLocaciones, dbEquipos, dbIntervenciones } from '../../core/store.js';
-import { mismoAfi, formatDateForDisplay } from '../../core/utils.js';
+import { dbLocaciones, dbEquipos, dbIntervenciones, dbMovimientos } from '../../core/store.js';
+import { mismoAfi, formatDateForDisplay, normalizarFecha } from '../../core/utils.js';
 import { claseMantencion } from '../../core/horometros.js';
 import { locacionesBajo, equiposDeLocacion, nodo } from '../areas/areas.service.js';
-import { listaContratos, contratoDeEquipo, cargarContratos, crearContrato, desactivarContrato, faltaTablaContratos, SQL_CONTRATOS, normContrato } from './contratos.service.js';
+import { listaContratos, contratoDeEquipo, cargarContratos, crearContrato, desactivarContrato, faltaTablaContratos, SQL_CONTRATOS, normContrato, contratoEfectivo, areaIdsDe, esPrincipal, guardarAreasContrato, areasCliente, kContrato } from './contratos.service.js';
+import { avisosVeh, cargarVehiculos } from '../vehiculos/vehiculos.service.js';   // documentos con vencimiento (2026-12-15)
+import { informeActividades } from './contratos-informe.js';   // informe PDF de actividades (2026-12-15)
 import { totalOCMantencion, detalleOCsMantencion } from '../oc/oc.service.js';
 import { costoModelo, cargarConfigCostos, configCostos } from '../costos/costos.service.js';
 
@@ -37,10 +39,16 @@ export const valorRegistro = (r, eq) => {
 export default {
   name: 'ContratosView',
   setup() {
-    onMounted(() => { cargarConfigCostos(); cargarContratos(); });
+    onMounted(() => { cargarConfigCostos(); cargarContratos(); cargarVehiculos().catch(() => {}); });
     const soloMant = ref(true);   // reporte de MANTENCIONES (se puede ver todo lo realizado)
-    const nuevo = ref({ nombre: '', cliente: '' }), verNuevo = ref(false);
-    const crear = async () => { await crearContrato(nuevo.value.nombre, nuevo.value.cliente); nuevo.value = { nombre: '', cliente: '' }; verNuevo.value = false; };
+    const nuevo = ref({ nombre: '', cliente: '', areas: [] }), verNuevo = ref(false);
+    const crear = async () => { await crearContrato(nuevo.value.nombre, nuevo.value.cliente, nuevo.value.areas || []); nuevo.value = { nombre: '', cliente: '', areas: [] }; verNuevo.value = false; };
+    // Áreas que agrupa un contrato manual (ej. GENERADORES Y TORRES = ÁREA ALTA + ÁREA BAJA)
+    const editAreas = ref(null);   // { id, areas: [] }
+    const abrirAreas = (c) => { editAreas.value = { id: c.contratoId, areas: [...(c.areas || [])] }; };
+    const marcarArea = (lista, nombre) => { const i = lista.findIndex(x => kContrato(x) === kContrato(nombre)); if (i >= 0) lista.splice(i, 1); else lista.push(nombre); };
+    const tieneArea = (lista, nombre) => (lista || []).some(x => kContrato(x) === kContrato(nombre));
+    const guardarAreas = async () => { if (await guardarAreasContrato(editAreas.value.id, editAreas.value.areas)) editAreas.value = null; };
     const anio = ref(new Date().getFullYear());
     const mesSel = ref(new Date().getMonth());   // 0-11
     const abierto = ref(null);                  // id del área
@@ -48,27 +56,65 @@ export default {
     const eqDe = (afi) => dbEquipos.value.find(e => mismoAfi(e.afi, afi)) || null;
 
     // Contrato de cada registro: el guardado en la mantención; si no tiene, el de la ubicación ACTUAL del equipo
-    const regsAnio = computed(() => {
+    // 2026-12-15: si lo guardado es un ÁREA que hoy está dentro de un contrato (ej. ÁREA ALTA → GENERADORES Y TORRES) cuenta en ese contrato
+    const regsTodos = computed(() => {
       void configCostos.value;
       return dbIntervenciones.value.filter(r => String(r.fecha || '').startsWith(String(anio.value)))
-        .map(r => { const eq = eqDe(r.afi); const guardado = normContrato(r.contrato); return { r, eq, contrato: guardado || contratoDeEquipo(eq), porUbicacion: !guardado, ...valorRegistro(r, eq) }; })
-        .filter(x => x.contrato && (!soloMant.value || x.tipo.startsWith('Mantención')));
+        .map(r => { const eq = eqDe(r.afi); const guardado = contratoEfectivo(r.contrato); return { r, eq, contrato: guardado || contratoDeEquipo(eq), porUbicacion: !guardado, ...valorRegistro(r, eq) }; })
+        .filter(x => x.contrato);
     });
+    const regsAnio = computed(() => regsTodos.value.filter(x => !soloMant.value || x.tipo.startsWith('Mantención')));
     const contratos = computed(() => {
       const nombres = [...listaContratos.value];
       regsAnio.value.forEach(x => { if (!nombres.some(c => c.nombre === x.contrato)) nombres.push({ nombre: x.contrato, cliente: '', manual: true, huerfano: true }); });
       const out = nombres.map(c => {
         const regs = regsAnio.value.filter(x => x.contrato === c.nombre);
-        const actuales = c.areaId ? locacionesBajo(c.areaId).flatMap(l => equiposDeLocacion(l.id)) : [];
+        const areaIds = areaIdsDe(c);
+        const actuales = areaIds.flatMap(id => locacionesBajo(id)).flatMap(l => equiposDeLocacion(l.id));
         const afis = new Map(); actuales.forEach(e => afis.set(String(e.afi).toUpperCase(), e)); regs.forEach(x => { const k = String(x.r.afi).toUpperCase(); if (!afis.has(k)) afis.set(k, x.eq || { afi: x.r.afi, tipo: '' }); });
         const porMes = MESES.map((_, i) => { const k = `${anio.value}-${String(i + 1).padStart(2, '0')}`; const l = regs.filter(x => mes(x.r) === k); return { n: l.length, total: l.reduce((s2, x) => s2 + x.valor, 0) }; });
         const [empresa, area] = c.manual ? [c.cliente || 'CONTRATO', c.nombre] : c.nombre.split(' › ');
-        return { id: c.nombre, nombre: c.nombre, manual: c.manual, contratoId: c.id, empresa, area: area || c.nombre, equipos: [...afis.values()], regs, porMes, totalAnio: porMes.reduce((s2, m) => s2 + m.total, 0) };
+        const avisos = avisosVeh.value.filter(a => actuales.some(e => mismoAfi(e.afi, a.v.patente)));
+        return { id: c.nombre, nombre: c.nombre, manual: c.manual, contratoId: c.id, areas: c.areas || [], areaIds, empresa, area: area || c.nombre, equipos: [...afis.values()], actuales, avisos, regs,
+          principal: esPrincipal(empresa + ' ' + c.nombre + ' ' + (c.areas || []).join(' ')), porMes, totalAnio: porMes.reduce((s2, m) => s2 + m.total, 0) };
       });
       const q = up(buscar.value);
       return out.filter(c => !q || up(c.nombre + ' ' + c.empresa).includes(q)).sort((a, b) => (b.manual - a.manual) || b.totalAnio - a.totalAnio || a.nombre.localeCompare(b.nombre));
     });
     const actual = computed(() => contratos.value.find(c => c.id === abierto.value) || null);
+    const principales = computed(() => contratos.value.filter(c => c.principal));
+    const otros = computed(() => contratos.value.filter(c => !c.principal));
+    const nAvisos = (c) => ({ rojo: c.avisos.filter(a => a.rojo).length, ambar: c.avisos.filter(a => !a.rojo).length });
+
+    // ---------- MOVIMIENTOS del contrato (entran a sus áreas o salen de ellas) ----------
+    const areaDeLoc = (id) => { let n = nodo(id); while (n && n.tipo !== 'AREA') n = nodo(n.padreId); return n; };
+    const movimientosDe = (c) => {
+      const ids = new Set(c.areaIds.map(String));
+      const nombres = areasCliente.value.filter(a => ids.has(String(a.id))).map(a => up(a.area)).filter(x => x.length > 2);
+      const enTexto = (t) => { const u = up(t); return nombres.some(n => u.includes(n)); };
+      return dbMovimientos.value.map(m => {
+        const a = m.locacionId != null ? areaDeLoc(m.locacionId) : null;
+        const entra = (a && ids.has(String(a.id))) || (!a && enTexto(m.destino)), sale = !entra && enTexto(m.origen);
+        return entra || sale ? { m, fecha: normalizarFecha(m.fecha) || '', sentido: entra ? 'ENTRA' : 'SALE', eq: eqDe(m.afi) } : null;
+      }).filter(Boolean);
+    };
+    const movsActual = computed(() => (actual.value ? movimientosDe(actual.value).filter(x => x.fecha.startsWith(String(anio.value))) : []));
+    const verArea = ref(false);
+
+    // ---------- INFORME PDF DE ACTIVIDADES (puestas en marcha, mantenciones, reparaciones, movimientos, documentos) ----------
+    const periodoInf = ref('MES');   // MES | ANIO
+    const generandoInf = ref(false);
+    const descargarInforme = async () => {
+      const c = actual.value; if (!c) return;
+      const pref = periodoInf.value === 'MES' ? `${anio.value}-${String(mesSel.value + 1).padStart(2, '0')}` : String(anio.value);
+      const regs = regsTodos.value.filter(x => x.contrato === c.nombre && String(x.r.fecha || '').startsWith(pref)).sort((a, b) => String(a.r.fecha).localeCompare(String(b.r.fecha)));
+      const movs = movimientosDe(c).filter(x => x.fecha.startsWith(pref)).sort((a, b) => a.fecha.localeCompare(b.fecha));
+      generandoInf.value = true;
+      try {
+        await informeActividades({ c, regs, movs, periodo: periodoInf.value === 'MES' ? `${MESES[mesSel.value]} ${anio.value}` : `Año ${anio.value}`, ubic: (e) => (nodo(e.locacionId) || {}).nombre || '' });
+      } catch (e) { alert('No se pudo generar el informe: ' + (e && e.message || e)); }
+      finally { generandoInf.value = false; }
+    };
     const filasEquipo = computed(() => {
       const c = actual.value; if (!c) return [];
       return c.equipos.map(e => {
@@ -105,7 +151,7 @@ export default {
     };
     const anios = computed(() => { const a = new Set(dbIntervenciones.value.map(r => Number(String(r.fecha || '').slice(0, 4))).filter(Boolean)); a.add(new Date().getFullYear()); return [...a].sort((x, y) => y - x); });
     const FUENTE = { OC: 'bg-emerald-100 text-emerald-800', ESTIMADO: 'bg-amber-100 text-amber-800', 'SIN OC': 'bg-rose-100 text-rose-700', 'SIN VALOR': 'bg-slate-100 text-slate-500' };
-    return { soloMant, nuevo, verNuevo, crear, desactivarContrato, faltaTablaContratos, SQL_CONTRATOS, descargarMes, generandoPDF, MESES, anio, anios, mesSel, abierto, buscar, contratos, actual, filasEquipo, detalleMes, totMes, resumenMes, fmt$, FUENTE, fFecha: formatDateForDisplay };
+    return { principales, otros, nAvisos, movsActual, verArea, periodoInf, generandoInf, descargarInforme, editAreas, abrirAreas, marcarArea, tieneArea, guardarAreas, areasCliente, soloMant, nuevo, verNuevo, crear, desactivarContrato, faltaTablaContratos, SQL_CONTRATOS, descargarMes, generandoPDF, MESES, anio, anios, mesSel, abierto, buscar, contratos, actual, filasEquipo, detalleMes, totMes, resumenMes, fmt$, FUENTE, fFecha: formatDateForDisplay };
   },
   template: /* html */ `
 <div class="space-y-5">
@@ -126,15 +172,23 @@ export default {
     <label class="block"><span class="font-bold text-slate-600">Nombre del contrato</span><input v-model="nuevo.nombre" class="mt-1 block border rounded-lg px-2 py-1.5 w-56 uppercase" placeholder="Ej. SPOT"></label>
     <label class="block"><span class="font-bold text-slate-600">Cliente (opcional)</span><input v-model="nuevo.cliente" class="mt-1 block border rounded-lg px-2 py-1.5 w-56 uppercase" placeholder="Ej. CODELCO"></label>
     <button @click="crear" :disabled="!nuevo.nombre" class="px-4 py-2 rounded-lg bg-emerald-600 text-white font-bold disabled:opacity-40">Crear</button>
+    <div class="basis-full"><span class="font-bold text-slate-600">Agrupar áreas de clientes (opcional)</span> <span class="text-slate-400">· ej. GENERADORES Y TORRES = ÁREA ALTA + ÁREA BAJA</span>
+      <div class="mt-1 flex flex-wrap gap-1.5"><label v-for="a in areasCliente" :key="a.id" :class="['flex items-center gap-1 border rounded-lg px-2 py-1 cursor-pointer', tieneArea(nuevo.areas, a.nombre) ? 'bg-cyan-50 border-cyan-400 font-bold' : 'bg-white']"><input type="checkbox" :checked="tieneArea(nuevo.areas, a.nombre)" @change="marcarArea(nuevo.areas, a.nombre)" class="accent-cyan-600">{{ a.nombre }}</label></div></div>
     <p class="text-[11px] text-slate-500 basis-full">Los contratos aparecen en el formulario de mantención (campo Contrato). Las áreas de clientes de Áreas y Locaciones ya son contratos.</p>
   </div>
   <!-- CUADROS DE CONTRATOS -->
-  <div v-if="!actual" class="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
-    <button v-for="c in contratos" :key="c.id" @click="abierto = c.id" class="text-left bg-white rounded-2xl border shadow-sm hover:shadow-md hover:border-cyan-400 transition overflow-hidden">
+  <template v-if="!actual">
+  <section v-for="sec in [{ k: 'P', t: 'CODELCO DET · cliente principal', l: principales }, { k: 'O', t: principales.length ? 'Otros contratos' : 'Contratos', l: otros }]" :key="sec.k" v-show="sec.l.length" :class="['rounded-2xl', sec.k === 'P' ? 'bg-gradient-to-br from-amber-50 to-orange-50 border-2 border-amber-300 p-4' : '']">
+    <h3 :class="['font-black uppercase mb-3 flex items-center gap-2', sec.k === 'P' ? 'text-amber-800 text-base' : 'text-slate-600 text-sm']"><i :class="['fa-solid', sec.k === 'P' ? 'fa-star text-amber-500' : 'fa-layer-group text-slate-400']"></i>{{ sec.t }} <span class="text-xs font-bold text-slate-400">({{ sec.l.length }})</span></h3>
+  <div class="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
+    <button v-for="c in sec.l" :key="c.id" @click="abierto = c.id" class="text-left bg-white rounded-2xl border shadow-sm hover:shadow-md hover:border-cyan-400 transition overflow-hidden">
       <div class="bg-slate-900 text-white px-4 py-3 flex items-start gap-2"><div class="flex-1"><div class="text-[10px] uppercase tracking-widest text-cyan-300">{{ c.empresa }}</div><div class="text-lg font-black">{{ c.area }}</div></div>
         <span v-if="c.manual" class="text-[9px] font-bold bg-cyan-500 text-slate-900 rounded px-1.5 py-0.5">CONTRATO</span>
+        <span v-if="nAvisos(c).rojo" class="text-[9px] font-bold bg-rose-500 text-white rounded px-1.5 py-0.5" title="Documentos vencidos de equipos del contrato"><i class="fa-solid fa-bell mr-0.5"></i>{{ nAvisos(c).rojo }}</span>
+        <span v-if="nAvisos(c).ambar" class="text-[9px] font-bold bg-amber-400 text-slate-900 rounded px-1.5 py-0.5" title="Documentos por vencer"><i class="fa-solid fa-bell mr-0.5"></i>{{ nAvisos(c).ambar }}</span>
         <span v-if="c.contratoId" @click.stop="desactivarContrato({ id: c.contratoId, nombre: c.nombre })" class="text-slate-400 hover:text-rose-400 px-1" title="Quitar de la lista"><i class="fa-solid fa-xmark"></i></span></div>
       <div class="p-4 space-y-3">
+        <div v-if="c.areas.length" class="flex flex-wrap gap-1"><span v-for="a in c.areas" :key="a" class="text-[9px] font-bold bg-slate-100 text-slate-600 rounded px-1.5 py-0.5"><i class="fa-solid fa-folder mr-0.5 text-slate-400"></i>{{ a.split(' › ').pop() }}</span></div>
         <div class="flex justify-between text-xs"><span class="text-slate-500"><i class="fa-solid fa-gears mr-1"></i>{{ c.equipos.length }} equipo(s)</span><span class="text-slate-500">{{ c.regs.length }} trabajo(s) en {{ anio }}</span></div>
         <div class="flex items-end gap-1 h-14">
           <div v-for="(m, i) in c.porMes" :key="i" class="flex-1 flex flex-col items-center justify-end h-full" :title="MESES[i] + ': ' + fmt$(m.total) + ' · ' + m.n + ' trabajo(s)'">
@@ -145,8 +199,11 @@ export default {
         <div class="flex justify-between items-baseline border-t pt-2"><span class="text-[10px] uppercase font-bold text-slate-500">Total {{ anio }}</span><span class="text-xl font-black text-slate-800">{{ fmt$(c.totalAnio) }}</span></div>
       </div>
     </button>
-    <p v-if="!contratos.length" class="col-span-full bg-white rounded-2xl border p-8 text-center text-slate-400">No hay contratos: crea empresas y áreas de clientes en Áreas y Locaciones.</p>
+
   </div>
+  </section>
+    <p v-if="!contratos.length" class="bg-white rounded-2xl border p-8 text-center text-slate-400">No hay contratos: crea empresas y áreas de clientes en Áreas y Locaciones.</p>
+  </template>
 
   <!-- DETALLE DE UN CONTRATO -->
   <template v-else>
@@ -156,6 +213,38 @@ export default {
         <div><div class="text-[9px] uppercase text-slate-400">Equipos</div><b class="text-xl">{{ actual.equipos.length }}</b></div>
         <div><div class="text-[9px] uppercase text-slate-400">Trabajos {{ anio }}</div><b class="text-xl">{{ actual.regs.length }}</b></div>
         <div><div class="text-[9px] uppercase text-slate-400">Total {{ anio }}</div><b class="text-xl text-[#35ff69]">{{ fmt$(actual.totalAnio) }}</b></div>
+      </div>
+    </div>
+
+    <!-- 2026-12-15: áreas del contrato · avisos de documentos · informe de actividades · movimientos -->
+    <div class="grid lg:grid-cols-3 gap-4">
+      <div class="bg-white rounded-2xl border shadow-sm p-4 space-y-2 text-xs">
+        <div class="flex items-center gap-2"><h3 class="font-black text-slate-800 uppercase text-sm flex-1"><i class="fa-solid fa-folder-tree text-cyan-600 mr-1"></i>Áreas del contrato</h3>
+          <button v-if="actual.contratoId" @click="abrirAreas(actual)" class="px-2 py-1 rounded-lg border font-bold text-cyan-700 hover:bg-cyan-50"><i class="fa-solid fa-pen mr-1"></i>Editar</button></div>
+        <template v-if="editAreas && editAreas.id === actual.contratoId">
+          <label v-for="a in areasCliente" :key="a.id" class="flex items-center gap-2 py-0.5"><input type="checkbox" :checked="tieneArea(editAreas.areas, a.nombre)" @change="marcarArea(editAreas.areas, a.nombre)" class="accent-cyan-600">{{ a.nombre }}</label>
+          <div class="flex gap-2 pt-1"><button @click="guardarAreas" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-bold">Guardar</button><button @click="editAreas = null" class="px-3 py-1.5 rounded-lg border font-bold">Cancelar</button></div>
+        </template>
+        <template v-else>
+          <div v-if="actual.areaIds.length" class="flex flex-wrap gap-1.5"><span v-for="a in areasCliente.filter(x => actual.areaIds.map(String).includes(String(x.id)))" :key="a.id" class="bg-slate-100 rounded-lg px-2 py-1 font-bold text-slate-700"><i class="fa-solid fa-folder text-slate-400 mr-1"></i>{{ a.nombre }}</span></div>
+          <p v-else class="text-slate-400">{{ actual.contratoId ? 'Sin áreas: aprieta Editar para juntar áreas (ej. ÁREA ALTA + ÁREA BAJA).' : 'Área de cliente de Áreas y Locaciones.' }}</p>
+          <p class="text-[10px] text-slate-400">{{ actual.actuales.length }} equipo(s) hoy en estas áreas.</p>
+        </template>
+      </div>
+      <div class="bg-white rounded-2xl border shadow-sm p-4 space-y-2 text-xs">
+        <h3 class="font-black text-slate-800 uppercase text-sm"><i class="fa-solid fa-bell text-rose-500 mr-1"></i>Avisos de documentos <span v-if="actual.avisos.length" class="ml-1 px-1.5 rounded bg-rose-100 text-rose-700">{{ actual.avisos.length }}</span></h3>
+        <div class="max-h-56 overflow-y-auto divide-y">
+          <div v-for="(a, i) in actual.avisos" :key="i" class="py-1.5 flex items-start gap-2"><i :class="['fa-solid mt-0.5', a.tipo === 'DOC' ? 'fa-file-shield' : 'fa-gauge', a.rojo ? 'text-rose-600' : 'text-amber-500']"></i>
+            <div class="flex-1"><b class="font-mono text-amber-700">{{ a.v.patente }}</b> <b>{{ a.titulo }}</b><div :class="a.rojo ? 'text-rose-600 font-bold' : 'text-amber-700'">{{ a.detalle }}</div></div></div>
+          <p v-if="!actual.avisos.length" class="py-3 text-slate-400"><i class="fa-solid fa-circle-check text-emerald-500 mr-1"></i>Sin documentos vencidos ni por vencer en los equipos del contrato.</p>
+        </div>
+      </div>
+      <div class="bg-slate-900 text-white rounded-2xl shadow-sm p-4 space-y-3 text-xs">
+        <h3 class="font-black uppercase text-sm"><i class="fa-solid fa-file-pdf text-[#35ff69] mr-1"></i>Informe de actividades</h3>
+        <p class="text-slate-300">Puestas en marcha, mantenciones, reparaciones, inspecciones, conexiones, movimientos y avisos de documentos de los equipos del contrato.</p>
+        <div class="flex gap-2"><button v-for="p in [['MES', MESES[mesSel] + ' ' + anio], ['ANIO', 'Año ' + anio]]" :key="p[0]" @click="periodoInf = p[0]" :class="['flex-1 px-2 py-1.5 rounded-lg font-bold border', periodoInf === p[0] ? 'bg-[#35ff69] text-slate-900 border-[#35ff69]' : 'border-slate-600 text-slate-300']">{{ p[1] }}</button></div>
+        <button @click="descargarInforme" :disabled="generandoInf" class="w-full px-3 py-2 rounded-lg bg-[#35ff69] text-slate-900 font-black"><i :class="['fa-solid mr-1', generandoInf ? 'fa-spinner fa-spin' : 'fa-file-arrow-down']"></i>Descargar informe PDF</button>
+        <p class="text-[10px] text-slate-400">El mes se elige tocando la columna del mes en la tabla de abajo.</p>
       </div>
     </div>
 
@@ -202,6 +291,16 @@ export default {
         </tbody>
       </table>
       <p class="text-[10px] text-slate-400">Valor: si el registro tiene OC se usa la OC; si no tiene y es mantención 250 / 500 / 1000 se usa el valor estimado (filtros + aceites del modelo, Costos de Mantención); reparación sin OC = $0. Contrato: el guardado en cada mantención (campo Contrato); si no tiene, el de la ubicación actual del equipo.</p>
+    </div>
+    <div class="bg-white rounded-2xl border shadow-sm p-4 space-y-2 text-xs">
+      <button @click="verArea = !verArea" class="w-full flex items-center gap-2 text-left"><h3 class="font-black text-slate-800 uppercase text-sm flex-1"><i class="fa-solid fa-truck-arrow-right text-cyan-600 mr-1"></i>Movimientos {{ anio }} <span class="text-slate-400">({{ movsActual.length }})</span></h3><i :class="['fa-solid', verArea ? 'fa-chevron-up' : 'fa-chevron-down']"></i></button>
+      <table v-if="verArea" class="w-full">
+        <thead class="bg-slate-100 text-slate-600 text-[10px] uppercase"><tr><th class="p-2 text-left">Fecha</th><th class="p-2 text-left">Equipo</th><th class="p-2">Sentido</th><th class="p-2 text-left">Tipo</th><th class="p-2 text-left">Origen → destino</th><th class="p-2 text-left">Estado</th></tr></thead>
+        <tbody class="divide-y"><tr v-for="(x, i) in movsActual" :key="i"><td class="p-2 font-mono">{{ fFecha(x.fecha) }}</td><td class="p-2"><b class="font-mono text-amber-700">AFI {{ x.m.afi }}</b> <span class="text-slate-500">{{ x.eq ? x.eq.tipo : '' }}</span></td>
+          <td class="p-2 text-center"><span :class="['px-1.5 py-0.5 rounded text-[10px] font-bold', x.sentido === 'ENTRA' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800']">{{ x.sentido }}</span></td>
+          <td class="p-2">{{ x.m.tipo }}</td><td class="p-2 text-slate-600">{{ x.m.origen || '—' }} → <b>{{ x.m.destino || '—' }}</b></td><td class="p-2">{{ x.m.estado }}</td></tr>
+          <tr v-if="!movsActual.length"><td colspan="6" class="p-4 text-center text-slate-400">Sin movimientos de equipos hacia o desde este contrato en {{ anio }}.</td></tr></tbody>
+      </table>
     </div>
   </template>
 </div>`

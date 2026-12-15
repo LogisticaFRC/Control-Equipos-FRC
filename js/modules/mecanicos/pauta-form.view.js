@@ -11,6 +11,7 @@ import { empresaDe, EMPRESA_TALLER } from '../inventario/inventario.mapper.js';
 import { buscarEnCatalogo, listaTiposFiltro } from '../filtros/filtros.service.js';
 import { claveModelo } from '../filtros/filtros.mapper.js';
 import { mismoAfi } from '../../core/utils.js';
+import { listaContratos, contratoDeEquipo, cargarContratos } from '../oficina/contratos.service.js';   // contrato (2026-12-15)
 
 const { computed, ref, watch, onMounted } = Vue;
 const OTRA = '__OTRA__';
@@ -54,6 +55,11 @@ export default {
           <option :value="OTRA">➕ Otra (escribirla)…</option>
         </select>
         <input v-if="otroLugar" v-model="f.lugar" class="inp uppercase mt-2" placeholder="Ubicación"></label>
+      <label class="block"><span class="lbl"><i class="fa-solid fa-file-contract mr-1"></i>Contrato</span>
+        <select v-model="f.contrato" class="inp">
+          <option value="">Automático{{ contratoAuto(f) ? ' · ' + contratoAuto(f) : ' (sin contrato)' }}</option>
+          <option v-for="c in listaContratos" :key="c.nombre" :value="c.nombre">{{ c.nombre }}</option>
+        </select></label>
     </div>
     <div class="bg-white rounded-2xl p-4 shadow-sm space-y-3">
       <div><span class="lbl">Tipo de mantención</span>
@@ -196,7 +202,9 @@ export default {
     onMounted(() => { const faltan = [!dbLocaciones.value.length && 'locaciones', !dbFiltros.value.length && 'filtros'].filter(Boolean); if (faltan.length) cargarDatosDesdeSupabase(faltan).catch(() => {}); });
     const marcarFaltantes = (e) => (pa.value?.items || []).forEach(i => { if (!i.e) i.e = e === 'REV' ? marcaDefecto(i) : e; });   // tareas → Realizado
     const ahora = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
-    return { pa, secciones, av, abierta, tipos, sugerida, frecEquipo, marcarFaltantes, ahora, opcionesItem, marcaDefecto, MODOS_PAUTA, ESTADOS_PAUTA, FRECUENCIAS, MEDICIONES_GEN, ACEITES,
+    cargarContratos().catch(() => {});   // 2026-12-15: contrato de la intervención
+    const contratoAuto = (f) => contratoDeEquipo(dbEquipos.value.find(e => mismoAfi(e.afi, f && f.afi)));
+    return { listaContratos, contratoAuto, pa, secciones, av, abierta, tipos, sugerida, frecEquipo, marcarFaltantes, ahora, opcionesItem, marcaDefecto, MODOS_PAUTA, ESTADOS_PAUTA, FRECUENCIAS, MEDICIONES_GEN, ACEITES,
       OTRA, empresasArriendo, empresasOtras, otraEmpresa, empresaSel, ubicaciones, otroLugar, lugarSel, hojasFoto, subirFotoDoc, subiendoFoto, buscarCodigo, listaTiposFiltro };
   }
 };

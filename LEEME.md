@@ -1646,3 +1646,11 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 - La reparación de una falla se puede enviar SIN "✓ Reparación terminada": queda como AVANCE del día (Historial: "AVANCE (reparación sin terminar)") y la falla sigue abierta, EN PROCESO (azul, botón Continuar). Al día siguiente se vuelve a Reparar/Continuar la misma falla; el formulario muestra los avances anteriores. Con ✓ la falla queda REPARADA.
 - Cada falla muestra días (desde que se abrió hasta que se reparó o hasta hoy) y horas sumadas de sus reports; cada OT Terreno muestra sus días y horas totales. Borrar un avance no reabre la falla.
 - APP_VERSION '2026-12-15 avances diarios de reparacion'.
+
+## 2026-12-15 · Contratos: CODELCO DET aparte, contratos que agrupan áreas, avisos, informe PDF
+- Contratos: sección destacada "CODELCO DET · cliente principal" arriba y "Otros contratos" abajo.
+- Un contrato creado a mano puede juntar áreas (ej. GENERADORES Y TORRES = ÁREA ALTA + ÁREA BAJA): sus equipos, mantenciones (aunque se guardaran con el nombre del área) y movimientos cuentan en el contrato. Editar en el detalle del contrato → Áreas del contrato.
+- Avisos de documentos (vencidos / por vencer) de los equipos del contrato: campana en el cuadro y panel en el detalle.
+- Movimientos del contrato (entran / salen de sus áreas) e Informe PDF de actividades (mes o año): puestas en marcha, mantenciones, reparaciones, inspecciones, movimientos, equipos y avisos (contratos-informe.js).
+- App: campo Contrato en la intervención y en la pauta (Automático = ubicación del equipo); pasa al Historial.
+- Ejecutar sql/contratos_grupos.sql (columna areas de bd_contratos, contrato de bd_mec_intervenciones y crea GENERADORES Y TORRES).
