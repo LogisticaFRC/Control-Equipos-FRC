@@ -14,7 +14,8 @@ import { claseMantencion } from '../../core/horometros.js';
 import { locacionesBajo, equiposDeLocacion, nodo } from '../areas/areas.service.js';
 import { listaContratos, contratoDeEquipo, cargarContratos, crearContrato, desactivarContrato, faltaTablaContratos, SQL_CONTRATOS, normContrato, contratoEfectivo, areaIdsDe, esPrincipal, guardarAreasContrato, areasCliente, kContrato } from './contratos.service.js';
 import { avisosVeh, cargarVehiculos } from '../vehiculos/vehiculos.service.js';   // documentos con vencimiento (2026-12-15)
-import { informeActividades } from './contratos-informe.js';   // informe PDF de actividades (2026-12-15)
+import { informeActividades, categoriaDe, CATEGORIAS } from './contratos-informe.js';
+import { verDocumento, armandoVer } from '../historial/ver-documento.js';   // PDF de cada actividad (2026-12-15)   // informe PDF de actividades (2026-12-15)
 import { totalOCMantencion, detalleOCsMantencion } from '../oc/oc.service.js';
 import { costoModelo, cargarConfigCostos, configCostos } from '../costos/costos.service.js';
 
@@ -63,7 +64,7 @@ export default {
         .map(r => { const eq = eqDe(r.afi); const guardado = contratoEfectivo(r.contrato); return { r, eq, contrato: guardado || contratoDeEquipo(eq), porUbicacion: !guardado, ...valorRegistro(r, eq) }; })
         .filter(x => x.contrato);
     });
-    const regsAnio = computed(() => regsTodos.value.filter(x => !soloMant.value || x.tipo.startsWith('Mantención')));
+    const regsAnio = computed(() => regsTodos.value.filter(x => !(soloMant.value && verValores.value) || x.tipo.startsWith('Mantención')));   // sin valores: todos los trabajos
     const contratos = computed(() => {
       const nombres = [...listaContratos.value];
       regsAnio.value.forEach(x => { if (!nombres.some(c => c.nombre === x.contrato)) nombres.push({ nombre: x.contrato, cliente: '', manual: true, huerfano: true }); });
@@ -100,6 +101,23 @@ export default {
     };
     const movsActual = computed(() => (actual.value ? movimientosDe(actual.value).filter(x => x.fecha.startsWith(String(anio.value))) : []));
     const verArea = ref(false);
+    // 2026-12-15: valores ($) ocultos hasta apretar "Mostrar valores"
+    const verValores = ref(false);
+    const met = (m) => (verValores.value ? m.total : m.n);
+    const altura = (c, m) => { const mx = Math.max(...c.porMes.map(met)); return mx ? Math.max(met(m) ? 6 : 0, 100 * met(m) / mx) : 0; };
+    // ---------- DOCUMENTOS: puestas en marcha e intervenciones del contrato con su PDF ----------
+    const filtroDoc = ref('INT');   // INT (todo menos mantenciones) | PEM | MAN | TODO
+    const FILTROS_DOC = [['INT', 'Puestas en marcha e intervenciones'], ['PEM', 'Solo puestas en marcha'], ['MAN', 'Mantenciones'], ['TODO', 'Todo']];
+    const docsActual = computed(() => {
+      const c = actual.value; if (!c) return [];
+      const pref = periodoInf.value === 'MES' ? `${anio.value}-${String(mesSel.value + 1).padStart(2, '0')}` : String(anio.value);
+      return regsTodos.value.filter(x => x.contrato === c.nombre && String(x.r.fecha || '').startsWith(pref))
+        .map(x => ({ ...x, cat: categoriaDe(x.r) }))
+        .filter(x => filtroDoc.value === 'TODO' || (filtroDoc.value === 'INT' ? x.cat.k !== 'MAN' : x.cat.k === filtroDoc.value))
+        .sort((a, b) => String(b.r.fecha).localeCompare(String(a.r.fecha)));
+    });
+    const tieneDoc = (r) => Boolean(r.linkDrive || r.linkArt || r.linkBloqueo);
+    const tecnicosDe = (r) => [r.mec1, r.mec2, r.mec3, r.mec4].filter(Boolean).join(', ');
 
     // ---------- INFORME PDF DE ACTIVIDADES (puestas en marcha, mantenciones, reparaciones, movimientos, documentos) ----------
     const periodoInf = ref('MES');   // MES | ANIO
@@ -151,7 +169,7 @@ export default {
     };
     const anios = computed(() => { const a = new Set(dbIntervenciones.value.map(r => Number(String(r.fecha || '').slice(0, 4))).filter(Boolean)); a.add(new Date().getFullYear()); return [...a].sort((x, y) => y - x); });
     const FUENTE = { OC: 'bg-emerald-100 text-emerald-800', ESTIMADO: 'bg-amber-100 text-amber-800', 'SIN OC': 'bg-rose-100 text-rose-700', 'SIN VALOR': 'bg-slate-100 text-slate-500' };
-    return { principales, otros, nAvisos, movsActual, verArea, periodoInf, generandoInf, descargarInforme, editAreas, abrirAreas, marcarArea, tieneArea, guardarAreas, areasCliente, soloMant, nuevo, verNuevo, crear, desactivarContrato, faltaTablaContratos, SQL_CONTRATOS, descargarMes, generandoPDF, MESES, anio, anios, mesSel, abierto, buscar, contratos, actual, filasEquipo, detalleMes, totMes, resumenMes, fmt$, FUENTE, fFecha: formatDateForDisplay };
+    return { verValores, met, altura, filtroDoc, FILTROS_DOC, docsActual, tieneDoc, tecnicosDe, verDocumento, armandoVer, principales, otros, nAvisos, movsActual, verArea, periodoInf, generandoInf, descargarInforme, editAreas, abrirAreas, marcarArea, tieneArea, guardarAreas, areasCliente, soloMant, nuevo, verNuevo, crear, desactivarContrato, faltaTablaContratos, SQL_CONTRATOS, descargarMes, generandoPDF, MESES, anio, anios, mesSel, abierto, buscar, contratos, actual, filasEquipo, detalleMes, totMes, resumenMes, fmt$, FUENTE, fFecha: formatDateForDisplay };
   },
   template: /* html */ `
 <div class="space-y-5">
@@ -159,7 +177,8 @@ export default {
     <div><h2 class="text-2xl font-black text-slate-800"><i class="fa-solid fa-file-contract text-cyan-600 mr-2"></i>Contratos</h2>
       <p class="text-xs text-slate-500">Oficina Técnica · lo realizado a los equipos de cada contrato por mes y su valor (OC o estimado).</p></div>
     <div class="flex flex-wrap items-center gap-2 text-xs">
-      <label class="flex items-center gap-1 font-bold text-slate-600 bg-white border rounded-lg px-2 py-1.5"><input type="checkbox" v-model="soloMant" class="accent-cyan-600">Solo mantenciones</label>
+      <button @click="verValores = !verValores" :class="['px-3 py-1.5 rounded-lg font-bold border', verValores ? 'bg-amber-100 border-amber-300 text-amber-800' : 'bg-white text-slate-600']"><i :class="['fa-solid mr-1', verValores ? 'fa-eye-slash' : 'fa-sack-dollar']"></i>{{ verValores ? 'Ocultar valores' : 'Mostrar valores' }}</button>
+      <label v-if="verValores" class="flex items-center gap-1 font-bold text-slate-600 bg-white border rounded-lg px-2 py-1.5"><input type="checkbox" v-model="soloMant" class="accent-cyan-600">Solo mantenciones</label>
       <input v-if="!actual" v-model="buscar" class="border rounded-lg px-2 py-1.5 w-56" placeholder="Buscar contrato…">
       <button v-if="!actual" @click="verNuevo = !verNuevo" class="px-3 py-1.5 rounded-lg bg-cyan-600 text-white font-bold"><i class="fa-solid fa-plus mr-1"></i>Nuevo contrato</button>
       <label class="font-bold text-slate-600">Año <select v-model.number="anio" class="border rounded-lg px-2 py-1.5 font-bold"><option v-for="a in anios" :key="a" :value="a">{{ a }}</option></select></label>
@@ -191,12 +210,12 @@ export default {
         <div v-if="c.areas.length" class="flex flex-wrap gap-1"><span v-for="a in c.areas" :key="a" class="text-[9px] font-bold bg-slate-100 text-slate-600 rounded px-1.5 py-0.5"><i class="fa-solid fa-folder mr-0.5 text-slate-400"></i>{{ a.split(' › ').pop() }}</span></div>
         <div class="flex justify-between text-xs"><span class="text-slate-500"><i class="fa-solid fa-gears mr-1"></i>{{ c.equipos.length }} equipo(s)</span><span class="text-slate-500">{{ c.regs.length }} trabajo(s) en {{ anio }}</span></div>
         <div class="flex items-end gap-1 h-14">
-          <div v-for="(m, i) in c.porMes" :key="i" class="flex-1 flex flex-col items-center justify-end h-full" :title="MESES[i] + ': ' + fmt$(m.total) + ' · ' + m.n + ' trabajo(s)'">
-            <div class="w-full rounded-t bg-cyan-500" :style="{ height: (c.totalAnio ? Math.max(m.total ? 6 : 0, 100 * m.total / Math.max(...c.porMes.map(x => x.total))) : 0) + '%' }"></div>
+          <div v-for="(m, i) in c.porMes" :key="i" class="flex-1 flex flex-col items-center justify-end h-full" :title="MESES[i] + ': ' + (verValores ? fmt$(m.total) + ' · ' : '') + m.n + ' trabajo(s)'">
+            <div class="w-full rounded-t bg-cyan-500" :style="{ height: altura(c, m) + '%' }"></div>
             <span class="text-[8px] text-slate-400 mt-0.5">{{ MESES[i][0] }}</span>
           </div>
         </div>
-        <div class="flex justify-between items-baseline border-t pt-2"><span class="text-[10px] uppercase font-bold text-slate-500">Total {{ anio }}</span><span class="text-xl font-black text-slate-800">{{ fmt$(c.totalAnio) }}</span></div>
+        <div class="flex justify-between items-baseline border-t pt-2"><span class="text-[10px] uppercase font-bold text-slate-500">{{ verValores ? 'Total' : 'Trabajos' }} {{ anio }}</span><span class="text-xl font-black text-slate-800">{{ verValores ? fmt$(c.totalAnio) : c.regs.length }}</span></div>
       </div>
     </button>
 
@@ -212,7 +231,7 @@ export default {
       <div class="ml-auto flex gap-3 text-center">
         <div><div class="text-[9px] uppercase text-slate-400">Equipos</div><b class="text-xl">{{ actual.equipos.length }}</b></div>
         <div><div class="text-[9px] uppercase text-slate-400">Trabajos {{ anio }}</div><b class="text-xl">{{ actual.regs.length }}</b></div>
-        <div><div class="text-[9px] uppercase text-slate-400">Total {{ anio }}</div><b class="text-xl text-[#35ff69]">{{ fmt$(actual.totalAnio) }}</b></div>
+        <div v-if="verValores"><div class="text-[9px] uppercase text-slate-400">Total {{ anio }}</div><b class="text-xl text-[#35ff69]">{{ fmt$(actual.totalAnio) }}</b></div>
       </div>
     </div>
 
@@ -255,18 +274,41 @@ export default {
           <tr v-for="f in filasEquipo" :key="f.e.afi" class="hover:bg-slate-50">
             <td class="p-2 sticky left-0 bg-white"><b class="font-mono text-amber-700">AFI {{ f.e.afi }}</b> <span class="text-slate-500">{{ f.e.tipo }} {{ f.e.marca }} {{ f.e.modelo }}</span><div class="text-[10px] text-slate-400">{{ f.ubic }}</div></td>
             <td v-for="(m, i) in f.meses" :key="i" @click="mesSel = i" :class="['p-2 text-center cursor-pointer', mesSel === i ? 'bg-cyan-50' : '']">
-              <template v-if="m.n"><div class="font-mono font-bold">{{ fmt$(m.total) }}</div><div class="text-[9px] text-slate-400">{{ m.n }} trab.<i v-if="m.est" class="fa-solid fa-calculator text-amber-500 ml-1" title="Incluye valor estimado"></i><i v-if="m.sinoc" class="fa-solid fa-circle-exclamation text-rose-500 ml-1" title="Hay reparaciones sin OC"></i></div></template>
+              <template v-if="m.n"><div v-if="verValores" class="font-mono font-bold">{{ fmt$(m.total) }}</div><div :class="verValores ? 'text-[9px] text-slate-400' : 'font-bold'">{{ m.n }} trab.<i v-if="verValores && m.est" class="fa-solid fa-calculator text-amber-500 ml-1" title="Incluye valor estimado"></i><i v-if="verValores && m.sinoc" class="fa-solid fa-circle-exclamation text-rose-500 ml-1" title="Hay reparaciones sin OC"></i></div></template>
               <span v-else class="text-slate-200">·</span>
             </td>
-            <td class="p-2 text-right font-mono font-black">{{ fmt$(f.total) }}</td>
+            <td class="p-2 text-right font-mono font-black">{{ verValores ? fmt$(f.total) : f.n }}</td>
           </tr>
           <tr v-if="!filasEquipo.length"><td :colspan="14" class="p-6 text-center text-slate-400">Este contrato no tiene equipos en sus locaciones.</td></tr>
         </tbody>
-        <tfoot class="bg-slate-900 text-white font-bold"><tr><td class="p-2 sticky left-0 bg-slate-900 uppercase">Total contrato</td><td v-for="(m, i) in actual.porMes" :key="i" :class="['p-2 text-center font-mono', mesSel === i ? 'text-[#35ff69]' : '']">{{ m.total ? fmt$(m.total) : '—' }}</td><td class="p-2 text-right font-mono text-[#35ff69]">{{ fmt$(actual.totalAnio) }}</td></tr></tfoot>
+        <tfoot class="bg-slate-900 text-white font-bold"><tr><td class="p-2 sticky left-0 bg-slate-900 uppercase">Total contrato</td><td v-for="(m, i) in actual.porMes" :key="i" :class="['p-2 text-center font-mono', mesSel === i ? 'text-[#35ff69]' : '']">{{ verValores ? (m.total ? fmt$(m.total) : '—') : (m.n || '—') }}</td><td class="p-2 text-right font-mono text-[#35ff69]">{{ verValores ? fmt$(actual.totalAnio) : actual.regs.length }}</td></tr></tfoot>
       </table>
     </div>
 
-    <div class="bg-white rounded-2xl border shadow-sm p-4 space-y-3">
+    <!-- 2026-12-15: DOCUMENTOS · puestas en marcha e intervenciones del contrato con su PDF -->
+    <div class="bg-white rounded-2xl border shadow-sm p-4 space-y-3 text-xs">
+      <div class="flex flex-wrap items-center gap-2">
+        <h3 class="font-black text-slate-800 uppercase text-sm"><i class="fa-solid fa-folder-open text-cyan-600 mr-1"></i>Documentos · {{ periodoInf === 'MES' ? MESES[mesSel] + ' ' + anio : 'Año ' + anio }} <span class="text-slate-400">({{ docsActual.length }})</span></h3>
+        <div class="flex gap-1 ml-auto"><button v-for="p in [['MES', MESES[mesSel]], ['ANIO', 'Año ' + anio]]" :key="p[0]" @click="periodoInf = p[0]" :class="['px-2 py-1 rounded-lg font-bold border', periodoInf === p[0] ? 'bg-slate-900 text-white border-slate-900' : 'text-slate-600']">{{ p[1] }}</button></div>
+      </div>
+      <div class="flex flex-wrap gap-1.5"><button v-for="f in FILTROS_DOC" :key="f[0]" @click="filtroDoc = f[0]" :class="['px-2.5 py-1 rounded-full font-bold border', filtroDoc === f[0] ? 'bg-cyan-600 text-white border-cyan-600' : 'bg-white text-slate-600']">{{ f[1] }}</button></div>
+      <table class="w-full">
+        <thead class="bg-slate-100 text-slate-600 text-[10px] uppercase"><tr><th class="p-2 text-left">Fecha</th><th class="p-2 text-left">Equipo</th><th class="p-2 text-left">Actividad</th><th class="p-2 text-left">Detalle</th><th class="p-2 text-left">Técnicos</th><th class="p-2 text-center">Documento</th></tr></thead>
+        <tbody class="divide-y">
+          <tr v-for="x in docsActual" :key="x.r.id" class="align-top hover:bg-slate-50">
+            <td class="p-2 font-mono whitespace-nowrap">{{ fFecha(x.r.fecha) }}</td>
+            <td class="p-2 whitespace-nowrap"><b class="font-mono text-amber-700">AFI {{ x.r.afi }}</b> <span class="text-slate-500">{{ x.eq ? x.eq.tipo : x.r.equipo }}</span></td>
+            <td class="p-2"><span class="px-1.5 py-0.5 rounded text-[10px] font-bold text-white whitespace-nowrap" :style="{ background: x.cat.c }">{{ x.cat.t }}</span><div class="text-[10px] text-slate-500 mt-0.5">{{ x.r.causa }}{{ x.r.tipoMant && x.r.tipoMant !== x.r.causa ? ' · ' + x.r.tipoMant : '' }}</div></td>
+            <td class="p-2 text-slate-600 max-w-md">{{ x.r.causaDetallada || x.r.descripcion }}</td>
+            <td class="p-2 text-slate-600">{{ tecnicosDe(x.r) }}</td>
+            <td class="p-2 text-center"><button v-if="tieneDoc(x.r)" @click="verDocumento(x.r)" :disabled="armandoVer === x.r.id" class="px-2.5 py-1 rounded-lg bg-rose-600 text-white font-bold whitespace-nowrap"><i :class="['fa-solid mr-1', armandoVer === x.r.id ? 'fa-spinner fa-spin' : 'fa-file-pdf']"></i>Ver PDF</button><span v-else class="text-[10px] text-slate-400">sin documento</span></td>
+          </tr>
+          <tr v-if="!docsActual.length"><td colspan="6" class="p-6 text-center text-slate-400">Sin documentos de este tipo en el periodo.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div v-if="verValores" class="bg-white rounded-2xl border shadow-sm p-4 space-y-3">
       <div class="flex flex-wrap items-center gap-3">
         <h3 class="font-black text-slate-800 uppercase text-sm"><i class="fa-solid fa-calendar-days text-cyan-600 mr-1"></i>{{ soloMant ? 'Mantenciones' : 'Realizado' }} en {{ MESES[mesSel] }} {{ anio }}</h3>
         <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-xs font-bold">Con OC {{ fmt$(resumenMes.oc) }}</span>

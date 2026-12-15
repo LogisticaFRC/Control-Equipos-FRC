@@ -1654,3 +1654,8 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 - Movimientos del contrato (entran / salen de sus áreas) e Informe PDF de actividades (mes o año): puestas en marcha, mantenciones, reparaciones, inspecciones, movimientos, equipos y avisos (contratos-informe.js).
 - App: campo Contrato en la intervención y en la pauta (Automático = ubicación del equipo); pasa al Historial.
 - Ejecutar sql/contratos_grupos.sql (columna areas de bd_contratos, contrato de bd_mec_intervenciones y crea GENERADORES Y TORRES).
+
+## 2026-12-15 · Contratos: valores ocultos, documentos con PDF, informe centrado
+- Los valores ($, OC, estimados y PDF del mes) quedan detrás del botón "Mostrar valores"; sin valores la tabla muestra cantidad de trabajos.
+- Nuevo panel Documentos del contrato: puestas en marcha e intervenciones (filtros: solo puestas en marcha, mantenciones, todo) del mes o del año con botón "Ver PDF" (report + ART + bloqueo, ver-documento.js).
+- Informe de actividades: contenido centrado (títulos, tablas, resumen).
