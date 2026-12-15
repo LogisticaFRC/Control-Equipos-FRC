@@ -1659,3 +1659,6 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 - Los valores ($, OC, estimados y PDF del mes) quedan detrás del botón "Mostrar valores"; sin valores la tabla muestra cantidad de trabajos.
 - Nuevo panel Documentos del contrato: puestas en marcha e intervenciones (filtros: solo puestas en marcha, mantenciones, todo) del mes o del año con botón "Ver PDF" (report + ART + bloqueo, ver-documento.js).
 - Informe de actividades: contenido centrado (títulos, tablas, resumen).
+
+## 2026-12-15 · Programas: exportar Excel para quien tiene acceso al módulo
+- El botón de exportar Excel del programa (reparación y mantención) ya no es solo de Admin general: lo ve todo usuario con acceso al módulo de Programas. Las demás exportaciones siguen solo para Admin general.
