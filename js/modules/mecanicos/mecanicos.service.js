@@ -543,7 +543,7 @@ const faltantesBase = (f) => {
       if (!f.terminado) x.push('Marcar ✓ terminado');
       return x;
     }
-    if (f.modo === 'REPARACION' && !f.terminado) x.push('Marcar ✓ terminado');
+    // 2026-12-15: la REPARACIÓN se puede enviar sin ✓ terminado = AVANCE del día (la falla sigue abierta, EN PROCESO)
     if (f.uso_art && (f.art_fotos || []).filter(Boolean).length < 2) x.push('Fotos de las 2 hojas del ART');
     if (f.bloqueo && !f.bloqueo_foto) x.push('Foto del registro de bloqueo');
   }
@@ -648,7 +648,7 @@ export const aplicarPendientesLocales = async () => {
             estado: 'PENDIENTE', reportado_por: (d.mecanicos || [])[0]?.nombre || d._usuario || '', created_at: new Date(d._creado || Date.now()).toISOString(), _provisorio: true });
         });
       }
-      if (d.modo === 'REPARACION' && d.falla_id) {
+      if (d.modo === 'REPARACION' && d.falla_id && d.terminado) {   // un avance (sin ✓) no la repara
         const h = problemas.find(x => String(x.id) === String(d.falla_id));
         if (h && h.estado !== 'REPARADO') Object.assign(h, { estado: 'REPARADO', reparado_por: (d.mecanicos || [])[0]?.nombre || '', reparado_at: new Date(d._creado || Date.now()).toISOString(), _reparadoSinSenal: true });
       }
@@ -721,7 +721,8 @@ const procesarIntervencion = async (f, { ui = true, alInsertar = null } = {}) =>
       catch (err) { console.warn('[Mecánicos] No se pudo dejar fuera de servicio:', errMsg(err)); }
     } catch (err) { avisar((/intervencion_id|tipo_intervencion|reparacion_id|null value|column|schema cache/i.test(errMsg(err)) ? SQL_FALLAS + '\n\n' : '') + 'El report se envió, pero las fallas no quedaron en el equipo: ' + errMsg(err)); }
   }
-  if (reg && f.modo === 'REPARACION' && f.falla_id && (!ui || fallaPorId(f.falla_id)?.estado !== 'REPARADO')) {   // sin señal la falla ya se ve reparada en el equipo
+  if (reg && f.modo === 'REPARACION' && f.falla_id && !f.terminado) avisoFallas = ' Avance del día registrado: la falla sigue abierta (EN PROCESO). Mañana sigue con Reparar en la misma falla.';
+  if (reg && f.modo === 'REPARACION' && f.falla_id && f.terminado && (!ui || fallaPorId(f.falla_id)?.estado !== 'REPARADO')) {   // sin señal la falla ya se ve reparada en el equipo
     try {
       const d = await marcarFallaReparada(f.falla_id, reg); avisoFallas = ' La falla quedó reparada en el equipo.';
       if (d) { dispLocal(reg.afi, d); avisoFallas += ` OT Terreno completa: el equipo volvió a "${d}".`; }
@@ -1001,7 +1002,7 @@ export const pasarAHistorial = async (r, opciones = {}) => {
       hora_total: r.duracion_min != null ? String(Math.round(r.duracion_min / 6) / 10) : String(calcularRestaHoras(r.hora_inicio, r.hora_termino) || ''),
       causa_intervencion: r.modo === 'INSPECCION' ? `OT TERRENO (${(r.fallas || []).length})` : (r.tipo === 'ELECTRICA' ? (r.causa_falla || r.causa_intervencion) : r.causa_intervencion) || '', descripcion: [r.modo === 'INSPECCION' ? 'OBSERVACIÓN: ' + (r.descripcion || '') : (r.descripcion || ''),
         ...(r.modo === 'INSPECCION' ? (r.fallas || []).map(i => `Falla ${i.n}: ${i.sistema ? i.sistema + ' · ' : ''}${i.descripcion}`) : []),
-        r.modo === 'REPARACION' && r.falla_texto ? 'Falla reparada: ' + r.falla_texto + (r.levantamiento_id ? ` (OT Terreno N° ${r.ot_fallas_folio || r.levantamiento_id})` : '') : '',
+        r.modo === 'REPARACION' && r.falla_texto ? (r.terminado === false ? 'AVANCE (reparación sin terminar): ' : 'Falla reparada: ') + r.falla_texto + (r.levantamiento_id ? ` (OT Terreno N° ${r.ot_fallas_folio || r.levantamiento_id})` : '') : '',
         r.fecha_termino && r.fecha_termino !== r.fecha ? `Término: ${r.fecha_termino} ${r.hora_termino || ''}` : '', ...extras].filter(Boolean).join('\n'),
       interferencia: r.interferencia || '', empresa: r.usuario_arriendo || '', link: url,
       art: r.uso_art ? 'SI' : 'NO', numero_folio: `APP-${r.id}`,
@@ -1088,7 +1089,7 @@ export const rechazarReg = async (r) => {
 export const eliminarReg = async (r) => {
   if (!esSupervisorMec.value) return;
   if (r.modo === 'INSPECCION') return borrarLevantamiento(r);
-  const conFalla = r.modo === 'REPARACION' && r.falla_id;
+  const conFalla = r.modo === 'REPARACION' && r.falla_id && r.terminado !== false;   // borrar un avance no reabre nada
   if (!confirm(`¿Eliminar la intervención N° ${r.id} (AFI ${r.afi})?${conFalla ? '\nLa falla que cerraba vuelve a quedar ABIERTA en su OT Terreno.' : ''} No borra el registro del Historial si ya pasó.`)) return;
   try {
     await sb(supabaseClient.from(TABLA_MEC).delete().eq('id', r.id));
@@ -1163,11 +1164,30 @@ export const levantamientoDe = (r) => {
 export const fallasDeLevantamiento = (r) => (r && r.modo === 'INSPECCION' ? (r.fallas || []).map(i => {
   const h = i.id ? fallaPorId(i.id) : null;
   const reps = dbMec.value.filter(x => x.modo === 'REPARACION' && i.id && (String(x.falla_id) === String(i.id) || (h && h.reparado_int_id && String(x.id) === String(h.reparado_int_id)))).sort((a, b) => a.id - b.id);
-  const estado = h ? h.estado : (reps.length ? 'REPARADO' : 'PENDIENTE');
-  return { ...i, estado, reparaciones: reps, reparado_por: h?.reparado_por || '', reparado_at: h?.reparado_at || '' };
+  const estado = h ? h.estado : (reps.some(x => x.terminado !== false) ? 'REPARADO' : 'PENDIENTE');
+  // 2026-12-15: AVANCES (reports sin ✓ terminado), horas sumadas y días de la falla (desde que se abrió hasta que se reparó, o hasta hoy)
+  const avances = reps.filter(x => x.terminado === false);
+  const min = reps.reduce((t, x) => t + (Number(x.duracion_min) || 0), 0);
+  const desde = normalizarFecha(r.fecha_falla || r.fecha) || '';
+  const ultima = reps.length ? normalizarFecha(reps[reps.length - 1].fecha_termino || reps[reps.length - 1].fecha) : '';
+  const hasta = estado === 'REPARADO' ? (String(h?.reparado_at || '').slice(0, 10) || ultima || hoyISO()) : hoyISO();
+  const dias = desde && hasta ? Math.max(0, Math.round((new Date(hasta + 'T12:00:00') - new Date(desde + 'T12:00:00')) / 864e5)) : null;
+  return { ...i, estado, reparaciones: reps, avances, enProceso: estado !== 'REPARADO' && avances.length > 0, minutos: min, dias,
+    reparado_por: h?.reparado_por || '', reparado_at: h?.reparado_at || '' };
 }) : []);
-/** "2/3" reparadas de un levantamiento. */
-export const avanceLevantamiento = (r) => { const l = fallasDeLevantamiento(r); return { total: l.length, listas: l.filter(x => x.estado === 'REPARADO').length }; };
+/** Avances (reports del día sin terminar) de una falla, del más antiguo al más nuevo. */
+export const avancesDeFalla = (fallaId) => (fallaId == null ? [] : dbMec.value.filter(x => x.modo === 'REPARACION' && String(x.falla_id) === String(fallaId) && x.terminado === false).sort((a, b) => a.id - b.id));
+export const textoHoras = (min) => (min ? (Math.round(min / 6) / 10).toLocaleString('es-CL') + ' h' : '0 h');
+export const textoDias = (d) => (d == null ? '' : d === 0 ? 'mismo día' : d === 1 ? '1 día' : d + ' días');
+/** "2/3" reparadas de un levantamiento (+ horas y días de la OT Terreno). */
+export const avanceLevantamiento = (r) => {
+  const l = fallasDeLevantamiento(r);
+  const listas = l.filter(x => x.estado === 'REPARADO').length;
+  const desde = normalizarFecha(r.fecha_falla || r.fecha) || '';
+  const fin = listas === l.length && l.length ? l.map(x => String(x.reparado_at || '').slice(0, 10)).filter(Boolean).sort().pop() || hoyISO() : hoyISO();
+  const dias = desde ? Math.max(0, Math.round((new Date(fin + 'T12:00:00') - new Date(desde + 'T12:00:00')) / 864e5)) : null;
+  return { total: l.length, listas, enProceso: l.filter(x => x.enProceso).length, minutos: l.reduce((t, x) => t + x.minutos, 0), dias };
+};
 
 // ---------- DISPONIBILIDAD Y BORRADO DE LEVANTAMIENTOS (2026-11-18) ----------
 /** Cambia la disponibilidad del equipo en memoria (la base ya la cambió la función del servidor). */

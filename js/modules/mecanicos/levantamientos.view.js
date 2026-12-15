@@ -29,7 +29,8 @@ export default {
       <span class="flex-1 min-w-0"><b class="block text-sm">{{ taller ? 'Levantamiento' : 'OT Terreno' }} N° {{ S.folioOF(l.r) }} · {{ formatDateForDisplay(l.r.fecha) }}</b>
         <span class="text-[11px] text-slate-600">{{ l.r.hora_falla || l.r.fecha_falla ? 'Falla ' + [formatDateForDisplay(l.r.fecha_falla || l.r.fecha), l.r.hora_falla].filter(Boolean).join(' ') + ' · ' : '' }}{{ (l.r.mecanicos || [])[0]?.nombre || l.r.creado_por }}</span>
         <span v-if="l.r.disp_anterior" class="block text-[10px] font-bold text-rose-700"><i class="fa-solid fa-ban mr-0.5"></i>Equipo fuera de servicio hasta reparar todo</span></span>
-      <span class="text-xs font-black text-amber-800 whitespace-nowrap">{{ l.av.listas }}/{{ l.av.total }}</span>
+      <span class="text-right whitespace-nowrap"><span class="block text-xs font-black text-amber-800">{{ l.av.listas }}/{{ l.av.total }}</span>
+        <span class="block text-[10px] text-slate-500" :title="'Días desde que se abrió · horas trabajadas en sus reports'">{{ S.textoDias(l.av.dias) }} · {{ S.textoHoras(l.av.minutos) }}</span></span>
       <i :class="['fa-solid fa-chevron-down text-slate-400 transition', abrir[l.r.id] ? 'rotate-180' : '']"></i>
     </button>
     <div v-if="abrir[l.r.id]" class="divide-y">
@@ -38,7 +39,7 @@ export default {
       </div>
       <p v-if="l.r.descripcion" class="px-3 py-2 text-xs text-slate-600 italic bg-white"><i class="fa-solid fa-eye mr-1"></i>{{ l.r.descripcion }}</p>
       <div v-for="i in l.items" :key="i.n" class="px-3 py-2.5 flex items-start gap-3 bg-white">
-        <span :class="['w-7 h-7 rounded-full text-white font-black text-sm flex items-center justify-center shrink-0', i.estado === 'REPARADO' ? 'bg-emerald-600' : 'bg-amber-500']">{{ i.n }}</span>
+        <span :class="['w-7 h-7 rounded-full text-white font-black text-sm flex items-center justify-center shrink-0', i.estado === 'REPARADO' ? 'bg-emerald-600' : i.enProceso ? 'bg-sky-600' : 'bg-amber-500']">{{ i.n }}</span>
         <div class="flex-1 min-w-0">
           <p :class="['font-bold text-sm leading-snug', i.estado === 'REPARADO' ? 'text-slate-400 line-through' : '']">{{ i.descripcion }}</p>
           <p v-if="i.necesita_repuesto" class="text-[11px] text-amber-800 font-semibold"><i class="fa-solid fa-gear mr-1"></i>{{ i.cantidad ? i.cantidad + ' x ' : '' }}{{ i.repuesto }}<span v-if="i.codigo_repuesto" class="font-mono"> · cód. {{ i.codigo_repuesto }}</span></p>
@@ -46,13 +47,16 @@ export default {
           <div v-if="(i.fotos || []).length" class="flex gap-1 my-1"><a v-for="u in i.fotos" :key="u" :href="u" target="_blank" rel="noopener"><img :src="u" class="w-10 h-10 rounded object-cover border" alt=""></a></div>
           <p class="text-[11px] text-slate-500">{{ i.sistema }}<template v-if="i.estado === 'AGREGADO'"> · <b class="text-sky-700">en OT</b></template>
             <template v-if="i.estado === 'REPARADO'"><b class="text-emerald-700">Reparada</b>{{ i.reparado_por ? ' por ' + i.reparado_por : '' }}<template v-for="x in i.reparaciones" :key="x.id"> · report N° {{ x.id }}</template></template></p>
+          <!-- 2026-12-15: EN PROCESO (avances diarios sin terminar) · días y horas de la falla -->
+          <p v-if="i.enProceso" class="text-[11px] font-bold text-sky-700" :data-lev="'en-proceso-' + i.id"><i class="fa-solid fa-spinner mr-0.5"></i>EN PROCESO · {{ i.avances.length }} avance(s) · {{ S.textoHoras(i.minutos) }}</p>
+          <p v-if="i.reparaciones.length || i.estado === 'REPARADO'" class="text-[10px] text-slate-400">{{ S.textoDias(i.dias) }} · {{ S.textoHoras(i.minutos) }} trabajadas</p>
         </div>
         <div v-if="i.id && ['PENDIENTE', 'AGREGADO'].includes(i.estado)" class="flex flex-col gap-1 shrink-0">
           <template v-if="esMant(i, l)">
             <button @click="reparar(i, 'MANTENCION', l)" class="px-2.5 py-1.5 rounded-lg bg-lime-600 text-white text-xs font-extrabold" :data-lev="'pauta-' + i.id"><i class="fa-solid fa-oil-can mr-1"></i>Pauta</button>
             <button @click="reparar(i, 'MECANICA', l)" class="px-2 py-1 rounded-lg border text-[10px] font-bold text-slate-500" :data-lev="'reparar-' + i.id">Intervención</button>
           </template>
-          <button v-else @click="reparar(i, 'MECANICA', l)" class="px-2.5 py-1.5 rounded-lg bg-amber-500 text-white text-xs font-extrabold" :data-lev="'reparar-' + i.id"><i class="fa-solid fa-wrench mr-1"></i>Reparar</button>
+          <button v-else @click="reparar(i, 'MECANICA', l)" :class="['px-2.5 py-1.5 rounded-lg text-white text-xs font-extrabold', i.enProceso ? 'bg-sky-600' : 'bg-amber-500']" :data-lev="'reparar-' + i.id"><i :class="['fa-solid mr-1', i.enProceso ? 'fa-forward' : 'fa-wrench']"></i>{{ i.enProceso ? 'Continuar' : 'Reparar' }}</button>
         </div>
       </div>
     </div>
@@ -79,7 +83,7 @@ export default {
     <summary class="text-xs font-bold text-emerald-700 cursor-pointer py-1"><i class="fa-solid fa-folder-closed mr-1"></i>{{ taller ? 'Levantamientos completos' : 'OT Terreno completas' }} ({{ completos.length }})</summary>
     <div v-for="l in completos" :key="l.r.id" class="py-1.5 border-b last:border-0 text-xs flex items-center gap-2">
       <i class="fa-solid fa-circle-check text-emerald-600"></i>
-      <span class="flex-1">N° {{ S.folioOF(l.r) }} · {{ formatDateForDisplay(l.r.fecha) }} · {{ l.av.total }} falla{{ l.av.total === 1 ? '' : 's' }} reparada{{ l.av.total === 1 ? '' : 's' }}</span>
+      <span class="flex-1">N° {{ S.folioOF(l.r) }} · {{ formatDateForDisplay(l.r.fecha) }} · {{ l.av.total }} falla{{ l.av.total === 1 ? '' : 's' }} reparada{{ l.av.total === 1 ? '' : 's' }} · {{ S.textoDias(l.av.dias) }} · {{ S.textoHoras(l.av.minutos) }}</span>
     </div>
   </details>
 </div>`,

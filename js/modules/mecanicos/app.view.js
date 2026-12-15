@@ -406,9 +406,18 @@ export default {
           <p class="text-[11px] text-amber-800 bg-amber-50 rounded-lg p-2"><i class="fa-solid fa-circle-info mr-1"></i>Al enviar queda en el Historial del equipo marcado <b>FALTA FIRMA</b> hasta que el supervisor firme.</p>
           </template>
         </div>
+        <!-- 2026-12-15: AVANCES anteriores de esta misma falla (reports de días anteriores sin terminar) -->
+        <div v-if="f.modo === 'REPARACION' && f.falla_id && S.avancesDeFalla(f.falla_id).length" class="rounded-2xl border-2 border-sky-200 bg-sky-50 p-3 space-y-1" data-int="avances">
+          <b class="text-sm text-sky-900"><i class="fa-solid fa-clock-rotate-left mr-1"></i>Avances anteriores de esta falla ({{ S.avancesDeFalla(f.falla_id).length }})</b>
+          <div v-for="a in S.avancesDeFalla(f.falla_id)" :key="a.id" class="text-xs text-sky-900 bg-white rounded-lg px-2 py-1.5 border border-sky-100">
+            <b>{{ formatDateForDisplay(a.fecha) }}</b> · {{ a.hora_inicio || '' }}–{{ a.hora_termino || '' }} · {{ S.textoHoras(a.duracion_min) }} · {{ (a.mecanicos || []).map(m => m.nombre).filter(Boolean).join(', ') || a.creado_por || '' }}
+            <span v-if="a.descripcion" class="block text-slate-600 line-clamp-2">{{ a.descripcion }}</span></div>
+          <p class="text-[11px] text-sky-800">Total: {{ S.textoHoras(S.avancesDeFalla(f.falla_id).reduce((t, a) => t + (Number(a.duracion_min) || 0), 0)) }} en {{ S.avancesDeFalla(f.falla_id).length }} día(s) antes de hoy.</p>
+        </div>
         <label v-if="f.modo === 'REPARACION'" :class="['flex items-start gap-3 rounded-2xl p-4 border-2 cursor-pointer', f.terminado ? 'bg-emerald-50 border-emerald-500' : 'bg-white border-slate-300']" data-int="terminado">
           <input type="checkbox" v-model="f.terminado" class="w-7 h-7 mt-0.5 accent-emerald-600 shrink-0">
           <span><b class="block text-base">✓ {{ f.modo === 'INSPECCION' ? 'OT Terreno terminada' : 'Reparación terminada' }}</b>
+            <span v-if="f.modo === 'REPARACION' && f.falla_id && !f.terminado" class="block text-xs font-bold text-sky-700 mb-0.5"><i class="fa-solid fa-circle-info mr-0.5"></i>¿No terminaste hoy? Envía SIN marcar: queda como AVANCE del día y la falla sigue abierta para continuar mañana.</span>
             <span class="text-xs text-slate-600">{{ f.modo === 'INSPECCION' ? ((f.fallas || []).filter(x => String(x.descripcion || '').trim()).length + ' falla(s) quedarán abiertas en el equipo.') : (f.falla_id ? 'La falla queda REPARADA en el equipo al enviar.' : 'Queda registrada como reparación (falla nueva).') }}</span></span>
         </label>
         <!-- OT ABIERTAS DEL EQUIPO (2026-12-07): se marcan las que este report cierra -->

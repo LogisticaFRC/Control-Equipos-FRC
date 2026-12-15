@@ -1641,3 +1641,8 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 ## 2026-12-15 · HISTORIAL: "VER" = REPORT + ART + BLOQUEO
 - El botón Ver arma un solo PDF con el report (escaneado o el de la app armado al momento) + el ART + el Registro de Bloqueo subidos aparte (fotos JPG/PNG como página). Si el ART / bloqueo se separaron del mismo PDF completo no se repiten. Sin ART/bloqueo funciona como antes. El botón muestra "+1" / "+2" cuando agrega documentos. Archivo nuevo js/modules/historial/ver-documento.js.
 - APP_VERSION '2026-12-15 ver report art bloqueo'.
+
+## 2026-12-15 · APP: AVANCES DIARIOS DE REPARACIÓN (OT TERRENO)
+- La reparación de una falla se puede enviar SIN "✓ Reparación terminada": queda como AVANCE del día (Historial: "AVANCE (reparación sin terminar)") y la falla sigue abierta, EN PROCESO (azul, botón Continuar). Al día siguiente se vuelve a Reparar/Continuar la misma falla; el formulario muestra los avances anteriores. Con ✓ la falla queda REPARADA.
+- Cada falla muestra días (desde que se abrió hasta que se reparó o hasta hoy) y horas sumadas de sus reports; cada OT Terreno muestra sus días y horas totales. Borrar un avance no reabre la falla.
+- APP_VERSION '2026-12-15 avances diarios de reparacion'.
