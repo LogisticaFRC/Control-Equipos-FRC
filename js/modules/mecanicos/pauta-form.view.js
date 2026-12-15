@@ -3,7 +3,7 @@
 //   1 Datos (horómetros, horas, tipo y frecuencia, ART / bloqueo) · 2 Pauta (Revisión / Reemplazo / N/A por ítem)
 //   3 Repuestos y lubricantes (+ mediciones del generador) y observaciones · el paso 4 (firmas) es el de siempre.
 // =====================================================================
-import { ESTADOS_PAUTA, FRECUENCIAS, MEDICIONES_GEN, avancePauta, pautaPorClave } from './pautas.js';
+import { ESTADOS_PAUTA, FRECUENCIAS, MEDICIONES_GEN, avancePauta, pautaPorClave, opcionesItem, marcaDefecto, MODOS_PAUTA } from './pautas.js';
 import { ACEITES } from '../historial/historial.mapper.js';
 import { subirFotoDoc, subiendoFoto } from './mecanicos.service.js';
 import { dbEquipos, dbLocaciones, dbFiltros, listaEmpresas, cargarDatosDesdeSupabase } from '../../core/store.js';
@@ -84,7 +84,7 @@ export default {
     <div class="bg-white rounded-2xl p-3 shadow-sm flex items-center gap-3">
       <div class="flex-1"><div class="h-2 bg-slate-200 rounded-full overflow-hidden"><div class="h-full bg-emerald-500" :style="{ width: (av.total ? av.hechos / av.total * 100 : 0) + '%' }"></div></div>
         <p class="text-xs text-slate-500 mt-1"><b>{{ av.hechos }}/{{ av.total }}</b> ítems marcados · {{ av.reemp }} reemplazo(s)</p></div>
-      <button @click="marcarFaltantes('REV')" class="text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1.5" data-pauta="todo-rev">Lo que falta: Revisión</button>
+      <button @click="marcarFaltantes('REV')" class="text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1.5" data-pauta="todo-rev">Lo que falta: Revisión / Realizado</button>
     </div>
     <div v-for="s in secciones" :key="s.s" class="bg-white rounded-2xl shadow-sm overflow-hidden">
       <button @click="abierta = abierta === s.s ? '' : s.s" class="w-full flex items-center justify-between px-4 py-3 bg-[#1f4d3a] text-white">
@@ -92,14 +92,18 @@ export default {
         <span class="text-xs font-bold">{{ s.items.filter(i => i.e).length }}/{{ s.items.length }} <i :class="['fa-solid ml-1', abierta === s.s || secciones.length === 1 ? 'fa-chevron-up' : 'fa-chevron-down']"></i></span>
       </button>
       <div v-show="abierta === s.s || secciones.length === 1" class="divide-y">
-        <div v-for="it in s.items" :key="it.t" :class="['px-3 py-2.5', !it.e ? 'bg-amber-50/50' : '']">
+        <template v-for="(it, ix) in s.items" :key="it.t">
+        <!-- 2026-12-15: grupos por modo (se revisa o reemplaza · solo se revisa · tareas) -->
+        <p v-if="ix === 0 || (s.items[ix - 1].m || 'RR') !== (it.m || 'RR')" class="px-3 py-1 bg-emerald-50 text-[11px] font-black uppercase tracking-wide text-emerald-800" :data-modo="it.m || 'RR'">{{ MODOS_PAUTA[it.m || 'RR'] }}</p>
+        <div :class="['px-3 py-2.5', !it.e ? 'bg-amber-50/50' : '']">
           <p class="text-sm font-semibold text-slate-800 leading-snug mb-1.5">{{ it.t }}</p>
-          <div class="grid grid-cols-3 gap-1.5">
-            <button v-for="(lbl, k) in ESTADOS_PAUTA" :key="k" @click="it.e = it.e === k ? '' : k"
+          <div :class="['grid gap-1.5', Object.keys(opcionesItem(it)).length === 2 ? 'grid-cols-2' : 'grid-cols-3']">
+            <button v-for="(lbl, k) in opcionesItem(it)" :key="k" @click="it.e = it.e === k ? '' : k"
               :class="['py-2 rounded-lg border-2 text-xs font-extrabold', it.e === k ? (k === 'REEMP' ? 'bg-amber-500 border-amber-600 text-white' : k === 'NA' ? 'bg-slate-500 border-slate-600 text-white' : 'bg-emerald-600 border-emerald-700 text-white') : 'bg-white border-slate-200 text-slate-500']">{{ lbl }}</button>
           </div>
         </div>
-        <button @click="s.items.forEach(i => { if (!i.e) i.e = 'REV'; })" class="w-full py-2 text-xs font-bold text-emerald-700">Marcar lo que falta de {{ s.s }} como Revisión</button>
+        </template>
+        <button @click="s.items.forEach(i => { if (!i.e) i.e = marcaDefecto(i); })" class="w-full py-2 text-xs font-bold text-emerald-700">Marcar lo que falta de {{ s.s }} como Revisión / Realizado</button>
       </div>
     </div>
   </section>
@@ -190,9 +194,9 @@ export default {
       x.ref = c.codigo; x.marca = c.marca || x.marca; x.filtro = (app ? app.tipo : c.tipo) || x.filtro; x.en_base = true;
     };
     onMounted(() => { const faltan = [!dbLocaciones.value.length && 'locaciones', !dbFiltros.value.length && 'filtros'].filter(Boolean); if (faltan.length) cargarDatosDesdeSupabase(faltan).catch(() => {}); });
-    const marcarFaltantes = (e) => (pa.value?.items || []).forEach(i => { if (!i.e) i.e = e; });
+    const marcarFaltantes = (e) => (pa.value?.items || []).forEach(i => { if (!i.e) i.e = e === 'REV' ? marcaDefecto(i) : e; });   // tareas → Realizado
     const ahora = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
-    return { pa, secciones, av, abierta, tipos, sugerida, frecEquipo, marcarFaltantes, ahora, ESTADOS_PAUTA, FRECUENCIAS, MEDICIONES_GEN, ACEITES,
+    return { pa, secciones, av, abierta, tipos, sugerida, frecEquipo, marcarFaltantes, ahora, opcionesItem, marcaDefecto, MODOS_PAUTA, ESTADOS_PAUTA, FRECUENCIAS, MEDICIONES_GEN, ACEITES,
       OTRA, empresasArriendo, empresasOtras, otraEmpresa, empresaSel, ubicaciones, otroLugar, lugarSel, hojasFoto, subirFotoDoc, subiendoFoto, buscarCodigo, listaTiposFiltro };
   }
 };

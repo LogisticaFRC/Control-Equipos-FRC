@@ -1626,3 +1626,10 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 ## 2026-12-15 · INDICADORES: MTBF Y MTTR POR EQUIPO
 - Fallas y confiabilidad: tabla con TODOS los equipos del filtro (AFI, tipo, marca/modelo, fallas total y del período, última falla, MTBF en horas y días, MTTR en horas por correctiva, días en taller), buscador, "solo con fallas" y orden por columna. El Excel de indicadores trae la hoja "MTBF y MTTR por equipo" completa (antes solo los 10 peores).
 - APP_VERSION '2026-12-15 mtbf mttr por equipo'.
+
+## 2026-12-15 · PAUTAS DE MANTENCIÓN: ÍTEMS SIN VERBO Y SEPARADOS POR MODO + FORMATOS EN BLANCO
+- Las 8 pautas (019 a 026): textos sin el verbo (Cambio, Revisar, Verificar…) y cada ítem con su modo: RR = se revisa o se reemplaza (Revisión/Reemplazo/N/A), R = solo se revisa (Revisión/N/A), T = tareas (Realizado/N/A). En las pautas largas se juntaron los ítems repetidos (ej. nivel + cambio de aceite = Aceite motor).
+- App técnicos: cada sección muestra los ítems agrupados por modo y solo las opciones que corresponden; "Lo que falta" marca Revisión o Realizado según el ítem. Las pautas antiguas guardadas se ven igual (sin modo = RR).
+- PDF de la pauta: subgrupos por modo con sus columnas (REVISIÓN / REEMPLAZO / REALIZADO / N/A).
+- Formatos → Operaciones → Nuevos documentos creados: "Pautas de mantención en blanco" con PDF (formato de la app) y Excel (plantillas/pautas/*.xlsx). Archivo nuevo js/modules/formatos/pautas-formato.js.
+- APP_VERSION '2026-12-15 pautas por modo'.

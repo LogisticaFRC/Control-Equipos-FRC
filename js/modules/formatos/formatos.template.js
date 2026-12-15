@@ -58,6 +58,16 @@ export default /* html */ `
           <span class="flex-1"><b class="block text-xs text-slate-800">{{ fs.nombre }}</b><span class="text-[10px] text-slate-500 font-mono">{{ fs.codigo }}</span></span>
           <i class="fa-solid fa-download text-slate-400"></i></button>
       </div>
+      <!-- 2026-12-15: PAUTAS DE MANTENCIÓN en blanco (PDF igual a la app · Excel para imprimir / llenar) -->
+      <p class="text-[11px] font-extrabold text-emerald-800 mt-4 mb-2"><i class="fa-solid fa-clipboard-list mr-1"></i>Pautas de mantención en blanco <span class="font-semibold text-emerald-700">· ítems separados en: se revisa o se reemplaza · solo se revisa · tareas</span></p>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2" data-pautas-formato>
+        <div v-for="p in PAUTAS_FORMATO" :key="p.clave" class="flex items-center gap-2 p-2.5 rounded-lg border bg-white">
+          <span class="w-9 h-9 rounded-lg flex items-center justify-center text-base text-emerald-700 bg-emerald-50 flex-shrink-0"><i class="fa-solid fa-clipboard-check"></i></span>
+          <span class="flex-1 min-w-0"><b class="block text-xs text-slate-800 truncate" :title="p.titulo">{{ p.titulo }}</b><span class="text-[10px] text-slate-500 font-mono">{{ p.codigo }}</span></span>
+          <button @click="descargarPautaVacia(p.clave)" :disabled="!!generandoPauta" class="px-2 py-1 rounded bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-black hover:bg-rose-100 disabled:opacity-50" title="PDF en blanco (formato de la app)"><i :class="['fa-solid', generandoPauta === p.clave ? 'fa-spinner fa-spin' : 'fa-file-pdf']"></i> PDF</button>
+          <a :href="p.excel" download class="px-2 py-1 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-black hover:bg-emerald-100" title="Excel en blanco"><i class="fa-solid fa-file-excel"></i> Excel</a>
+        </div>
+      </div>
     </div>
     <!-- 3) Documentos de la carpeta seleccionada -->
     <documentos-carpeta :key="carpetaFormato(areaActiva, normaActiva)" :carpeta="carpetaFormato(areaActiva, normaActiva)"></documentos-carpeta>
