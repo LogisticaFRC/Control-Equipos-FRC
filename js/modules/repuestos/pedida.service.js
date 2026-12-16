@@ -496,3 +496,10 @@ export const eliminarPedido = async (p) => {
   try { await sb(supabaseClient.from('bd_pedidos_repuestos').delete().eq('id', p.id)); await cargarPedidos(); }
   catch (err) { alert('No se pudo eliminar: ' + errMsg(err)); }
 };
+
+// ---------- BOTÓN VOLVER (2026-12-16): recuerda la ventana del report abierta al salir de la Pedida ----------
+(window.__frcNav = window.__frcNav || []).push({
+  nombre: 'pedidaReport',
+  capturar: () => (reportVer.value && reportVer.value.repId != null ? { rep: String(reportVer.value.repId) } : null),
+  restaurar: (e) => { if (e && e.rep) abrirReport(e.rep); else reportVer.value = null; }
+});

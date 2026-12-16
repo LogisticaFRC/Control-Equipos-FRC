@@ -1688,3 +1688,7 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 ## 2026-12-16 · Botón Volver
 - core/navegacion.js guarda el recorrido (módulo + Perfil de equipo abierto con su pestaña). Botón "Volver" en el encabezado y en el Perfil del equipo: lleva a la pantalla anterior (el texto al pasar el mouse dice a cuál).
 - También funcionan el botón atrás del navegador y del mouse. Cerrar el perfil e ir a otro módulo en el mismo clic cuenta como un solo paso. Al cerrar sesión se borra el recorrido.
+
+## 2026-12-16 · Volver: solo entre módulos
+- Se quita el botón Volver del Perfil del equipo (las ventanas emergentes se cierran con la X; abrir/cerrar una ventana ya no crea pasos).
+- Un paso = cambio de módulo. Se guarda lo que estaba abierto al salir y se reabre al volver: Perfil del equipo (y su pestaña), ventana del report en la Pedida, vista y OT abierta en el módulo OT (window.__frcNav).

@@ -23,7 +23,6 @@ import MotorEquipo from './motor-equipo.view.js';
 import HorometroLog from './horometro-log.view.js';   // historial de horómetro, solo Admin general (2026-11-27)   // pestaña Motor y fabricante (2026-11-19)
 import EstandarEquipo from '../estandarizacion/estandar-perfil.view.js';   // pestaña Estandarización (2026-11-18)
 import OtsEquipo, { otsAbiertasDelEquipo } from './ots-equipo.view.js';
-import { volver, puedeVolver, destinoVolver } from '../../core/navegacion.js';   // botón Volver (2026-12-16)
 import OtAbiertasEquipo from './ot-abiertas-equipo.view.js';   // aviso de OT abiertas arriba del perfil (2026-12-01)   // pestaña OT asignadas (2026-11-17)
 import { fmtCLP, irAOC, ocsDelEquipo, totalOCEquipo, detalleOCsMantencion, totalOCMantencion, mantencionesDeOC } from '../oc/oc.service.js';
 import { TiemposEquipo } from '../indicadores/tiempos.view.js';   // tiempo promedio por actividad del equipo (2026-11-18)
@@ -143,7 +142,7 @@ export default {
       P.showPerfilEquipoModal.value = false;
     };
 
-    return { volver, puedeVolver, destinoVolver,
+    return {
       ...comunes(), ...P, resetFiltrosPerfil, renderPerfilCharts, esVehPerfil, uH,
       piezaCausas, tieneConocimiento,
       fallasIncluirMant, fallasEquipo, totalRegistrosEquipo, fRegs, limpiarFRegs, opcionesRegs, regsFallasFiltrados, piezaPorKey, motivoPorKey, getBadgeEstadoPerfil, htmlHallazgo, claseNivel, fmtMin,

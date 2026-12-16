@@ -691,3 +691,15 @@ export const documentosDeOT = (folio) => mantencionesDeOT(folio).map(m => ({
   id: m.id, mantencion: m, fecha: m.fecha, tipo: m.tipoMant, causa: m.causa, afi: m.afi,
   descripcion: m.descripcion, link: m.linkDrive
 }));
+
+// ---------- BOTÓN VOLVER (2026-12-16): recuerda la vista y la OT abierta al salir del módulo ----------
+(window.__frcNav = window.__frcNav || []).push({
+  nombre: 'ot',
+  capturar: () => (currentTab.value === 'ot' ? { v: vistaOT.value, f: otActual.value && otActual.value.folio != null ? otActual.value.folio : null } : null),
+  restaurar: (e) => {
+    if (!e) return;
+    vistaOT.value = e.v || 'REPARACION';
+    const o = e.f != null ? dbOT.value.find(x => Number(x.folio) === Number(e.f)) : null;
+    otActual.value = o ? JSON.parse(JSON.stringify(o)) : null;
+  }
+});
