@@ -1662,3 +1662,6 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 
 ## 2026-12-15 · Programas: exportar Excel para quien tiene acceso al módulo
 - El botón de exportar Excel del programa (reparación y mantención) ya no es solo de Admin general: lo ve todo usuario con acceso al módulo de Programas. Las demás exportaciones siguen solo para Admin general.
+
+## 2026-12-16 · Nueva causa: EXTRACCION DE COMPONENTES
+- Lista de causas del Historial (y de la app): EXTRACCION DE COMPONENTES = retiro de repuestos o componentes de un equipo (quitado de repuesto).
