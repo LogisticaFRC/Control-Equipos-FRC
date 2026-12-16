@@ -344,6 +344,11 @@ export const verArchivos = (titulo, archivos, items = []) => { docVer.value = { 
 export const archivosOC = (o) => (Array.isArray(o.raw?.archivos) && o.raw.archivos.length ? o.raw.archivos : o.link ? [{ url: o.link, nombre: o.archivoNombre || 'Documento', imagen: /\.(jpe?g|png|webp)$/i.test(o.link) }] : []);
 
 // ---------- Ventana con el report de la OT Terreno ----------
+/** 2026-12-16: estado REAL de cada falla de la OT (REPARADA / ABIERTA) según bd_taller_problemas. */
+const conEstados = (r) => {
+  const prob = dbProblemas.value.filter(h => String(h.intervencion_id) === String(r.id));
+  return { ...r, fallas: (r.fallas || []).map(i => { const h = prob.find(x => String(x.id) === String(i.id)); return { ...i, _estado: h && h.estado === 'REPARADO' ? 'REPARADA' : 'ABIERTA' }; }) };
+};
 export const reportVer = ref(null);   // { cargando, error, r, html, folio, pedidos }
 export const abrirReport = async (repId) => {
   if (repId == null) return;
@@ -356,10 +361,73 @@ export const abrirReport = async (repId) => {
     if (!r) throw new Error('No se encontró el report N° ' + repId);
     let logo = '';
     try { logo = (await (await import('../../core/excel.js')).logoDataURL())?.url || ''; } catch (_) { /* sin logo */ }
-    if (reportVer.value && String(reportVer.value.repId) === String(repId)) Object.assign(reportVer.value, { cargando: false, r, html: M.htmlHoja(r, logo), folio: M.folioOF(r) });
+    if (reportVer.value && String(reportVer.value.repId) === String(repId)) Object.assign(reportVer.value, { cargando: false, r, html: M.htmlHoja(conEstados(r), logo), folio: M.folioOF(r) });
   } catch (err) { if (reportVer.value) Object.assign(reportVer.value, { cargando: false, error: errMsg(err) }); }
 };
-export const pdfReport = async () => { if (!reportVer.value?.r) return; const M = await import('../mecanicos/mecanicos.service.js'); M.descargarPDF(reportVer.value.r); };
+// ---------- PDF COMPLETO de la OT Terreno (2026-12-16) ----------
+// OT Terreno (con el estado real de cada falla) + resumen del pedido de repuestos (con sus cotizaciones y OC)
+// + archivos de cotizaciones y OC + TODAS las reparaciones: reports de la app y documentos subidos a mano
+// (cada uno como en el Historial: report + ART + bloqueo).
+export const armandoPDF = ref(false);
+const escH = (t) => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const fechaCL = (iso) => { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[3]}-${m[2]}-${m[1]}` : String(iso || ''); };
+export const pdfReport = async () => {
+  const v = reportVer.value; if (!v?.r || armandoPDF.value) return;
+  const r = conEstados(v.r), ref = 'OTT-' + (v.folio || folioLev.value[String(r.id)] || r.id);
+  const D = await import('../historial/ver-documento.js');
+  const w = D.pestanaEspera(`Armando el PDF completo de ${ref} (OT, pedido y reparaciones)…`);
+  armandoPDF.value = true;
+  const errores = [];
+  try {
+    const M = await import('../mecanicos/mecanicos.service.js');
+    const { idDocApp } = await import('../mecanicos/doc-app.js');
+    const { dbIntervenciones } = await import('../../core/store.js');
+    const A = await D.armador();
+    // 1) OT Terreno
+    await A.agregar(await M.generarPDF(r));
+    // 2) Pedido de repuestos (resumen) + archivos de cotizaciones y OC
+    const pedidos = pedidosTodos.value.filter(p => p.origen === 'TALLER' && String(p.raw.intervencion_id) === String(r.id));
+    const cots = dbCotizaciones.value.filter(c => c.pedido_ref === ref), ocs = dbOCPedidos.value.filter(o => o.pedidoRef === ref);
+    const prob = dbProblemas.value.filter(h => String(h.intervencion_id) === String(r.id));
+    if (pedidos.length || cots.length || ocs.length) {
+      const cierre = cierreDe(ref);
+      const filas = pedidos.map(p => `<tr><td style="text-align:left"><b>${escH(p.descripcion)}</b><div style="color:#64748b;font-size:10px">${escH(p.detalle || '')}</div></td><td>${escH(p.solicitante)}</td>
+        <td><b>${escH((ESTADOS_PEDIDO[p.estado] || {}).l || p.estado)}</b>${p.reparada ? '<div style="color:#fff;background:#059669;border-radius:9px;padding:1px 6px 3px;font-size:9px;font-weight:700;margin-top:2px;display:inline-block">LISTO · reparada</div>' : ''}</td>
+        <td>${escH(fechaCL(p.fecha_aprox))}</td><td style="text-align:left">${escH(p.nota)}</td></tr>`).join('');
+      const docs = [...cots.map(c => ['Cotización', c.numero, c.proveedor, c.precio, c.fecha]), ...ocs.map(o => ['OC', o.numero, o.proveedor, o.precio, o.fecha])]
+        .map(d => `<tr><td><b>${d[0]}</b></td><td>${escH(d[1] || '—')}</td><td style="text-align:left">${escH(d[2] || '')}</td><td>${escH(fechaCL(d[4]))}</td><td style="text-align:right">${Number(d[3]) ? fmtCLP(d[3]) : '—'}</td></tr>`).join('');
+      const fallasTxt = prob.map(h => `<tr><td style="text-align:left">${escH(h.descripcion)}</td><td><b style="color:${h.estado === 'REPARADO' ? '#059669' : '#b45309'}">${h.estado === 'REPARADO' ? 'REPARADA' : 'ABIERTA'}</b></td><td>${escH(h.reparado_por || '')}</td><td>${escH(fechaCL(h.reparado_at))}</td></tr>`).join('');
+      const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{font-family:Arial,Helvetica,sans-serif;color:#0f172a;font-size:11px;margin:0}
+        .hd{background:#0f172a;color:#fff;padding:12px 16px;border-bottom:4px solid #f97316;border-radius:6px;text-align:center}.hd b{font-size:18px;display:block}.hd span{font-size:10px;color:#cbd5e1;text-transform:uppercase;letter-spacing:1px}
+        h3{font-size:11px;text-transform:uppercase;text-align:center;margin:14px 0 6px;padding-bottom:5px;border-bottom:2px solid #0f172a}
+        table{width:100%;border-collapse:collapse}th{background:#1e293b;color:#fff;font-size:9px;text-transform:uppercase;padding:5px 6px 8px}td{border-bottom:1px solid #e2e8f0;padding:5px 6px 8px;text-align:center;vertical-align:top}</style></head><body>
+        <div class="hd"><span>Pedida de repuestos · ${escH(ref)}</span><b>AFI ${escH(r.afi)} · ${escH((pedidos[0] || {}).equipo || '')}</b><span>${cierre ? 'Pedido CERRADO el ' + escH(fechaCL(cierre.cerrado_at)) + (cierre.cerrado_por ? ' por ' + escH(cierre.cerrado_por) : '') : 'Pedido abierto'}</span></div>
+        ${filas ? `<h3>Repuestos pedidos (${pedidos.length})</h3><table><tr><th>Repuesto / falla</th><th>Solicitante</th><th>Estado</th><th>Llegada aprox.</th><th>Nota</th></tr>${filas}</table>` : ''}
+        ${docs ? `<h3>Cotizaciones y órdenes de compra</h3><table><tr><th>Documento</th><th>N°</th><th>Proveedor</th><th>Fecha</th><th>Monto</th></tr>${docs}</table>` : ''}
+        ${fallasTxt ? `<h3>Estado de las fallas de la OT</h3><table><tr><th>Falla</th><th>Estado</th><th>Reparada por</th><th>Fecha</th></tr>${fallasTxt}</table>` : ''}
+        <p style="text-align:center;color:#94a3b8;font-size:9px;margin-top:14px">Fast Rental Chile · generado ${new Date().toLocaleString('es-CL')}</p></body></html>`;
+      try { const { pdfHtmlBlob } = await import('../../core/pdf-html.js'); await A.agregar(await pdfHtmlBlob(html)); } catch (e) { errores.push('Resumen del pedido: ' + errMsg(e)); }
+      for (const [t, lista] of [['Cotización', cots.flatMap(c => (Array.isArray(c.archivos) && c.archivos.length ? c.archivos : c.link ? [{ url: c.link }] : []))], ['OC', ocs.flatMap(archivosOC)]])
+        for (const f of lista) { try { await A.agregar(await A.bajar(f.url)); } catch (e) { errores.push(`${t}: ${errMsg(e)}`); } }
+    }
+    // 3) Reparaciones: reports de la app de esta OT + registros del Historial (subidos a mano) que cerraron sus fallas
+    let apps = [];
+    try { apps = (await sb(supabaseClient.from(M.TABLA_MEC).select('id,fecha,modo').eq('levantamiento_id', r.id).eq('modo', 'REPARACION').order('fecha'))) || []; } catch (e) { errores.push('Reparaciones de la app: ' + errMsg(e)); }
+    const ids = new Set(apps.map(x => String(x.id)));
+    prob.forEach(h => { if (h.reparado_int_id && !h.reparado_hist_id) ids.add(String(h.reparado_int_id)); });
+    for (const id of ids) { try { await A.agregarApp(id); } catch (e) { errores.push(`Reparación APP-${id}: ${errMsg(e)}`); } }
+    const histIds = new Set(prob.map(h => h.reparado_hist_id).filter(Boolean).map(String));
+    const hist = dbIntervenciones.value.filter(i => histIds.has(String(i.id)) || (String(i.numeroOT || '').toUpperCase() === ref && !(idDocApp(i.linkDrive) && ids.has(String(idDocApp(i.linkDrive))))))
+      .filter(i => !(idDocApp(i.linkDrive) && ids.has(String(idDocApp(i.linkDrive)))))
+      .sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
+    for (const i of hist) errores.push(...(await A.agregarRegistro(i)).map(e => `Historial ${fechaCL(i.fecha)}: ${e}`));
+    if (errores.length) alert('Se armó el PDF, pero no se pudo agregar:\n' + errores.join('\n'));
+    await D.mostrarArmado(A.out, `${ref} AFI ${r.afi} completo.pdf`, w);
+  } catch (err) {
+    if (w) w.close();
+    alert('No se pudo armar el PDF: ' + errMsg(err));
+  } finally { armandoPDF.value = false; }
+};
 export const resumenPedidos = computed(() => {
   const l = pedidosAmbito.value; const c = (e) => l.filter(p => p.estado === e).length;
   return { total: l.length, PENDIENTE: c('PENDIENTE'), PEDIDO: c('PEDIDO'), RECIBIDO: c('RECIBIDO'), RECHAZADO: c('RECHAZADO') };

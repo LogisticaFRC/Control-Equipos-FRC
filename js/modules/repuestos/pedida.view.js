@@ -127,7 +127,7 @@ export default {
         <i class="fa-solid fa-file-lines text-sky-300"></i>
         <b>{{ P.reportVer.value.folio ? 'OT Terreno N° ' + P.reportVer.value.folio + ' · ' : '' }}Report N° {{ P.reportVer.value.repId }}</b>
         <span v-if="P.reportVer.value.r" class="text-slate-300 text-xs">· AFI {{ P.reportVer.value.r.afi }} · {{ formatDateForDisplay(P.reportVer.value.r.fecha) }}</span>
-        <button v-if="P.reportVer.value.r" @click="P.pdfReport()" class="ml-auto px-3 py-1.5 rounded-lg bg-rose-600 text-xs font-bold"><i class="fa-solid fa-file-pdf mr-1"></i>PDF</button>
+        <button v-if="P.reportVer.value.r" @click="P.pdfReport()" :disabled="P.armandoPDF.value" class="ml-auto px-3 py-1.5 rounded-lg bg-rose-600 text-xs font-bold" title="OT Terreno + pedido (cotizaciones y OC) + todas las reparaciones (app y subidas a mano)"><i :class="['fa-solid mr-1', P.armandoPDF.value ? 'fa-spinner fa-spin' : 'fa-file-pdf']"></i>PDF completo</button>
         <button @click="P.reportVer.value = null" :class="['text-xl px-2', P.reportVer.value.r ? '' : 'ml-auto']" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button>
       </div>
       <div class="overflow-auto p-4 space-y-4 bg-slate-100">

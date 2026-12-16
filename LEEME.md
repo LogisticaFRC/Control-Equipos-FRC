@@ -1674,3 +1674,8 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 
 ## 2026-12-16 · Pedida: fallas reparadas salen de los abiertos
 - Si la falla ya está REPARADA (app o Perfil) y su repuesto seguía Pendiente o Pedido, cuenta como Recibido: deja de aparecer en Pendientes/Abiertos y queda con la marca LISTO · reparada en Recibido.
+
+## 2026-12-16 · Pedida: PDF completo de la OT Terreno
+- Botón "PDF completo" del report: OT Terreno (con el estado real de cada falla: REPARADA / ABIERTA) + resumen del pedido (repuestos, estado, LISTO · reparada, cotizaciones y OC) + archivos de cotizaciones y OC + todas las reparaciones (reports de la app y documentos subidos a mano, como en Ver del Historial: report + ART + bloqueo).
+- La vista del report también muestra el estado real de las fallas.
+- ver-documento.js: armador reutilizable · pdf-html.js: pdfHtmlBlob.
