@@ -1684,3 +1684,7 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 - Pedida (ventana del report): recuadro "Enlazado a OTT-n" con cada falla (REPARADA / ABIERTA, quién y cuándo), sus reports de la app y el documento subido a mano, y las compras (OC y cotizaciones con Ver). Botón "Ver en OT Terreno".
 - OT Terreno (módulo OT): el PDF de cada fila es el PDF completo (OT + pedido + compras + reparaciones); botón para abrir la Pedida de esa OT; las fallas reparadas a mano muestran "Documento subido" en vez de "sin report".
 - pedida.service: enlacesOTT, pdfCompletoOTT, irAPedidoOTT, irAOTTerreno · mecanicos.service: reparado_hist_id en fallasDeLevantamiento.
+
+## 2026-12-16 · Botón Volver
+- core/navegacion.js guarda el recorrido (módulo + Perfil de equipo abierto con su pestaña). Botón "Volver" en el encabezado y en el Perfil del equipo: lleva a la pantalla anterior (el texto al pasar el mouse dice a cuál).
+- También funcionan el botón atrás del navegador y del mouse. Cerrar el perfil e ir a otro módulo en el mismo clic cuenta como un solo paso. Al cerrar sesión se borra el recorrido.

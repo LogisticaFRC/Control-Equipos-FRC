@@ -1,6 +1,7 @@
 // =====================================================================
 // MAIN · Punto de entrada: arma la app, el header/menú y registra los módulos
 // =====================================================================
+import { volver, puedeVolver, destinoVolver } from './core/navegacion.js';   // botón Volver (2026-12-16)
 import { usuarioActivo, isAdmin, isSubadmin, esAdminGeneral, puedeEditar, currentTab, config, cargarDatosDesdeSupabase, puedeVerModulo, cargoDe, esTotemDe } from './core/store.js';
 
 // Módulos (pantallas)
@@ -106,6 +107,10 @@ const template = /* html */ `
           <button @click="menuAbierto = true" title="Menú" aria-label="Abrir menú"
             class="w-10 h-10 shrink-0 rounded-lg hover:bg-white/10 flex items-center justify-center transition border border-white/10">
             <i class="fa-solid fa-bars text-lg"></i>
+          </button>
+          <button v-if="puedeVolver" @click="volver" :title="'Volver a: ' + destinoVolver" aria-label="Volver a la pantalla anterior"
+            class="h-10 shrink-0 rounded-lg hover:bg-white/10 flex items-center gap-1.5 px-2.5 transition border border-white/10 text-sm font-bold">
+            <i class="fa-solid fa-arrow-left"></i><span class="hidden sm:inline">Volver</span>
           </button>
           <button @click="switchTab('inicio')" title="Ir al inicio" class="bg-white p-1 rounded-lg w-12 h-12 shrink-0 flex items-center justify-center overflow-hidden border border-slate-700 shadow-sm hover:ring-2 hover:ring-white/40 transition">
             <img :src="logoSrc" @error="onLogoError" referrerpolicy="no-referrer" alt="Logo" class="max-h-full max-w-full object-contain">
@@ -315,6 +320,7 @@ const app = createApp({
     });
 
     return {
+      volver, puedeVolver, destinoVolver,
       gruposDeArea, veModuloRestringido, cargoDe, usuarioActivo, restaurandoSesion, isAdmin, isSubadmin, esAdminGeneral, puedeEditar, currentTab, config, areas: areasVisibles, switchTab,
       generandoDoc, menuAbierto, areaActual, moduloActual, enOperaciones, areasAbiertas, logout, salir, esTotem, headerStyle, esModoMecanico, esSupervisorMec, vistaAppForzada, cerrarVistaApp, logoSrc, onLogoError, abrirFormularioNuevaMantencion,
       abrirCambioClave, showPerfilEquipoModal, showModalNuevoEquipo, showFormMantencionModal, showModalMovimiento, showModalPrograma, showModalAsignarEquipo

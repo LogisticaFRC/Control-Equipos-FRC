@@ -17,6 +17,8 @@ export default /* html */ `
       </div>
       <div class="flex items-center gap-2">
         <button v-if="puedeEditar" @click="abrirFormularioNuevaMantencion(perfilEquipo.afi)" class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold px-3 py-1.5 rounded-lg text-xs transition flex items-center gap-1.5 shadow"><i class="fa-solid fa-plus-circle"></i> Agregar Mantención</button>
+        <button v-if="puedeVolver" @click="volver" :title="'Volver a: ' + destinoVolver" class="h-8 px-2.5 rounded-full bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold flex items-center gap-1 transition shadow"><i class="fa-solid fa-arrow-left"></i><span class="hidden sm:inline">Volver</span></button>
+        <button v-if="puedeVolver" @click="volver" :title="'Volver a: ' + destinoVolver" class="h-8 px-2.5 rounded-full bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold flex items-center gap-1 transition shadow"><i class="fa-solid fa-arrow-left"></i><span class="hidden sm:inline">Volver</span></button>
         <button @click="showPerfilEquipoModal = false" class="w-8 h-8 rounded-full bg-slate-700 hover:bg-rose-500 text-white flex items-center justify-center transition shadow"><i class="fa-solid fa-xmark text-base"></i></button>
       </div>
     </div>
