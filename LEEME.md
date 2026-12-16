@@ -1679,3 +1679,8 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 - Botón "PDF completo" del report: OT Terreno (con el estado real de cada falla: REPARADA / ABIERTA) + resumen del pedido (repuestos, estado, LISTO · reparada, cotizaciones y OC) + archivos de cotizaciones y OC + todas las reparaciones (reports de la app y documentos subidos a mano, como en Ver del Historial: report + ART + bloqueo).
 - La vista del report también muestra el estado real de las fallas.
 - ver-documento.js: armador reutilizable · pdf-html.js: pdfHtmlBlob.
+
+## 2026-12-16 · Pedida ↔ OT Terreno ↔ reparaciones enlazadas
+- Pedida (ventana del report): recuadro "Enlazado a OTT-n" con cada falla (REPARADA / ABIERTA, quién y cuándo), sus reports de la app y el documento subido a mano, y las compras (OC y cotizaciones con Ver). Botón "Ver en OT Terreno".
+- OT Terreno (módulo OT): el PDF de cada fila es el PDF completo (OT + pedido + compras + reparaciones); botón para abrir la Pedida de esa OT; las fallas reparadas a mano muestran "Documento subido" en vez de "sin report".
+- pedida.service: enlacesOTT, pdfCompletoOTT, irAPedidoOTT, irAOTTerreno · mecanicos.service: reparado_hist_id en fallasDeLevantamiento.

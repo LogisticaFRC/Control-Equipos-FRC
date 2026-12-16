@@ -12,7 +12,10 @@ import { asegurarFallas } from '../mecanicos/fallas-equipo.js';
 import { currentTab, buscarEquipoPorAfi, isAdmin } from '../../core/store.js';
 import { formatDateForDisplay } from '../../core/utils.js';
 import { otfPorAbrir } from './ot.service.js';
-import ComprasOt from '../repuestos/compras-ot.view.js';   // compras de la OT Terreno + resumen PDF (2026-12-09)
+import ComprasOt from '../repuestos/compras-ot.view.js';
+import { pdfCompletoOTT, irAPedidoOTT, armandoPDF } from '../repuestos/pedida.service.js';   // todo enlazado: pedido + OT + reparaciones (2026-12-16)
+import { verDocumento } from '../historial/ver-documento.js';
+import { dbIntervenciones } from '../../core/store.js';   // compras de la OT Terreno + resumen PDF (2026-12-09)
 
 const { ref, computed, onMounted } = Vue;
 
@@ -51,7 +54,8 @@ export default {
               <td class="p-2.5"><span :class="['px-2 py-0.5 rounded-full border text-[10px] font-bold whitespace-nowrap', o.completa ? 'bg-emerald-100 text-emerald-800 border-emerald-300' : 'bg-amber-100 text-amber-800 border-amber-300']">{{ o.completa ? 'Completa' : 'Abierta' }}</span>
                 <span v-if="!o.completa && o.r.disp_anterior" class="block text-[10px] text-rose-700 font-bold mt-0.5"><i class="fa-solid fa-ban mr-0.5"></i>Equipo fuera de servicio</span></td>
               <td class="p-2.5 whitespace-nowrap text-right" @click.stop>
-                <button @click="M.descargarPDF(o.r)" class="px-2 py-1 rounded-lg border font-bold" title="Hoja PDF"><i class="fa-solid fa-file-pdf text-rose-600"></i></button>
+                <button @click="pdfCompletoOTT(o.r)" :disabled="armandoPDF" class="px-2 py-1 rounded-lg border font-bold" title="PDF completo: OT Terreno + pedido de repuestos (cotizaciones y OC) + todas las reparaciones"><i :class="['fa-solid', armandoPDF ? 'fa-spinner fa-spin text-slate-400' : 'fa-file-pdf text-rose-600']"></i></button>
+                <button v-if="o.items.some(i => i.necesita_repuesto)" @click="irAPedidoOTT(o.r)" class="px-2 py-1 rounded-lg border font-bold ml-1 text-orange-600" title="Ver en Pedida de repuestos"><i class="fa-solid fa-cart-flatbed"></i></button>
                 <button v-if="isAdmin && !o.items.some(i => ['REPARADO', 'AGREGADO'].includes(i.estado))" @click="M.borrarLevantamiento(o.r)" class="px-2 py-1 rounded-lg border border-rose-200 text-rose-600 font-bold ml-1" title="Borrar OT Terreno (Admin)"><i class="fa-solid fa-trash"></i></button>
               </td>
             </tr>
@@ -66,7 +70,8 @@ export default {
                       <span v-if="i.serie_motor" class="block text-[11px] text-slate-500 font-mono">Serie motor: {{ i.serie_motor }}</span></span>
                     <a v-for="u in (i.fotos || [])" :key="u" :href="u" target="_blank" rel="noopener"><img :src="u" class="w-9 h-9 rounded object-cover border" alt=""></a>
                     <span :class="['text-[10px] font-bold px-2 py-0.5 rounded-full border', i.estado === 'REPARADO' ? 'bg-emerald-50 text-emerald-800 border-emerald-300' : i.estado === 'AGREGADO' ? 'bg-sky-50 text-sky-800 border-sky-300' : i.estado === 'RECHAZADO' ? 'bg-slate-100 text-slate-500 border-slate-300' : 'bg-amber-50 text-amber-800 border-amber-300']">{{ i.estado === 'REPARADO' ? 'Reparada' : i.estado === 'AGREGADO' ? 'En OT de Reparación' : i.estado === 'RECHAZADO' ? 'Descartada' : 'Abierta' }}</span>
-                    <span v-if="i.estado === 'REPARADO' && !i.reparaciones.length" class="text-[11px] font-bold text-slate-400 italic" title="La falla figura reparada pero su report de reparación ya no existe (se borró)">sin report</span>
+                    <button v-if="i.reparado_hist_id" @click="verHist(i.reparado_hist_id)" class="text-[11px] font-bold text-sky-700 border border-sky-300 bg-white hover:bg-sky-50 rounded-lg px-2 py-0.5" title="Documento de la reparación subido a mano (Historial)"><i class="fa-solid fa-file-pdf mr-1"></i>Documento subido</button>
+                    <span v-if="i.estado === 'REPARADO' && !i.reparaciones.length && !i.reparado_hist_id" class="text-[11px] font-bold text-slate-400 italic" title="La falla figura reparada pero su report de reparación ya no existe (se borró)">sin report</span>
                     <button v-if="isAdmin && i.estado === 'REPARADO' && i.id" @click="M.reabrirFalla(i.id)" class="text-[11px] font-bold text-amber-700 border border-amber-300 bg-white hover:bg-amber-50 rounded-lg px-2 py-0.5" title="Volver a dejarla abierta (Admin)"><i class="fa-solid fa-rotate-left mr-1"></i>Reabrir</button>
                     <button v-if="isAdmin" v-for="x in i.reparaciones" :key="'del' + x.id" @click="M.eliminarReg(x)" class="text-[11px] font-bold text-rose-600 border border-rose-200 bg-white hover:bg-rose-50 rounded-lg px-2 py-0.5" :title="'Borrar report N° ' + x.id + ' (Admin): la falla vuelve a quedar abierta'"><i class="fa-solid fa-trash"></i></button>
                     <button v-for="x in i.reparaciones" :key="x.id" @click="verReport(x)" class="text-[11px] font-bold text-emerald-700 border border-emerald-300 bg-white hover:bg-emerald-50 rounded-lg px-2 py-0.5"><i class="fa-solid fa-wrench mr-1"></i>Report N° {{ x.id }} · {{ formatDateForDisplay(x.fecha) }} · {{ M.textoDuracion(x.duracion_min) }}</button>
@@ -116,6 +121,7 @@ export default {
     // Abre el report de reparación en el panel MECÁNICOS
     const verReport = (x) => { M.filtroPanel.value = ''; M.abrirRegPanel(x); currentTab.value = 'mecPanel'; };
     const cambiarFolio = (r) => M.cambiarFolioOF(r);
-    return { recargar, cambiarFolio, M, filtro, abierta, lista, kpis, verReport, formatDateForDisplay, isAdmin };
+    const verHist = (id) => { const h = dbIntervenciones.value.find(x => String(x.id) === String(id)); if (h) verDocumento(h); else alert('El registro N° ' + id + ' del Historial no está cargado.'); };
+    return { verHist, pdfCompletoOTT, irAPedidoOTT, armandoPDF, recargar, cambiarFolio, M, filtro, abierta, lista, kpis, verReport, formatDateForDisplay, isAdmin };
   }
 };

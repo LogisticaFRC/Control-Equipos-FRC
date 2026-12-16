@@ -140,6 +140,28 @@ export default {
             <span v-if="p.reparada" class="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold"><i class="fa-solid fa-circle-check mr-1"></i>LISTO · reparada</span>
           </div>
         </div>
+        <!-- 2026-12-16: TODO lo enlazado a esta OT Terreno: fallas y sus reparaciones (app y subidas a mano) + compras -->
+        <div v-if="enl" class="bg-white rounded-xl border p-3 space-y-2 text-xs">
+          <div class="flex flex-wrap items-center gap-2"><b class="uppercase text-slate-600 flex-1"><i class="fa-solid fa-link text-emerald-600 mr-1"></i>Enlazado a {{ enl.ref }}</b>
+            <button @click="P.irAOTTerreno(P.reportVer.value.r)" class="px-2 py-1 rounded-lg border font-bold text-amber-800 hover:bg-amber-50"><i class="fa-solid fa-clipboard-list mr-1"></i>Ver en OT Terreno</button></div>
+          <div class="divide-y border rounded-lg">
+            <div v-for="f in enl.fallas" :key="f.n" class="flex flex-wrap items-center gap-2 px-2 py-1.5">
+              <span :class="['w-5 h-5 rounded-full text-white text-[10px] font-black flex items-center justify-center', f.estado === 'REPARADA' ? 'bg-emerald-600' : 'bg-amber-500']">{{ f.n }}</span>
+              <span class="flex-1 min-w-[180px]"><b>{{ f.descripcion }}</b><span v-if="f.sistema" class="text-slate-400"> · {{ f.sistema }}</span>
+                <span v-if="f.estado === 'REPARADA'" class="block text-[10px] text-slate-500">Reparada{{ f.reparado_por ? ' por ' + f.reparado_por : '' }}{{ f.reparado_at ? ' · ' + formatDateForDisplay(String(f.reparado_at).slice(0, 10)) : '' }}</span></span>
+              <span :class="['px-2 py-0.5 rounded-full border text-[10px] font-bold', f.estado === 'REPARADA' ? 'bg-emerald-50 text-emerald-800 border-emerald-300' : 'bg-amber-50 text-amber-800 border-amber-300']">{{ f.estado }}</span>
+              <button v-for="x in f.app" :key="x.id" @click="verApp(x.id)" class="px-2 py-0.5 rounded-lg border border-emerald-300 text-emerald-700 font-bold"><i class="fa-solid fa-wrench mr-1"></i>Report N° {{ x.id }} · {{ formatDateForDisplay(x.fecha) }}{{ x.terminado === false ? ' · avance' : '' }}</button>
+              <button v-if="f.hist" @click="verHist(f.hist)" class="px-2 py-0.5 rounded-lg border border-sky-300 text-sky-700 font-bold"><i class="fa-solid fa-file-pdf mr-1"></i>Documento subido{{ f.hist.fecha ? ' · ' + formatDateForDisplay(f.hist.fecha) : '' }}</button>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 pt-1"><b class="text-slate-600"><i class="fa-solid fa-cart-shopping text-emerald-600 mr-1"></i>Compras:</b>
+            <span>{{ enl.ocs.length }} OC · total <b>{{ P.fmtCLP(enl.total) }}</b> · {{ enl.cots.length }} cotización(es)</span>
+            <span v-if="enl.cierre" class="px-2 py-0.5 rounded-full bg-slate-700 text-white text-[10px] font-bold">PEDIDO CERRADO</span></div>
+          <div v-for="o in enl.ocs" :key="'o' + o.id" class="flex items-center gap-2 pl-4"><b class="text-emerald-800">OC {{ o.numero }}</b><span>{{ o.proveedor }}</span><span class="font-mono">{{ P.fmtCLP(o.precio) }}</span>
+            <button @click="P.verArchivos('OC ' + o.numero, P.archivosOC(o), o.raw && o.raw.items)" class="text-sky-700 font-bold hover:underline">Ver</button></div>
+          <div v-for="c in enl.cots" :key="'c' + c.id" class="flex items-center gap-2 pl-4"><b class="text-violet-800">Cotización</b><span>{{ c.proveedor || '—' }}</span><span v-if="c.precio" class="font-mono">{{ P.fmtCLP(c.precio) }}</span>
+            <button @click="P.verArchivos('Cotización ' + (c.proveedor || ''), c.archivos && c.archivos.length ? c.archivos : (c.link ? [{ url: c.link, nombre: 'Documento' }] : []), c.items)" class="text-sky-700 font-bold hover:underline">Ver</button></div>
+        </div>
         <p v-if="P.reportVer.value.cargando" class="text-center text-slate-500 py-6"><i class="fa-solid fa-spinner fa-spin mr-1"></i>Cargando report…</p>
         <p v-else-if="P.reportVer.value.error" class="text-center text-rose-600 font-bold py-6">{{ P.reportVer.value.error }}</p>
         <div v-else class="overflow-x-auto"><div class="mx-auto bg-white shadow" style="width:794px" v-html="P.reportVer.value.html"></div></div>
@@ -254,6 +276,9 @@ export default {
       if (p.raw && p.raw.reparado_int_id) return abrirDocumento(`?doc=APP-${p.raw.reparado_int_id}`);
       alert('Falla reparada' + (p.reparadaPor ? ' por ' + p.reparadaPor : '') + ' (sin documento enlazado).');
     };
-    return { P, verReparacion, puedeEditar, isAdmin, adminGeneral, formatDateForDisplay, verDetallePorAfiString };
+    const enl = Vue.computed(() => (P.reportVer.value && P.reportVer.value.r ? P.enlacesOTT(P.reportVer.value.r, P.reportVer.value.reps || []) : null));
+    const verApp = (id) => abrirDocumento(`?doc=APP-${id}`);
+    const verHist = (h) => (h.noCargado ? alert('El registro del Historial N° ' + h.id + ' no está cargado.') : verDocumento(h));
+    return { P, enl, verApp, verHist, verReparacion, puedeEditar, isAdmin, adminGeneral, formatDateForDisplay, verDetallePorAfiString };
   }
 };

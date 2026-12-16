@@ -1177,7 +1177,7 @@ export const fallasDeLevantamiento = (r) => (r && r.modo === 'INSPECCION' ? (r.f
   const hasta = estado === 'REPARADO' ? (String(h?.reparado_at || '').slice(0, 10) || ultima || hoyISO()) : hoyISO();
   const dias = desde && hasta ? Math.max(0, Math.round((new Date(hasta + 'T12:00:00') - new Date(desde + 'T12:00:00')) / 864e5)) : null;
   return { ...i, estado, reparaciones: reps, avances, enProceso: estado !== 'REPARADO' && avances.length > 0, minutos: min, dias,
-    reparado_por: h?.reparado_por || '', reparado_at: h?.reparado_at || '' };
+    reparado_por: h?.reparado_por || '', reparado_at: h?.reparado_at || '', reparado_hist_id: h?.reparado_hist_id || null };   // 2026-12-16: documento subido a mano
 }) : []);
 /** Avances (reports del día sin terminar) de una falla, del más antiguo al más nuevo. */
 export const avancesDeFalla = (fallaId) => (fallaId == null ? [] : dbMec.value.filter(x => x.modo === 'REPARACION' && String(x.falla_id) === String(fallaId) && x.terminado === false).sort((a, b) => a.id - b.id));

@@ -7,7 +7,7 @@
 // Operaciones cambia el estado (Pendiente → Pedido → Recibido / Rechazado), la fecha aprox. de llegada y una nota.
 // =====================================================================
 import { supabaseClient, sb, errMsg, subirArchivoStorage } from '../../core/supabase.js';
-import { buscarEquipoPorAfi, soloEditor, usuarioActivo, esAdminGeneral, nivelEnArea } from '../../core/store.js';
+import { buscarEquipoPorAfi, soloEditor, usuarioActivo, esAdminGeneral, nivelEnArea, dbIntervenciones } from '../../core/store.js';
 import { dbProblemas, cargarProblemas } from '../taller/taller.service.js';
 import { pedidosPendientes } from '../../core/avisos-taller.js';
 import { ESTADOS_PEDIDO } from '../mecanicos/crtg.service.js';
@@ -361,7 +361,10 @@ export const abrirReport = async (repId) => {
     if (!r) throw new Error('No se encontró el report N° ' + repId);
     let logo = '';
     try { logo = (await (await import('../../core/excel.js')).logoDataURL())?.url || ''; } catch (_) { /* sin logo */ }
-    if (reportVer.value && String(reportVer.value.repId) === String(repId)) Object.assign(reportVer.value, { cargando: false, r, html: M.htmlHoja(conEstados(r), logo), folio: M.folioOF(r) });
+    // 2026-12-16: reparaciones enlazadas (reports de la app de esta OT)
+    let reps = [];
+    try { reps = (await sb(supabaseClient.from(M.TABLA_MEC).select('id,fecha,falla_id,falla_texto,terminado,duracion_min').eq('levantamiento_id', r.id).eq('modo', 'REPARACION').order('fecha'))) || []; } catch (_) { /* sin reparaciones */ }
+    if (reportVer.value && String(reportVer.value.repId) === String(repId)) Object.assign(reportVer.value, { cargando: false, r, reps, html: M.htmlHoja(conEstados(r), logo), folio: M.folioOF(r) });
   } catch (err) { if (reportVer.value) Object.assign(reportVer.value, { cargando: false, error: errMsg(err) }); }
 };
 // ---------- PDF COMPLETO de la OT Terreno (2026-12-16) ----------
@@ -371,9 +374,37 @@ export const abrirReport = async (repId) => {
 export const armandoPDF = ref(false);
 const escH = (t) => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fechaCL = (iso) => { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[3]}-${m[2]}-${m[1]}` : String(iso || ''); };
-export const pdfReport = async () => {
-  const v = reportVer.value; if (!v?.r || armandoPDF.value) return;
-  const r = conEstados(v.r), ref = 'OTT-' + (v.folio || folioLev.value[String(r.id)] || r.id);
+/** 2026-12-16: TODO lo enlazado a una OT Terreno: fallas (estado + reparaciones app / Historial), pedido, cotizaciones y OC. */
+export const enlacesOTT = (r, reps = []) => {
+  if (!r) return null;
+  const ref = 'OTT-' + (folioLev.value[String(r.id)] || r.folio_falla || r.id);
+  const prob = dbProblemas.value.filter(h => String(h.intervencion_id) === String(r.id));
+  const fallas = (r.fallas || []).map(i => {
+    const h = prob.find(x => String(x.id) === String(i.id)) || {};
+    const app = reps.filter(x => String(x.falla_id) === String(i.id) || (h.reparado_int_id && String(x.id) === String(h.reparado_int_id)));
+    const hist = h.reparado_hist_id ? dbIntervencionesRef().find(x => String(x.id) === String(h.reparado_hist_id)) || { id: h.reparado_hist_id, noCargado: true } : null;
+    return { n: i.n, descripcion: i.descripcion, sistema: i.sistema, estado: h.estado === 'REPARADO' ? 'REPARADA' : 'ABIERTA', reparado_por: h.reparado_por || '', reparado_at: h.reparado_at || '', app, hist };
+  });
+  const cots = dbCotizaciones.value.filter(c => c.pedido_ref === ref), ocs = dbOCPedidos.value.filter(o => o.pedidoRef === ref);
+  return { ref, fallas, cots, ocs, total: ocs.reduce((t, o) => t + (o.precio || 0), 0), cierre: cierreDe(ref) };
+};
+const dbIntervencionesRef = () => dbIntervenciones.value;
+/** Ir a la OT Terreno (módulo OT) desde la Pedida. */
+export const irAOTTerreno = async (r) => { const O = await import('../ot/ot.service.js'); reportVer.value = null; O.irAOT('OTT-' + (folioLev.value[String(r.id)] || r.folio_falla || r.id)); };
+/** Desde la OT Terreno: abre la Pedida con la ventana de esta OT (repuestos, compras, reparaciones). */
+export const irAPedidoOTT = async (r) => {
+  const { currentTab } = await import('../../core/store.js');
+  currentTab.value = 'pedidaRepuestos';
+  filtroPedidos.value = { ...filtroPedidos.value, ambito: '', estado: '', texto: '' };
+  if (!pedidosTodos.value.length) await cargarPedidos();
+  abrirReport(r.id);
+};
+export const pdfReport = () => (reportVer.value?.r ? pdfCompletoOTT(reportVer.value.r) : null);
+/** PDF COMPLETO de una OT Terreno (sirve desde la Pedida y desde el módulo OT). */
+export const pdfCompletoOTT = async (lev) => {
+  if (!lev || armandoPDF.value) return;
+  if (!dbProblemas.value.length || (!dbCotizaciones.value.length && !dbOCPedidos.value.length)) { try { await cargarPedidos(); } catch (_) { /* sigue */ } }
+  const r = conEstados(lev), ref = 'OTT-' + (folioLev.value[String(r.id)] || r.folio_falla || r.id);
   const D = await import('../historial/ver-documento.js');
   const w = D.pestanaEspera(`Armando el PDF completo de ${ref} (OT, pedido y reparaciones)…`);
   armandoPDF.value = true;
@@ -381,7 +412,6 @@ export const pdfReport = async () => {
   try {
     const M = await import('../mecanicos/mecanicos.service.js');
     const { idDocApp } = await import('../mecanicos/doc-app.js');
-    const { dbIntervenciones } = await import('../../core/store.js');
     const A = await D.armador();
     // 1) OT Terreno
     await A.agregar(await M.generarPDF(r));
