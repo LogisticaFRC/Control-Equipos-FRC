@@ -1671,3 +1671,6 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 - Al guardar, las fallas quedan REPARADAS, enlazadas al registro del Historial (reparado_hist_id) y su repuesto pasa a RECIBIDO en la Pedida, con la marca "LISTO · reparada" y botón al documento.
 - OT del módulo: botón "Subir documento" (Registrar en Historial con el N° OT: la OT queda enlazada).
 - Ejecutar sql/falla_reparada_manual.sql.
+
+## 2026-12-16 · Pedida: fallas reparadas salen de los abiertos
+- Si la falla ya está REPARADA (app o Perfil) y su repuesto seguía Pendiente o Pedido, cuenta como Recibido: deja de aparecer en Pendientes/Abiertos y queda con la marca LISTO · reparada en Recibido.

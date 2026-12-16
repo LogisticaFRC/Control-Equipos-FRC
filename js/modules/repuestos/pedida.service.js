@@ -76,7 +76,8 @@ export const pedidosTodos = computed(() => {
     descripcion: [h.repuesto, h.cantidad ? '(' + h.cantidad + ')' : '', h.codigo_repuesto ? '· Cód. ' + h.codigo_repuesto : '', h.serie_motor ? '· Serie motor ' + h.serie_motor : ''].filter(Boolean).join(' '), detalle: h.descripcion,
     fotos: Array.isArray(h.fotos) && h.fotos.length ? h.fotos : h.foto_url ? [h.foto_url] : [], solicitante: h.reportado_por || '',
     lugar: h.nave || (h.intervencion_id ? 'OT Terreno · report N° ' + h.intervencion_id : ''),
-    estado: h.repuesto_estado || 'PENDIENTE', fecha_aprox: h.fecha_aprox_repuesto || '', nota: h.nota_admin || '', raw: h,
+    // 2026-12-16: falla ya REPARADA → su pedido queda RECIBIDO (listo) y sale de los abiertos aunque no se haya cambiado a mano
+    estado: h.estado === 'REPARADO' && ['PENDIENTE', 'PEDIDO'].includes(h.repuesto_estado || 'PENDIENTE') ? 'RECIBIDO' : (h.repuesto_estado || 'PENDIENTE'), fecha_aprox: h.fecha_aprox_repuesto || '', nota: h.nota_admin || '', raw: h,
     reparada: h.estado === 'REPARADO', reparadaPor: h.reparado_por || '', reparadaHist: h.reparado_hist_id || null   // 2026-12-16: falla ya reparada = listo
   }));
   const otros = dbPedidos.value.map(p => ({
