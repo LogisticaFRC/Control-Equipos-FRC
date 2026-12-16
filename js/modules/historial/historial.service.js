@@ -2,7 +2,7 @@
 // HISTORIAL · Lógica (filtros, formulario de mantención, adjuntos, importación)
 // =====================================================================
 import { supabaseClient, sb, errMsg, subirArchivoStorage } from '../../core/supabase.js';
-import { dbEquipos, dbIntervenciones, cargarDatosDesdeSupabase, buscarEquipoPorAfi, recalcularHorometros, soloAdmin, soloEditor, isAdmin } from '../../core/store.js';
+import { dbEquipos, dbIntervenciones, cargarDatosDesdeSupabase, buscarEquipoPorAfi, recalcularHorometros, soloAdmin, soloEditor, isAdmin, usuarioActivo } from '../../core/store.js';
 import { parseNum, parseStr, formatExcelDate, formatIsoDateForSupabase, parseIsoDate, limpiarAfi, mismoAfi, hoyISO, calcularRestaHoras, getVal, parseFileAnyFormat, resetInputFile } from '../../core/utils.js';
 import { TABLA_HISTORIAL, ACEITES, aceitesVacios, COL_FILTROS_ESCRITURA } from './historial.mapper.js';
 import { TABLA_INVENTARIO } from '../inventario/inventario.mapper.js';
@@ -56,14 +56,14 @@ const COLS_DOCUMENTO = (f) => ({ art: parseStr(f.usoArt), numero_folio: parseStr
 let avisoSqlDocs = false;
 let avisoSqlRep = false;
 const guardarConRespaldo = async (payload, op) => {
-  try { await sb(op(payload)); }
+  try { return await sb(op(payload)); }
   catch (err) {
     const m = errMsg(err);
     if (/'reparacion_terminada' column|column \S*reparacion_terminada\b/i.test(m)) {
       const p = { ...payload }; delete p.reparacion_terminada;
-      await guardarConRespaldo(p, op);
+      const r = await guardarConRespaldo(p, op);
       if (!avisoSqlRep) { avisoSqlRep = true; alert('Guardado. OJO: falta ejecutar sql/reparacion_terminada.sql en Supabase para guardar "Reparación terminada".'); }
-      return;
+      return r;
     }
     if (/'link_(art|bloqueo)' column|column \S*link_(art|bloqueo)\b/i.test(m) && ('link_art' in payload || 'link_bloqueo' in payload)) {   // 2026-12-14: sin sql/historial_art_bloqueo.sql
       const p = { ...payload }; delete p.link_art; delete p.link_bloqueo;
@@ -73,14 +73,15 @@ const guardarConRespaldo = async (payload, op) => {
     }
     if (/'contrato' column|column \S*contrato\b/i.test(m) && 'contrato' in payload) {   // 2026-12-03: sin sql/contratos.sql → guarda igual sin el contrato
       const p = { ...payload }; delete p.contrato;
-      await guardarConRespaldo(p, op);
+      const r = await guardarConRespaldo(p, op);
       alert('Guardado SIN el contrato. Falta ejecutar sql/contratos.sql en Supabase.');
-      return;
+      return r;
     }
     if (!/'(art|numero_folio|causa_falla)' column|column \S*(art|numero_folio|causa_falla)\b/i.test(m)) throw err;
     const p = { ...payload }; delete p.art; delete p.numero_folio; delete p.causa_falla;
-    await guardarConRespaldo(p, op);
+    const r = await guardarConRespaldo(p, op);
     if (!avisoSqlDocs) { avisoSqlDocs = true; alert('Guardado. OJO: falta ejecutar sql/historial_documentos.sql en Supabase para guardar ART, N° folio y causa de la falla.'); }
+    return r;
   }
 };
 
@@ -105,8 +106,34 @@ const limpiarDocLocal = () => { if (docUrlLocal.value) { try { URL.revokeObjectU
 export const isEditingMantencion = ref(false);
 export const formMant = ref(FORM_MANT_DEFAULT());
 
+// ---------- REPARACIÓN MANUAL de fallas de OT Terreno desde el Perfil (2026-12-16) ----------
+// Al guardar el documento en el Historial, las fallas quedan REPARADAS, enlazadas al registro y su repuesto como RECIBIDO (Pedida).
+export const reparacionManual = ref(null);   // { afi, fallas: [{ id, descripcion }], folio }
+export const abrirReparacionManual = (afi, folio, fallas) => {
+  abrirFormularioNuevaMantencion(afi);
+  const f = formMant.value;
+  f.causa = 'REPARACION'; f.tipoMant = 'CORRECTIVA'; f.tipoHorasMant = '';
+  f.numeroOT = 'OTT-' + folio;
+  f.causaDetallada = fallas.length === 1 ? String(fallas[0].descripcion || '').slice(0, 120) : `Reparación OT Terreno ${'OTT-' + folio}`;
+  f.descripcion = fallas.map(x => 'Falla reparada: ' + (x.sistema ? x.sistema + ' · ' : '') + x.descripcion).join('\n');
+  reparacionManual.value = { afi: limpiarAfi(afi), folio, fallas: fallas.map(x => ({ id: x.id, descripcion: x.descripcion })) };
+};
+const cerrarFallasManual = async (histId, afi, descripcion) => {
+  const rm = reparacionManual.value; reparacionManual.value = null;
+  if (!rm || !histId || !mismoAfi(rm.afi, afi)) return '';
+  const quien = (usuarioActivo.value && (usuarioActivo.value.nombre || usuarioActivo.value.usuario)) || '';
+  let ok = 0; const errs = [];
+  for (const x of rm.fallas) {
+    try { await sb(supabaseClient.rpc('frc_falla_reparada_manual', { p_id: Number(x.id), p_hist_id: Number(histId), p_quien: quien, p_trabajo: descripcion || null })); ok++; }
+    catch (e) { errs.push(errMsg(e)); }
+  }
+  if (errs.length && /frc_falla_reparada_manual|function|schema cache/i.test(errs[0])) return '\n(Atención: falta ejecutar sql/falla_reparada_manual.sql en Supabase: las fallas no se cerraron.)';
+  return (ok ? `\n✔ OTT-${rm.folio}: ${ok} falla(s) quedaron REPARADAS y enlazadas a este documento (repuestos: RECIBIDO en Pedida).` : '') + (errs.length ? '\n(No se pudo cerrar: ' + errs[0] + ')' : '');
+};
+
 export const abrirFormularioNuevaMantencion = (afiInicial = "") => {
   isEditingMantencion.value = false;
+  reparacionManual.value = null;
   formMant.value = FORM_MANT_DEFAULT(typeof afiInicial === 'string' ? afiInicial : "");
   lecturaForm.value = { estado: '', resumen: '', cambios: [], avisos: [] };
   limpiarDocLocal(); ultimoArchivo = null; pagsManual.value = { art: '', bloqueo: '' };
@@ -362,11 +389,12 @@ export const guardarMantencionForm = async () => {
   }
 
   // 1) Guardar el registro del historial
+  let creado = null;
   try {
     if (isEditingMantencion.value && f.id) {
       await guardarConRespaldo(payload, (p) => supabaseClient.from(TABLA_HISTORIAL).update(p).eq('id', f.id));
     } else {
-      await guardarConRespaldo(payload, (p) => supabaseClient.from(TABLA_HISTORIAL).insert([p]));
+      creado = await guardarConRespaldo(payload, (p) => supabaseClient.from(TABLA_HISTORIAL).insert([p]).select('id'));
     }
   } catch (err) {
     console.error("Error detallado Supabase:", err);
@@ -375,6 +403,8 @@ export const guardarMantencionForm = async () => {
 
   // 2) Registrar los filtros en el módulo FILTROS (catálogo por marca/modelo, precios y referencias cruzadas)
   let aviso = await registrarFiltrosDesdeMantencion(equipoObj, filtrosValidos, payload.fecha, afiLimpio);
+  // 2b) Reparación manual desde el Perfil: cierra las fallas de la OT Terreno y las enlaza (2026-12-16)
+  if (!isEditingMantencion.value && reparacionManual.value) aviso += await cerrarFallasManual(Array.isArray(creado) && creado[0] ? creado[0].id : null, afiLimpio, payload.descripcion);
 
   // 3) (2026-11-06) Ya NO se copia el horómetro de la mantención al "Último horómetro tomado (manual)"
   //    del equipo: ese dato solo lo cambia el usuario desde el Perfil (botón Actualizar horómetro).

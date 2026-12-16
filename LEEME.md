@@ -1665,3 +1665,9 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 
 ## 2026-12-16 · Nueva causa: EXTRACCION DE COMPONENTES
 - Lista de causas del Historial (y de la app): EXTRACCION DE COMPONENTES = retiro de repuestos o componentes de un equipo (quitado de repuesto).
+
+## 2026-12-16 · Reparación manual de OT abiertas desde el Perfil del equipo
+- Aviso de OT abiertas del Perfil (cuentas web con edición): botón Reparar en cada falla de la OT Terreno y "Reparar todas con un documento": abre el formulario del Historial (REPARACION · CORRECTIVA · N° OT OTT-n) para subir el documento.
+- Al guardar, las fallas quedan REPARADAS, enlazadas al registro del Historial (reparado_hist_id) y su repuesto pasa a RECIBIDO en la Pedida, con la marca "LISTO · reparada" y botón al documento.
+- OT del módulo: botón "Subir documento" (Registrar en Historial con el N° OT: la OT queda enlazada).
+- Ejecutar sql/falla_reparada_manual.sql.

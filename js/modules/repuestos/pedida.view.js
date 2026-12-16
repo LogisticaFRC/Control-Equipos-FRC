@@ -5,6 +5,9 @@ import * as P from './pedida.service.js';
 import { puedeEditar, isAdmin, esAdminGeneral as adminGeneral } from '../../core/store.js';
 import { formatDateForDisplay } from '../../core/utils.js';
 import { verDetallePorAfiString } from '../inventario/perfil.service.js';
+import { dbIntervenciones } from '../../core/store.js';
+import { verDocumento } from '../historial/ver-documento.js';   // documento de la reparación (2026-12-16)
+import { abrirDocumento } from '../mecanicos/doc-app.js';
 
 const { onMounted } = Vue;
 
@@ -105,6 +108,7 @@ export default {
               <option v-for="(v, k) in P.ESTADOS_PEDIDO" :key="k" :value="k">{{ v.l }}</option>
             </select>
             <span v-else :class="['px-2 py-0.5 rounded border text-[10px] font-bold', P.ESTADOS_PEDIDO[p.estado]?.c]">{{ P.ESTADOS_PEDIDO[p.estado]?.l }}</span>
+            <div v-if="p.reparada" class="mt-1"><button @click="verReparacion(p)" class="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold whitespace-nowrap" :title="'Falla reparada' + (p.reparadaPor ? ' por ' + p.reparadaPor : '')"><i class="fa-solid fa-circle-check mr-1"></i>LISTO · reparada<i v-if="p.reparadaHist || p.raw.reparado_int_id" class="fa-solid fa-file-pdf ml-1"></i></button></div>
           </td>
           <td class="p-2.5"><input type="date" :value="p.fecha_aprox" :disabled="!puedeEditar" @change="P.guardarPedido(p, { fecha_aprox: $event.target.value })" class="p-1.5 border rounded"></td>
           <td class="p-2.5"><input :value="p.nota" :disabled="!puedeEditar" @change="P.guardarPedido(p, { nota: $event.target.value })" placeholder="Ej: pedido a proveedor X" class="p-1.5 border rounded w-44"></td>
@@ -133,6 +137,7 @@ export default {
             <div class="flex-1"><b class="text-slate-800">{{ p.descripcion }}</b><span v-if="p.detalle" class="block text-slate-500">{{ p.detalle }}</span></div>
             <a v-for="(u, i) in p.fotos" :key="i" :href="u" target="_blank" rel="noopener"><img :src="u" class="w-10 h-10 object-cover rounded border"></a>
             <span :class="['px-2 py-0.5 rounded border text-[10px] font-bold', P.ESTADOS_PEDIDO[p.estado]?.c]">{{ P.ESTADOS_PEDIDO[p.estado]?.l }}</span>
+            <span v-if="p.reparada" class="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold"><i class="fa-solid fa-circle-check mr-1"></i>LISTO · reparada</span>
           </div>
         </div>
         <p v-if="P.reportVer.value.cargando" class="text-center text-slate-500 py-6"><i class="fa-solid fa-spinner fa-spin mr-1"></i>Cargando report…</p>
@@ -242,6 +247,13 @@ export default {
 </section>`,
   setup() {
     onMounted(P.cargarPedidos);
-    return { P, puedeEditar, isAdmin, adminGeneral, formatDateForDisplay, verDetallePorAfiString };
+    // 2026-12-16: falla reparada → abre el documento que la cerró (Historial o report de la app)
+    const verReparacion = (p) => {
+      const h = p.reparadaHist && dbIntervenciones.value.find(i => String(i.id) === String(p.reparadaHist));
+      if (h) return verDocumento(h);
+      if (p.raw && p.raw.reparado_int_id) return abrirDocumento(`?doc=APP-${p.raw.reparado_int_id}`);
+      alert('Falla reparada' + (p.reparadaPor ? ' por ' + p.reparadaPor : '') + ' (sin documento enlazado).');
+    };
+    return { P, verReparacion, puedeEditar, isAdmin, adminGeneral, formatDateForDisplay, verDetallePorAfiString };
   }
 };
