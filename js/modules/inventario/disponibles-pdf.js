@@ -8,7 +8,7 @@ import { dbEquipos } from '../../core/store.js';
 import { normalizarClave } from '../../core/utils.js';
 import { esEquipoOtros } from './inventario.mapper.js';
 
-const POR_PAGINA = 19;
+const POR_PAGINA = 15;
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const cargarScript = (src, glob) => (window[glob] ? Promise.resolve() : new Promise((ok, mal) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => mal(new Error('No se pudo cargar ' + src)); document.head.appendChild(s); }));
 
@@ -46,53 +46,59 @@ const icc = (k, col = '#35ff69', t = 14) => `<svg viewBox="0 0 24 24" width="${t
 const th = (k, t) => `<th><div class="thc">${icc(k)}<span>${t}</span></div></th>`;
 
 // Colores de la app: pizarra oscuro (#0f172a / #1e293b), verde neón FRC (#35ff69), ámbar para el AFI, esmeralda para el estado
+/** Tipos de equipo de una hoja con su cantidad: [['TORRE ILUMINACION', 10], …] */
+const tiposDe = (filas) => { const m = new Map(); filas.forEach(e => { const t = String(e.tipo || 'SIN TIPO').toUpperCase(); m.set(t, (m.get(t) || 0) + 1); }); return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])); };
 const htmlPagina = ({ filas, pag, total, fecha, nTotal, logo }) => `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{width:1123px;height:794px;font-family:"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;background:#fff;color:#1e293b;overflow:hidden}
 .hoja{width:1123px;height:794px;display:flex;flex-direction:column}
 .hd{flex:none;height:112px;background:#0f172a;display:flex;align-items:center;padding:0 26px;gap:22px;border-bottom:5px solid #35ff69;position:relative;overflow:hidden}
 .hd .logo{height:74px;width:210px;display:flex;align-items:center}
+.hd .fe{width:210px;padding-left:8px;padding-right:8px}
 .hd .logo img{max-height:74px;max-width:210px;display:block}
 .hd .sep{width:2px;height:64px;background:#334155}
-.hd .tt{flex:1}
-.hd .tt small{display:block;font-size:12px;letter-spacing:3px;color:#35ff69;font-weight:700;line-height:16px}
-.hd .tt b{display:block;font-size:30px;color:#fff;font-weight:800;letter-spacing:.3px;line-height:38px;white-space:nowrap}
-.hd .tt em{display:block;font-style:normal;font-size:13px;color:#94a3b8;line-height:18px}
+.hd .sep2{width:2px;height:64px;background:#334155}
+.hd .tt{flex:1;text-align:center}
+.hd .tt small{display:block;font-size:12px;letter-spacing:3px;color:#35ff69;font-weight:700;padding:0 0 4px}
+.hd .tt b{display:block;font-size:30px;color:#fff;font-weight:800;letter-spacing:.3px;white-space:nowrap;padding:0 0 6px}
+.hd .tt em{display:block;font-style:normal;font-size:13px;color:#94a3b8}
 .hd .fe{background:#1e293b;border:1px solid #334155;border-radius:12px;padding:8px 18px 10px;text-align:center;min-width:170px}
-.hd .fe span{display:block;font-size:10px;letter-spacing:2px;color:#94a3b8;font-weight:700;line-height:14px}
-.hd .fe b{display:block;font-size:24px;color:#35ff69;font-weight:800;line-height:30px}
+.hd .fe span{display:block;font-size:10px;letter-spacing:2px;color:#94a3b8;font-weight:700;padding:0 0 3px}
+.hd .fe b{display:block;white-space:nowrap;font-size:22px;color:#35ff69;font-weight:800;padding:0 0 4px}
 .hd .glow{position:absolute;right:-60px;top:-60px;width:220px;height:220px;border-radius:50%;background:radial-gradient(circle,rgba(53,255,105,.18),rgba(53,255,105,0) 70%)}
-.kp{flex:none;display:flex;gap:10px;margin:12px 24px 0}
-.kp div{flex:1;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:6px 12px 8px;display:flex;align-items:center;justify-content:space-between}
-.kp span{font-size:10px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:1px;line-height:14px}
-.kp b{font-size:20px;color:#0f172a;line-height:26px}
+.kp{flex:none;margin:10px 24px 0;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px 8px}
+.kp .tot{background:#0f172a;color:#fff;border-radius:999px;padding:3px 14px 7px;font-size:12px;font-weight:700}
+.kp .tot b{color:#35ff69;font-size:15px}
+.kp .ti{background:#f1f5f9;border:1px solid #cbd5e1;border-radius:999px;padding:2px 12px 6px;font-size:11.5px;font-weight:700;color:#334155}
+.kp .ti b{color:#0f172a;font-size:13px}
 .tb{flex:1;margin:10px 24px 0;overflow:hidden}
 table{width:100%;border-collapse:separate;border-spacing:0;font-size:13px}
-th{background:#1e293b;color:#fff;font-size:11px;text-transform:uppercase;letter-spacing:.8px;font-weight:700;height:36px;padding:0 12px;white-space:nowrap}
+th{background:#1e293b;color:#fff;font-size:11px;text-transform:uppercase;letter-spacing:.8px;font-weight:700;padding:7px 12px 11px;white-space:nowrap;text-align:center}
 th:first-child{border-radius:10px 0 0 0}th:last-child{border-radius:0 10px 0 0}
-.thc{display:flex;align-items:center;justify-content:center;gap:6px;line-height:16px}
-td{height:26px;line-height:26px;padding:0 12px;text-align:center;white-space:nowrap;border-bottom:1px solid #e2e8f0;font-weight:600}
+.thc{display:flex;align-items:center;justify-content:center;gap:6px}
+td{padding:2px 12px 6px;text-align:center;vertical-align:middle;white-space:nowrap;border-bottom:1px solid #e2e8f0;font-weight:600}
 tr:nth-child(odd) td{background:#f8fafc}
 td.foto{padding:0 6px}
-.foto img{width:40px;height:22px;object-fit:cover;border-radius:5px;border:1px solid #cbd5e1;display:block;margin:2px auto}
-.foto i{display:block;width:40px;height:22px;border-radius:5px;background:#e2e8f0;margin:2px auto}
-.afi{display:inline-block;height:20px;line-height:20px;padding:0 8px;border-radius:6px;background:#fffbeb;border:1px solid #fcd34d;color:#b45309;font-weight:800;font-family:Consolas,"Courier New",monospace}
+.foto img{width:38px;height:20px;object-fit:cover;border-radius:5px;border:1px solid #cbd5e1;display:block;margin:2px auto}
+.foto i{display:block;width:38px;height:20px;border-radius:5px;background:#e2e8f0;margin:2px auto}
+.afi{display:inline-block;padding:1px 8px 5px;border-radius:6px;background:#fffbeb;border:1px solid #fcd34d;color:#b45309;font-weight:800;font-family:Consolas,"Courier New",monospace}
 .desc{color:#0f172a;font-weight:800}
-.est{display:inline-block;height:20px;line-height:20px;padding:0 10px;border-radius:999px;background:#d1fae5;color:#047857;font-weight:800;font-size:11.5px}
-.pie{flex:none;margin-top:8px;height:64px;background:#0f172a;border-top:4px solid #35ff69;display:flex;align-items:center;padding:0 22px;gap:14px;color:#e2e8f0}
-.pie .it{display:flex;align-items:center;gap:8px;font-size:12px;line-height:16px;padding-right:14px;border-right:1px solid #334155}
+.est{display:inline-block;padding:1px 10px 5px;border-radius:999px;background:#d1fae5;color:#047857;font-weight:800;font-size:11.5px}
+.pie{flex:none;margin-top:8px;height:64px;background:#0f172a;border-top:4px solid #35ff69;display:flex;align-items:center;justify-content:center;padding:0 22px;gap:14px;color:#e2e8f0;position:relative}
+.pie .it{display:flex;align-items:center;gap:8px;font-size:12px;padding:0 14px 3px 0;border-right:1px solid #334155}
+.pie .it:nth-last-child(2){border-right:0}
 .pie .ic{width:30px;height:30px;border-radius:50%;background:#35ff69;display:flex;align-items:center;justify-content:center;flex:none}
-.pie .pg{margin-left:auto;text-align:center;background:#1e293b;border:1px solid #334155;border-radius:10px;padding:4px 14px 6px}
-.pie .pg span{display:block;font-size:9px;letter-spacing:2px;color:#94a3b8;font-weight:700;line-height:12px}
-.pie .pg b{display:block;font-size:18px;color:#35ff69;line-height:22px}
+.pie .pg{position:absolute;right:22px;top:9px;text-align:center;background:#1e293b;border:1px solid #334155;border-radius:10px;padding:4px 14px 6px}
+.pie .pg span{display:block;font-size:9px;letter-spacing:2px;color:#94a3b8;font-weight:700;padding:0 0 2px}
+.pie .pg b{display:block;font-size:18px;color:#35ff69;padding:0 0 3px}
 </style></head><body><div class="hoja">
   <div class="hd"><div class="glow"></div>
     <div class="logo">${logo ? `<img src="${logo}">` : '<b style="font-size:34px;color:#35ff69">FRC</b>'}</div>
     <div class="sep"></div>
     <div class="tt"><small>FAST RENTAL CHILE · ARRIENDO DE EQUIPOS</small><b>EQUIPOS DISPONIBLES PARA ARRIENDO</b><em>Arrendamos soluciones, impulsamos tu proyecto</em></div>
-    <div class="fe"><span>FECHA</span><b>${esc(fecha)}</b></div>
+    <div class="sep2"></div><div class="fe"><span>FECHA</span><b>${esc(fecha)}</b></div>
   </div>
-  <div class="kp"><div><span>Equipos disponibles</span><b>${nTotal}</b></div><div><span>En esta página</span><b>${filas.length}</b></div><div><span>Tipos de equipo</span><b>${new Set(filas.map(e => String(e.tipo || '').toUpperCase())).size}</b></div></div>
+  <div class="kp"><span class="tot">Equipos disponibles: <b>${nTotal}</b></span>${tiposDe(filas).map(([t, n]) => `<span class="ti">${esc(t)}: <b>${n}</b></span>`).join('')}</div>
   <div class="tb"><table>
     <tr>${th('foto', 'Foto')}${th('afi', 'AFI')}${th('desc', 'Descripción')}${th('marca', 'Marca')}${th('modelo', 'Modelo')}${th('anio', 'Año')}${th('estado', 'Estado')}</tr>
     ${filas.map(e => `<tr><td class="foto">${e.foto ? `<img src="${esc(e.foto)}" crossorigin="anonymous">` : '<i></i>'}</td><td><span class="afi">${esc(e.afi)}</span></td><td class="desc">${esc(String(e.tipo || '').toUpperCase())}</td><td>${esc(String(e.marca || '').toUpperCase())}</td><td>${esc(String(e.modelo || '-').toUpperCase())}</td><td>${esc(e.anioReg || '-')}</td><td><span class="est">● Disponible</span></td></tr>`).join('')}

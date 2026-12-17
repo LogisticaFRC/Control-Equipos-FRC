@@ -1732,3 +1732,6 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 
 ## 2026-12-17 · PDF disponibles con el diseño de la app
 - Colores de la app (pizarra oscuro + verde neón FRC), letra Segoe UI/Roboto, datos centrados y columnas al ancho del texto (sin cortes), íconos en los títulos de columna, AFI en etiqueta ámbar, estado en etiqueta verde, resumen (total, en la página, tipos) y "Página X / N" en el pie. Alturas de línea fijas para que no se corra el texto al generar.
+
+## 2026-12-17 · PDF disponibles: centrado y tipos por hoja
+- Encabezado y pie centrados; bajo el título: total disponibles + cada tipo de equipo de esa hoja con su cantidad (ej. TORRE ILUMINACION: 10). 15 equipos por hoja (sin filas cortadas); textos con relleno abajo para que no se corran al generar.
