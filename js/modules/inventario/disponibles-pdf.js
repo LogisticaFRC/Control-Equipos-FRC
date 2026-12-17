@@ -15,6 +15,7 @@ const cargarScript = (src, glob) => (window[glob] ? Promise.resolve() : new Prom
 /** Equipos DISPONIBLES (sin AFI OTROS), ordenados por descripción y AFI. */
 export const equiposDisponibles = () => dbEquipos.value
   .filter(e => !esEquipoOtros(e) && normalizarClave(e.disponibilidad) === normalizarClave('Disponible'))
+  .filter(e => !/CAMIONETA|PICK ?-?UP/.test(String(e.tipo || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')))   // 2026-12-17: las camionetas no se ofrecen
   .sort((a, b) => String(a.tipo).localeCompare(String(b.tipo)) || String(a.afi).localeCompare(String(b.afi), undefined, { numeric: true }));
 
 const CONTACTO = [
@@ -67,25 +68,25 @@ body{width:1123px;height:794px;font-family:"Segoe UI",Roboto,"Helvetica Neue",Ar
 .hd .fe b{display:block;white-space:nowrap;font-size:22px;color:#35ff69;font-weight:800;padding:0 0 4px}
 .hd .glow{position:absolute;right:-60px;top:-60px;width:220px;height:220px;border-radius:50%;background:radial-gradient(circle,rgba(53,255,105,.18),rgba(53,255,105,0) 70%)}
 .kp{flex:none;margin:10px 24px 0;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px 8px}
-.kp .tot{background:#0f172a;color:#fff;border-radius:999px;padding:3px 14px 7px;font-size:12px;font-weight:700}
+.kp .tot{background:#0f172a;color:#fff;border-radius:999px;padding:5px 14px;line-height:16px;font-size:12px;font-weight:700}
 .kp .tot b{color:#35ff69;font-size:15px}
-.kp .ti{background:#f1f5f9;border:1px solid #cbd5e1;border-radius:999px;padding:2px 12px 6px;font-size:11.5px;font-weight:700;color:#334155}
+.kp .ti{background:#f1f5f9;border:1px solid #cbd5e1;border-radius:999px;padding:4px 12px;line-height:16px;font-size:11.5px;font-weight:700;color:#334155}
 .kp .ti b{color:#0f172a;font-size:13px}
 .tb{flex:1;margin:10px 24px 0;overflow:hidden}
 table{width:100%;border-collapse:separate;border-spacing:0;font-size:13px}
-th{background:#1e293b;color:#fff;font-size:11px;text-transform:uppercase;letter-spacing:.8px;font-weight:700;padding:7px 12px 11px;white-space:nowrap;text-align:center}
+th{background:#1e293b;color:#fff;font-size:11px;text-transform:uppercase;letter-spacing:.8px;font-weight:700;padding:9px 12px;white-space:nowrap;text-align:center}
 th:first-child{border-radius:10px 0 0 0}th:last-child{border-radius:0 10px 0 0}
 .thc{display:flex;align-items:center;justify-content:center;gap:6px}
-td{padding:2px 12px 6px;text-align:center;vertical-align:middle;white-space:nowrap;border-bottom:1px solid #e2e8f0;font-weight:600}
+td{padding:4px 12px;text-align:center;vertical-align:middle;white-space:nowrap;border-bottom:1px solid #e2e8f0;font-weight:600}
 tr:nth-child(odd) td{background:#f8fafc}
 td.foto{padding:0 6px}
 .foto img{width:38px;height:20px;object-fit:cover;border-radius:5px;border:1px solid #cbd5e1;display:block;margin:2px auto}
 .foto i{display:block;width:38px;height:20px;border-radius:5px;background:#e2e8f0;margin:2px auto}
-.afi{display:inline-block;padding:1px 8px 5px;border-radius:6px;background:#fffbeb;border:1px solid #fcd34d;color:#b45309;font-weight:800;font-family:Consolas,"Courier New",monospace}
+.afi{display:inline-block;padding:3px 8px;line-height:14px;border-radius:6px;background:#fffbeb;border:1px solid #fcd34d;color:#b45309;font-weight:800;font-family:Consolas,"Courier New",monospace}
 .desc{color:#0f172a;font-weight:800}
-.est{display:inline-block;padding:1px 10px 5px;border-radius:999px;background:#d1fae5;color:#047857;font-weight:800;font-size:11.5px}
+.est{display:inline-block;padding:3px 10px;line-height:14px;border-radius:999px;background:#d1fae5;color:#047857;font-weight:800;font-size:11.5px}
 .pie{flex:none;margin-top:8px;height:64px;background:#0f172a;border-top:4px solid #35ff69;display:flex;align-items:center;justify-content:center;padding:0 22px;gap:14px;color:#e2e8f0;position:relative}
-.pie .it{display:flex;align-items:center;gap:8px;font-size:12px;padding:0 14px 3px 0;border-right:1px solid #334155}
+.pie .it{display:flex;align-items:center;gap:8px;font-size:12px;padding:0 14px 0 0;border-right:1px solid #334155}
 .pie .it:nth-last-child(2){border-right:0}
 .pie .ic{width:30px;height:30px;border-radius:50%;background:#35ff69;display:flex;align-items:center;justify-content:center;flex:none}
 .pie .pg{position:absolute;right:22px;top:9px;text-align:center;background:#1e293b;border:1px solid #334155;border-radius:10px;padding:4px 14px 6px}
@@ -109,6 +110,17 @@ td.foto{padding:0 6px}
   </div>
 </div></body></html>`;
 
+/** Fotos y logo → data: URL (así el dibujo nativo no queda bloqueado por imágenes de otro dominio). */
+const fotosADataURL = async (doc) => {
+  await Promise.all([...doc.images].map(async (im) => {
+    if (!im.src || im.src.startsWith('data:')) return;
+    try {
+      const b = await (await fetch(im.src, { mode: 'cors' })).blob();
+      const url = await new Promise((ok, mal) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = mal; r.readAsDataURL(b); });
+      await new Promise(ok => { im.onload = im.onerror = ok; im.src = url; });
+    } catch (_) { im.style.visibility = 'hidden'; }
+  }));
+};
 /** Arma y descarga el PDF (A4 horizontal). */
 export const descargarDisponiblesPDF = async () => {
   const lista = equiposDisponibles();
@@ -128,7 +140,13 @@ export const descargarDisponiblesPDF = async () => {
       const doc = fr.contentDocument;
       await Promise.all([...doc.images].map(im => (im.complete ? 0 : new Promise(r => { im.onload = im.onerror = r; }))));
       [...doc.images].forEach(im => { if (!im.naturalWidth) im.style.visibility = 'hidden'; });   // foto que no cargó: queda el recuadro
-      const canvas = await window.html2canvas(doc.body, { scale: 2, backgroundColor: '#ffffff', useCORS: true, width: 1123, height: 794, windowWidth: 1123 });
+      // 2026-12-17: dibujo NATIVO del navegador (foreignObject): el modo normal de html2canvas bajaba el texto en Windows.
+      // Las fotos se pasan antes a data: para que el canvas no quede "contaminado"; si falla, se usa el modo normal.
+      await fotosADataURL(doc);
+      const op = { scale: 2, backgroundColor: '#ffffff', useCORS: true, width: 1123, height: 794, windowWidth: 1123, windowHeight: 794 };
+      let canvas;
+      try { canvas = await window.html2canvas(doc.body, { ...op, foreignObjectRendering: true }); canvas.toDataURL('image/jpeg', 0.5); }
+      catch (e) { console.warn('[PDF disponibles] modo normal', e); canvas = await window.html2canvas(doc.body, op); }
       if (k) pdf.addPage('a4', 'landscape');
       pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, 297, 210);
     } finally { fr.remove(); }

@@ -1735,3 +1735,9 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 
 ## 2026-12-17 · PDF disponibles: centrado y tipos por hoja
 - Encabezado y pie centrados; bajo el título: total disponibles + cada tipo de equipo de esa hoja con su cantidad (ej. TORRE ILUMINACION: 10). 15 equipos por hoja (sin filas cortadas); textos con relleno abajo para que no se corran al generar.
+
+## 2026-12-17 · PDF disponibles: texto centrado de verdad
+- La hoja se dibuja con el motor nativo del navegador (html2canvas foreignObjectRendering; fotos pasadas a data: antes). El modo normal bajaba el texto dentro de celdas y etiquetas en Windows. Si el navegador no lo permite, usa el modo anterior.
+
+## 2026-12-17 · PDF disponibles sin camionetas
+- La hoja de equipos disponibles ya no incluye camionetas (tipo CAMIONETA / PICK UP).
