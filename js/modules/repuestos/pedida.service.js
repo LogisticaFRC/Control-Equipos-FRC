@@ -78,13 +78,14 @@ export const pedidosTodos = computed(() => {
     lugar: h.nave || (h.intervencion_id ? 'OT Terreno · report N° ' + h.intervencion_id : ''),
     // 2026-12-16: falla ya REPARADA → su pedido queda RECIBIDO (listo) y sale de los abiertos aunque no se haya cambiado a mano
     estado: h.estado === 'REPARADO' && ['PENDIENTE', 'PEDIDO'].includes(h.repuesto_estado || 'PENDIENTE') ? 'RECIBIDO' : (h.repuesto_estado || 'PENDIENTE'), fecha_aprox: h.fecha_aprox_repuesto || '', nota: h.nota_admin || '', raw: h,
-    reparada: h.estado === 'REPARADO', reparadaPor: h.reparado_por || '', reparadaHist: h.reparado_hist_id || null   // 2026-12-16: falla ya reparada = listo
+    reparada: h.estado === 'REPARADO', reparadaPor: h.reparado_por || '', reparadaHist: h.reparado_hist_id || null,   // 2026-12-16: falla ya reparada = listo
+    fecha_recibido: h.fecha_recibido_repuesto || (h.estado === 'REPARADO' && ['PENDIENTE', 'PEDIDO', 'RECIBIDO'].includes(h.repuesto_estado || 'PENDIENTE') ? String(h.reparado_at || '').slice(0, 10) : '')   // 2026-12-17: cuándo llegó (interno)
   }));
   const otros = dbPedidos.value.map(p => ({
     ambito: 'TERRENO',   // pedidos hechos desde la app (CRTG / terreno)
     key: 'P' + p.id, origen: p.origen || 'CRTG', id: p.id, afi: p.afi, equipo: descEquipo(p.afi, p.equipo), fecha: p.fecha,
     descripcion: p.descripcion, detalle: '', fotos: Array.isArray(p.fotos) ? p.fotos : [], solicitante: p.solicitante || p.usuario || '', lugar: '',
-    estado: p.estado || 'PENDIENTE', fecha_aprox: p.fecha_aprox || '', nota: p.nota || '', raw: p
+    estado: p.estado || 'PENDIENTE', fecha_aprox: p.fecha_aprox || '', nota: p.nota || '', raw: p, fecha_recibido: p.fecha_recibido || ''
   }));
   return [...taller, ...otros].sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
 });
@@ -406,7 +407,7 @@ export const pdfCompletoOTT = async (lev) => {
   if (!dbProblemas.value.length || (!dbCotizaciones.value.length && !dbOCPedidos.value.length)) { try { await cargarPedidos(); } catch (_) { /* sigue */ } }
   const r = conEstados(lev), ref = 'OTT-' + (folioLev.value[String(r.id)] || r.folio_falla || r.id);
   const D = await import('../historial/ver-documento.js');
-  const w = D.pestanaEspera(`Armando el PDF completo de ${ref} (OT, pedido y reparaciones)…`);
+  const w = null;   // 2026-12-17: sin pestaña de espera (con otra pestaña al frente las hojas salían en negro): se descarga al terminar
   armandoPDF.value = true;
   const errores = [];
   try {
@@ -419,24 +420,8 @@ export const pdfCompletoOTT = async (lev) => {
     const pedidos = pedidosTodos.value.filter(p => p.origen === 'TALLER' && String(p.raw.intervencion_id) === String(r.id));
     const cots = dbCotizaciones.value.filter(c => c.pedido_ref === ref), ocs = dbOCPedidos.value.filter(o => o.pedidoRef === ref);
     const prob = dbProblemas.value.filter(h => String(h.intervencion_id) === String(r.id));
-    if (pedidos.length || cots.length || ocs.length) {
-      const cierre = cierreDe(ref);
-      const filas = pedidos.map(p => `<tr><td style="text-align:left"><b>${escH(p.descripcion)}</b><div style="color:#64748b;font-size:10px">${escH(p.detalle || '')}</div></td><td>${escH(p.solicitante)}</td>
-        <td><b>${escH((ESTADOS_PEDIDO[p.estado] || {}).l || p.estado)}</b>${p.reparada ? '<div style="color:#fff;background:#059669;border-radius:9px;padding:1px 6px 3px;font-size:9px;font-weight:700;margin-top:2px;display:inline-block">LISTO · reparada</div>' : ''}</td>
-        <td>${escH(fechaCL(p.fecha_aprox))}</td><td style="text-align:left">${escH(p.nota)}</td></tr>`).join('');
-      const docs = [...cots.map(c => ['Cotización', c.numero, c.proveedor, c.precio, c.fecha]), ...ocs.map(o => ['OC', o.numero, o.proveedor, o.precio, o.fecha])]
-        .map(d => `<tr><td><b>${d[0]}</b></td><td>${escH(d[1] || '—')}</td><td style="text-align:left">${escH(d[2] || '')}</td><td>${escH(fechaCL(d[4]))}</td><td style="text-align:right">${Number(d[3]) ? fmtCLP(d[3]) : '—'}</td></tr>`).join('');
-      const fallasTxt = prob.map(h => `<tr><td style="text-align:left">${escH(h.descripcion)}</td><td><b style="color:${h.estado === 'REPARADO' ? '#059669' : '#b45309'}">${h.estado === 'REPARADO' ? 'REPARADA' : 'ABIERTA'}</b></td><td>${escH(h.reparado_por || '')}</td><td>${escH(fechaCL(h.reparado_at))}</td></tr>`).join('');
-      const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{font-family:Arial,Helvetica,sans-serif;color:#0f172a;font-size:11px;margin:0}
-        .hd{background:#0f172a;color:#fff;padding:12px 16px;border-bottom:4px solid #f97316;border-radius:6px;text-align:center}.hd b{font-size:18px;display:block}.hd span{font-size:10px;color:#cbd5e1;text-transform:uppercase;letter-spacing:1px}
-        h3{font-size:11px;text-transform:uppercase;text-align:center;margin:14px 0 6px;padding-bottom:5px;border-bottom:2px solid #0f172a}
-        table{width:100%;border-collapse:collapse}th{background:#1e293b;color:#fff;font-size:9px;text-transform:uppercase;padding:5px 6px 8px}td{border-bottom:1px solid #e2e8f0;padding:5px 6px 8px;text-align:center;vertical-align:top}</style></head><body>
-        <div class="hd"><span>Pedida de repuestos · ${escH(ref)}</span><b>AFI ${escH(r.afi)} · ${escH((pedidos[0] || {}).equipo || '')}</b><span>${cierre ? 'Pedido CERRADO el ' + escH(fechaCL(cierre.cerrado_at)) + (cierre.cerrado_por ? ' por ' + escH(cierre.cerrado_por) : '') : 'Pedido abierto'}</span></div>
-        ${filas ? `<h3>Repuestos pedidos (${pedidos.length})</h3><table><tr><th>Repuesto / falla</th><th>Solicitante</th><th>Estado</th><th>Llegada aprox.</th><th>Nota</th></tr>${filas}</table>` : ''}
-        ${docs ? `<h3>Cotizaciones y órdenes de compra</h3><table><tr><th>Documento</th><th>N°</th><th>Proveedor</th><th>Fecha</th><th>Monto</th></tr>${docs}</table>` : ''}
-        ${fallasTxt ? `<h3>Estado de las fallas de la OT</h3><table><tr><th>Falla</th><th>Estado</th><th>Reparada por</th><th>Fecha</th></tr>${fallasTxt}</table>` : ''}
-        <p style="text-align:center;color:#94a3b8;font-size:9px;margin-top:14px">Fast Rental Chile · generado ${new Date().toLocaleString('es-CL')}</p></body></html>`;
-      try { const { pdfHtmlBlob } = await import('../../core/pdf-html.js'); await A.agregar(await pdfHtmlBlob(html)); } catch (e) { errores.push('Resumen del pedido: ' + errMsg(e)); }
+    // 2026-12-17: sin hoja de resumen propia (el resumen de compras ya va pegado a la OT Terreno); solo los archivos de cotizaciones y OC
+    {
       for (const [t, lista] of [['Cotización', cots.flatMap(c => (Array.isArray(c.archivos) && c.archivos.length ? c.archivos : c.link ? [{ url: c.link }] : []))], ['OC', ocs.flatMap(archivosOC)]])
         for (const f of lista) { try { await A.agregar(await A.bajar(f.url)); } catch (e) { errores.push(`${t}: ${errMsg(e)}`); } }
     }
@@ -466,6 +451,8 @@ export const resumenPedidos = computed(() => {
 // ---------- Guardar cambios (estado / fecha aprox. / nota) ----------
 export const guardarPedido = async (p, cambios) => {
   if (!soloEditor()) return false;
+  // 2026-12-17: al pasar a RECIBIDO queda la fecha de hoy (se puede corregir); si deja de estar recibido, se borra
+  if ('estado' in cambios && !('fecha_recibido' in cambios)) cambios = { ...cambios, fecha_recibido: cambios.estado === 'RECIBIDO' ? (p.fecha_recibido || new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)) : '' };
   const quien = String(usuarioActivo.value?.nombre || usuarioActivo.value?.usuario || '').toUpperCase();
   try {
     if (p.origen === 'TALLER') {
@@ -473,11 +460,13 @@ export const guardarPedido = async (p, cambios) => {
       if ('estado' in cambios) c.repuesto_estado = cambios.estado;
       if ('fecha_aprox' in cambios) c.fecha_aprox_repuesto = cambios.fecha_aprox || null;
       if ('nota' in cambios) c.nota_admin = String(cambios.nota || '').trim() || null;
+      if ('fecha_recibido' in cambios) c.fecha_recibido_repuesto = cambios.fecha_recibido || null;
       await sb(supabaseClient.from('bd_taller_problemas').update(c).eq('id', p.id));
       Object.assign(p.raw, c);
     } else {
       const c = { ...cambios, actualizado_por: quien, updated_at: new Date().toISOString() };
       if ('fecha_aprox' in c) c.fecha_aprox = c.fecha_aprox || null;
+      if ('fecha_recibido' in c) c.fecha_recibido = c.fecha_recibido || null;
       await sb(supabaseClient.from('bd_pedidos_repuestos').update(c).eq('id', p.id));
       Object.assign(p.raw, c);
     }
@@ -486,7 +475,7 @@ export const guardarPedido = async (p, cambios) => {
     actualizarAviso();
     return true;
   } catch (err) {
-    alert(/repuesto_estado|bd_pedidos_repuestos|schema cache|column/i.test(errMsg(err)) ? 'Falta ejecutar sql/crtg.sql en Supabase.' : 'No se pudo guardar: ' + errMsg(err));
+    alert(/fecha_recibido/i.test(errMsg(err)) ? 'Falta ejecutar sql/pedida_fecha_recibido.sql en Supabase (fecha en que llegó el repuesto).' : /repuesto_estado|bd_pedidos_repuestos|schema cache|column/i.test(errMsg(err)) ? 'Falta ejecutar sql/crtg.sql en Supabase.' : 'No se pudo guardar: ' + errMsg(err));
     return false;
   }
 };

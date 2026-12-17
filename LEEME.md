@@ -1718,3 +1718,8 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 ## 2026-12-17 · Mantención de accesorios por tiempo (plumas cada 6 meses)
 - Accesorios: mantención por FECHA (como el km de Vehículos): última = mantención más nueva del Historial (causa MANTENCION / PREVENTIVA / SERVICIO), próxima = última + frecuencia (por defecto 6 meses; 3/4/6/12 en la ficha). Estado AL DÍA / PRÓXIMA (30 días) / VENCIDA / SIN REGISTRO.
 - En la tarjeta del inventario (en vez del horómetro), avisos en la pestaña Accesorios y en la Ficha técnica con lista de mantenciones y botón Registrar mantención.
+
+## 2026-12-17 · PDF completo de la OT Terreno + fecha de recibido
+- PDF completo: se arma y se descarga al terminar (sin pestaña de espera: con otra pestaña al frente las hojas salían en negro). Orden: OT Terreno con las fotos de cada falla (con su título) y el resumen de compras → archivos de cotizaciones y OC → reportes (app y subidos a mano). Se quitó la hoja "Pedida de repuestos" (repetía lo mismo).
+- Pedida de repuestos: columna "Recibido el" (uso interno): se llena con la fecha de hoy al marcar Recibido y se puede corregir.
+- Ejecutar sql/pedida_fecha_recibido.sql.

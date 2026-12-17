@@ -58,13 +58,13 @@ export default {
   <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-x-auto">
     <table class="w-full text-left text-xs">
       <thead class="bg-slate-800 text-white uppercase text-[10px]">
-        <tr><th class="p-2.5">Origen</th><th class="p-2.5">Fecha</th><th class="p-2.5">AFI / equipo</th><th class="p-2.5">Repuesto / descripción</th><th class="p-2.5">Fotos</th><th class="p-2.5">Pidió</th><th class="p-2.5">Estado</th><th class="p-2.5">Llega aprox.</th><th class="p-2.5">Nota</th><th v-if="isAdmin" class="p-2.5"></th></tr>
+        <tr><th class="p-2.5">Origen</th><th class="p-2.5">Fecha</th><th class="p-2.5">AFI / equipo</th><th class="p-2.5">Repuesto / descripción</th><th class="p-2.5">Fotos</th><th class="p-2.5">Pidió</th><th class="p-2.5">Estado</th><th class="p-2.5">Llega aprox.</th><th class="p-2.5" title="Fecha en que llegó (se llena sola al marcar Recibido · interno)">Recibido el</th><th class="p-2.5">Nota</th><th v-if="isAdmin" class="p-2.5"></th></tr>
       </thead>
       <tbody class="divide-y">
         <template v-for="g in P.gruposPedidos.value" :key="g.key">
         <!-- 2026-12-09: los pedidos del mismo report / reparación van juntos bajo una fila de título -->
         <tr :class="['border-t-4 border-white', g.ambito === 'NAVES' ? 'bg-amber-50' : 'bg-sky-50']" :data-grupo="g.key">
-          <td colspan="10" class="px-2.5 py-2">
+          <td colspan="11" class="px-2.5 py-2">
             <div class="flex flex-wrap items-center gap-2">
               <span :class="['px-2.5 py-1 rounded-lg text-[11px] font-black text-white font-mono', g.ambito === 'NAVES' ? 'bg-amber-600' : 'bg-sky-700']" title="N° de pedido (viene de la OT)"><i class="fa-solid fa-hashtag mr-1"></i>PEDIDO {{ g.ref }}</span>
               <span v-if="g.tipo === 'REPORT'" class="text-[10px] font-bold text-slate-500">report N° {{ g.repId }}</span>
@@ -111,11 +111,12 @@ export default {
             <div v-if="p.reparada" class="mt-1"><button @click="verReparacion(p)" class="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold whitespace-nowrap" :title="'Falla reparada' + (p.reparadaPor ? ' por ' + p.reparadaPor : '')"><i class="fa-solid fa-circle-check mr-1"></i>LISTO · reparada<i v-if="p.reparadaHist || p.raw.reparado_int_id" class="fa-solid fa-file-pdf ml-1"></i></button></div>
           </td>
           <td class="p-2.5"><input type="date" :value="p.fecha_aprox" :disabled="!puedeEditar" @change="P.guardarPedido(p, { fecha_aprox: $event.target.value })" class="p-1.5 border rounded"></td>
+          <td class="p-2.5"><input v-if="p.estado === 'RECIBIDO'" type="date" :value="p.fecha_recibido" :disabled="!puedeEditar" @change="P.guardarPedido(p, { fecha_recibido: $event.target.value })" class="p-1.5 border rounded border-emerald-300 bg-emerald-50 font-bold text-emerald-800"><span v-else class="text-slate-300">—</span></td>
           <td class="p-2.5"><input :value="p.nota" :disabled="!puedeEditar" @change="P.guardarPedido(p, { nota: $event.target.value })" placeholder="Ej: pedido a proveedor X" class="p-1.5 border rounded w-44"></td>
           <td v-if="isAdmin" class="p-2.5"><button v-if="p.origen !== 'TALLER'" @click="P.eliminarPedido(p)" class="text-slate-300 hover:text-rose-600" title="Eliminar"><i class="fa-solid fa-trash"></i></button></td>
         </tr>
         </template>
-        <tr v-if="!P.pedidosFiltrados.value.length"><td colspan="10" class="p-8 text-center text-slate-400 font-bold">No hay pedidos con esos filtros.</td></tr>
+        <tr v-if="!P.pedidosFiltrados.value.length"><td colspan="11" class="p-8 text-center text-slate-400 font-bold">No hay pedidos con esos filtros.</td></tr>
       </tbody>
     </table>
   </div>
