@@ -1704,3 +1704,8 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 ## 2026-12-17 · AFI OTROS: equipo externo en el formulario y en el Historial
 - Formulario de mantención: con AFI OTROS aparece "AFI de la empresa o nombre del equipo" (obligatorio, con lista de los externos ya creados), Empresa y Tipo de equipo. Se guarda igual que en la app de mecánicos ("TIPO · AFI X · EMPRESA") y queda en bd_equipos_externos.
 - Historial (tabla general y Perfil): columna "Equipo externo" después de la Fecha con el AFI de la empresa / nombre y la empresa.
+
+## 2026-12-17 · Inventario con pestañas y Accesorios
+- Un solo módulo Inventario en el menú con pestañas: General (todo) · Equipos · Vehículos · Accesorios (Vehículos ya no sale aparte en el menú; sigue siendo su pantalla).
+- Accesorios: rampla, cama baja, semirremolque, pluma de camión pluma… (por el tipo, o marcados a mano). Se enlazan al camión donde están montados y salen enlazados en la tarjeta de los dos (inventario/accesorios.js).
+- Ejecutar sql/inventario_accesorios.sql (columnas categoria y montado_en de BD_INVENTARIO).

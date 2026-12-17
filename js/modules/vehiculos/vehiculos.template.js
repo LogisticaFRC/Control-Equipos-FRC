@@ -1,6 +1,7 @@
 // Plantilla HTML del módulo VEHÍCULOS (Operaciones → Equipos → Vehículos)
 export default /* html */ `
 <section class="space-y-5 text-xs">
+  <inventario-pestanas></inventario-pestanas>
 
   <!-- Encabezado -->
   <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-4">
@@ -98,6 +99,7 @@ export default /* html */ `
             <p v-if="empresaDe(v.eq)"><i class="fa-solid fa-building w-4 text-blue-500"></i> {{ empresaDe(v.eq) }}</p>
           </div>
 
+          <enlace-accesorios :e="v.eq" :editar="puedeEditar" @abrir="abrirPerfilEquipo"></enlace-accesorios>
           <!-- Kilometraje -->
           <div :class="['rounded-xl p-3 space-y-2 border', kmCard(v.km)]">
             <div class="flex justify-between items-center font-bold">

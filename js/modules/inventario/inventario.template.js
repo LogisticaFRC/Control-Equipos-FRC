@@ -1,11 +1,12 @@
 // Plantilla HTML del componente 'inventario' (extraída del index original)
 export default /* html */ `
 <section class="space-y-4">
+  <inventario-pestanas></inventario-pestanas>
   <horometro-log-modal></horometro-log-modal>
   <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 space-y-3">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div class="flex items-center gap-2">
-        <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2"><i class="fa-solid fa-filter text-amber-500"></i> Filtros de Inventario General</h2>
+        <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2"><i class="fa-solid fa-filter text-amber-500"></i> Filtros · Inventario {{ { GENERAL: 'General', EQUIPOS: 'Equipos', ACCESORIOS: 'Accesorios' }[vistaInv] }}</h2>
         <button v-if="puedeEditar" @click="abrirModalCrearEquipo" class="bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-extrabold px-3 py-1.5 rounded-lg transition shadow flex items-center gap-1.5 ml-3">
           <i class="fa-solid fa-plus-circle"></i> + Agregar Equipo
         </button>
@@ -61,6 +62,14 @@ export default /* html */ `
     </div>
   </div>
 
+  <!-- 2026-12-17: ACCESORIOS (rampla, cama baja, plumas…): pasar un equipo existente a Accesorios -->
+  <div v-if="vistaInv === 'ACCESORIOS'" class="bg-indigo-50 border border-indigo-200 rounded-xl p-3 text-xs flex flex-wrap items-center gap-2">
+    <i class="fa-solid fa-trailer text-indigo-600"></i><b class="text-indigo-900">Accesorios:</b>
+    <span class="text-indigo-800">ramplas, camas bajas, plumas de camión pluma… (se reconocen por el tipo). Enlaza cada uno al camión donde está montado: sale en la tarjeta de los dos.</span>
+    <template v-if="puedeEditar"><select v-model="accAgregar" class="ml-auto p-1.5 border rounded-lg bg-white max-w-xs"><option value="">Pasar un equipo a Accesorios…</option><option v-for="c in AC.candidatosAccesorio.value" :key="c.id" :value="c.id">{{ AC.textoEq(c) }}</option></select>
+      <button @click="agregarAccesorio" :disabled="!accAgregar" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white font-bold disabled:opacity-40">Agregar</button></template>
+  </div>
+
   <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
     <div v-for="e in filteredEquipos" :key="e.id" class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col justify-between">
       <div>
@@ -74,7 +83,9 @@ export default /* html */ `
         </div>
         <div class="p-4 space-y-3">
           <div>
-            <span class="text-xs font-mono font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded">AFI: {{ e.afi }}</span>
+            <span class="text-xs font-mono font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded">{{ esPatente(e.afi) ? 'Patente' : 'AFI' }}: {{ e.afi }}</span>
+            <span v-if="esAccesorio(e)" class="ml-1 text-[10px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 rounded"><i class="fa-solid fa-trailer mr-0.5"></i>Accesorio</span>
+            <span v-else-if="esPatente(e.afi)" class="ml-1 text-[10px] font-bold text-slate-700 bg-slate-100 border px-1.5 py-0.5 rounded"><i class="fa-solid fa-car-side mr-0.5"></i>Vehículo</span>
             <h3 class="font-bold text-sm text-slate-800 mt-1">{{ e.tipo }}</h3>
           </div>
           <div class="text-xs space-y-1 text-slate-600">
@@ -86,7 +97,8 @@ export default /* html */ `
             </p>
           </div>
 
-          <div :class="['rounded-xl p-3 space-y-2 text-xs border', getHorometroCardBgClass(e.horometros)]">
+          <enlace-accesorios :e="e" :editar="puedeEditar" @abrir="abrirPerfilEquipo"></enlace-accesorios>
+          <div v-if="!esAccesorio(e)" :class="['rounded-xl p-3 space-y-2 text-xs border', getHorometroCardBgClass(e.horometros)]">
             <div class="flex justify-between items-center text-[10px] text-slate-500 font-bold border-b pb-1">
               <span class="text-amber-700"><i class="fa-solid fa-stopwatch"></i> FRECUENCIA: {{ e.frecuenciaMantencion }}h</span>
               <span class="text-blue-700"><i class="fa-solid fa-chart-line"></i> USO: {{ e.horometros?.rateHrsDia > 0 ? e.horometros.rateHrsDia.toFixed(2) + ' hrs/día' : 'Sin datos' }}</span>
@@ -123,6 +135,7 @@ export default /* html */ `
         <button @click="abrirPerfilEquipo(e)" class="text-xs bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg font-bold flex items-center gap-1.5 shadow-sm transition w-full justify-center">
           <i class="fa-solid fa-id-card text-blue-300"></i> Perfil Equipo
         </button>
+        <button v-if="puedeEditar && esAccesorio(e) && vistaInv === 'ACCESORIOS'" @click="AC.marcarCategoria(e, 'EQUIPO')" class="text-[11px] px-2 py-1.5 rounded-lg border bg-white text-slate-600 font-bold whitespace-nowrap" title="Sacar de Accesorios"><i class="fa-solid fa-arrow-right-from-bracket"></i></button>
       </div>
     </div>
     <div v-if="filteredEquipos.length === 0" class="col-span-3 text-center p-10 text-slate-500 font-bold">No se encontraron equipos con los filtros actuales.</div>

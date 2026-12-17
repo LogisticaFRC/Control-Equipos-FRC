@@ -282,7 +282,7 @@ const app = createApp({
     const areasVisibles = computed(() => AREAS
       .filter(a => !a.soloSupervisor || esSupervisorMec.value)   // MECÁNICOS: solo Admin general / supervisores
       .filter(a => !a.soloAdminGeneral || esAdminGeneral.value)   // PRUEBAS: solo Admin general (2026-11-24)
-      .map(a => ({ ...a, modulos: a.modulos.filter(m => puedeVerModulo(m.key) && veModuloRestringido(m.key)) }))   // soloMiembros (COMPITE): solo usuarios del área
+      .map(a => ({ ...a, modulos: a.modulos.filter(m => (m.enMenu !== false || !puedeVerModulo('inventario')) && puedeVerModulo(m.key) && veModuloRestringido(m.key)) }))   // enMenu:false = pestaña de otro módulo (Vehículos → Inventario)   // soloMiembros (COMPITE): solo usuarios del área
       .filter(a => a.modulos.length));
     // Si entra a un módulo que no puede ver (link, F5 o le quitaron el acceso) → Inicio
     watch([currentTab, usuarioActivo], ([t, u]) => { if (u && (!puedeVerModulo(t) || (['mecPanel', 'choferPanel'].includes(t) && !esSupervisorMec.value) || (t === 'calcArriendo' && !esAdminGeneral.value) || !veModuloRestringido(t))) currentTab.value = 'inicio'; }, { immediate: true });

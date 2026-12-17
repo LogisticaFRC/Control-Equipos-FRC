@@ -9,13 +9,14 @@ import { getBadgeClass, getEstadoText, uploadFotoEquipo, empresaDe } from '../in
 import * as S from './vehiculos.service.js';
 import EstandarEquipo from '../estandarizacion/estandar-perfil.view.js';   // pestaña Check list (2026-11-25)
 import EstandarBoton from '../estandarizacion/estandar-form.view.js';
+import { InventarioPestanas, EnlaceAccesorios } from '../inventario/accesorios.js';   // pestañas del Inventario + accesorios enlazados (2026-12-17)
 
 const { onMounted, ref, computed } = Vue;
 
 export default {
   name: 'VehiculosView',
   template,
-  components: { EstandarEquipo, EstandarBoton },
+  components: { EstandarEquipo, EstandarBoton, InventarioPestanas, EnlaceAccesorios },
   setup() {
     onMounted(() => { S.cargarVehiculos(); });
     const verAvisos = ref(true);

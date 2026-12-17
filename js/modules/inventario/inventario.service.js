@@ -6,6 +6,7 @@ import { dbEquipos, cargarDatosDesdeSupabase, soloEditor, soloAdmin } from '../.
 import { normalizarClave, parseNum, parseStr, compararAfi, exportarCSV, getVal, tieneColumna, parseFileAnyFormat, resetInputFile, formatDateForDisplay } from '../../core/utils.js';
 import { esEquipoCritico, VEH_FRECUENCIA_KM } from '../../core/horometros.js';
 import { TABLA_INVENTARIO, empresaDe, esVehiculo, esPatente, esEquipoOtros } from './inventario.mapper.js';
+import { enVistaInv } from './accesorios.js';   // pestañas del Inventario (2026-12-17)
 import { subirFotoEquipo } from './fotos-equipo.js';   // fotos en Storage (ahorro de datos)
 import { currentTab } from '../../core/store.js';
 import { listaEmpresas } from '../../core/store.js';
@@ -47,7 +48,7 @@ export const resetFiltrosInventario = () => { filterInv.value = FILTRO_INV_DEFAU
 export const filteredEquipos = computed(() => {
   const f = filterInv.value;
   // Los vehículos (AFI = patente XXXX-XX) se ven en el módulo Vehículos, no aquí
-  const arr = dbEquipos.value.filter(e => !esVehiculo(e)).filter(e => {
+  const arr = dbEquipos.value.filter(enVistaInv).filter(e => {   // 2026-12-17: pestaña General / Equipos / Accesorios
     const matchSearch = !f.search || [e.afi, e.tipo, e.marca, e.modelo, e.ubicacion, empresaDe(e)].join(" ").toLowerCase().includes(f.search.toLowerCase());
     const matchUbi = !f.ubicacion || String(e.ubicacion).toLowerCase().includes(f.ubicacion.toLowerCase());
     const emp = empresaDe(e);

@@ -43,8 +43,8 @@ export const AREAS = [
       { key: 'rutas', grupo: 'gestion', label: 'Rutas de mecánicos', icon: 'fa-route' },   // salida de mecánicos: viaje + actividades + regreso (2026-12-02)
       { key: 'compite', grupo: 'gestion', label: 'COMPITE', icon: 'fa-list-check', soloMiembros: true },   // pauta de seguimiento semanal (compromisos + indicadores) · SOLO usuarios de Operaciones · 2026-11-30
 
-      { key: 'inventario', grupo: 'equipos', label: 'Inventario AFI', icon: 'fa-boxes-stacked', count: () => dbEquipos.value.filter(e => !esVehiculo(e) && !esEquipoOtros(e)).length },
-      { key: 'vehiculos', grupo: 'equipos', label: 'Vehículos', icon: 'fa-car-side', count: () => dbEquipos.value.filter(esVehiculo).length },   // AFI = patente XXXX-XX
+      { key: 'inventario', grupo: 'equipos', label: 'Inventario', icon: 'fa-boxes-stacked', count: () => dbEquipos.value.filter(e => !esEquipoOtros(e)).length },   // 2026-12-17: General · Equipos · Vehículos · Accesorios (pestañas)
+      { key: 'vehiculos', grupo: 'equipos', label: 'Vehículos', icon: 'fa-car-side', enMenu: false, count: () => dbEquipos.value.filter(esVehiculo).length },   // AFI = patente XXXX-XX
       { key: 'areas', grupo: 'equipos', label: 'Áreas y Locaciones', icon: 'fa-sitemap', count: () => dbLocaciones.value.filter(n => n.tipo === 'LOCACION').length, alerta: () => lugaresNuevos.value.length },   // alerta = lugares nuevos escritos por choferes
       { key: 'cambiosEstado', grupo: 'equipos', label: 'Cambios de estado (técnicos)', icon: 'fa-power-off', alerta: () => cambiosPendientes.value },   // switch Trabajando ↔ Fuera de servicio de la app (2026-11-30)
       { key: 'sigemaRestantes', grupo: 'equipos', label: 'Equipos restantes de SIGEMA', icon: 'fa-box-archive' },   // no coinciden con la web · NO cuentan en el inventario (2026-11-30)
