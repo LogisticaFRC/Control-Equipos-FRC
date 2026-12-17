@@ -69,8 +69,26 @@ export const armador = async () => {
   };
   return { out, agregar, agregarApp, agregarRegistro, bajar, paginas: () => out.getPageCount() };
 };
+/** 2026-12-17: numeración CONTINUA de todas las páginas del PDF armado ("Página 3 de 8", abajo a la derecha,
+ *  sobre un recuadro blanco), respetando las páginas giradas. Las hojas traen su propio número de origen: este manda. */
+export const numerarPaginas = async (out) => {
+  const PDFLib = await pdfLib();
+  const font = await out.embedFont(PDFLib.StandardFonts.Helvetica);
+  const pags = out.getPages(), n = pags.length, size = 8, m = 10, pad = 3;
+  pags.forEach((pg, k) => {
+    const box = pg.getMediaBox(), w = box.width, h = box.height, ox = box.x, oy = box.y;
+    const rot = (((pg.getRotation().angle || 0) % 360) + 360) % 360;
+    const v2u = (X, Y) => (rot === 90 ? [w - Y, X] : rot === 180 ? [w - X, h - Y] : rot === 270 ? [Y, h - X] : [X, Y]);
+    const VW = rot === 90 || rot === 270 ? h : w;
+    const txt = `Página ${k + 1} de ${n}`, tw = font.widthOfTextAtSize(txt, size);
+    const [rx, ry] = v2u(VW - m - tw - pad, m - pad), [tx, ty] = v2u(VW - m - tw, m);
+    pg.drawRectangle({ x: ox + rx, y: oy + ry, width: tw + 2 * pad, height: size + 2 * pad, color: PDFLib.rgb(1, 1, 1), rotate: PDFLib.degrees(rot) });
+    pg.drawText(txt, { x: ox + tx, y: oy + ty, size, font, color: PDFLib.rgb(0.2, 0.25, 0.33), rotate: PDFLib.degrees(rot) });
+  });
+};
 /** Muestra el PDF armado (pestaña abierta antes, o descarga en celular). */
 export const mostrarArmado = async (out, nombre, w) => {
+  try { await numerarPaginas(out); } catch (e) { console.warn('[PDF] sin numerar', e); }
   const url = URL.createObjectURL(new File([await out.save()], nombre, { type: 'application/pdf' }));
   if (w) { w.location.href = url; return; }
   const a = document.createElement('a'); a.href = url; a.download = nombre; document.body.appendChild(a); a.click(); a.remove();

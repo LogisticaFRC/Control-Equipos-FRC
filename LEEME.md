@@ -1723,3 +1723,6 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 - PDF completo: se arma y se descarga al terminar (sin pestaña de espera: con otra pestaña al frente las hojas salían en negro). Orden: OT Terreno con las fotos de cada falla (con su título) y el resumen de compras → archivos de cotizaciones y OC → reportes (app y subidos a mano). Se quitó la hoja "Pedida de repuestos" (repetía lo mismo).
 - Pedida de repuestos: columna "Recibido el" (uso interno): se llena con la fecha de hoy al marcar Recibido y se puede corregir.
 - Ejecutar sql/pedida_fecha_recibido.sql.
+
+## 2026-12-17 · Numeración continua en los PDF armados
+- Todo PDF que junta varios documentos (Ver del Historial con ART/bloqueo, PDF completo de la OT Terreno) lleva "Página X de N" abajo a la derecha en todas las hojas, en orden, también en hojas giradas (ver-documento.js · numerarPaginas).
