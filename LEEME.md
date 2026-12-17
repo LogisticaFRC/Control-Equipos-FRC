@@ -1692,3 +1692,6 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 ## 2026-12-16 · Volver: solo entre módulos
 - Se quita el botón Volver del Perfil del equipo (las ventanas emergentes se cierran con la X; abrir/cerrar una ventana ya no crea pasos).
 - Un paso = cambio de módulo. Se guarda lo que estaba abierto al salir y se reabre al volver: Perfil del equipo (y su pestaña), ventana del report en la Pedida, vista y OT abierta en el módulo OT (window.__frcNav).
+
+## 2026-12-17 · Historial: botón eliminar registro (Admin)
+- Basurero rojo al lado del lápiz (Editar) en cada registro del Historial, solo para Admin. Pide confirmación (ej. registro duplicado por error).
