@@ -8,7 +8,7 @@ import { dbEquipos } from '../../core/store.js';
 import { normalizarClave } from '../../core/utils.js';
 import { esEquipoOtros } from './inventario.mapper.js';
 
-const POR_PAGINA = 20;
+const POR_PAGINA = 19;
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const cargarScript = (src, glob) => (window[glob] ? Promise.resolve() : new Promise((ok, mal) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => mal(new Error('No se pudo cargar ' + src)); document.head.appendChild(s); }));
 
@@ -32,62 +32,74 @@ const ICONO = {
 };
 const svg = (k, col = '#0b3d2e') => `<svg viewBox="0 0 24 24" width="18" height="18" fill="${col}">${ICONO[k]}</svg>`;
 
+// Íconos de los títulos de columna (SVG, mismo estilo de la app)
+const IC_COL = {
+  foto: '<path d="M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1zm8 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/>',
+  afi: '<path d="M10 3 9 9H4v2h4.7l-.6 4H3v2h4.8L7 21h2l.8-4h4l-.8 4h2l.8-4H21v-2h-5l.6-4H21V9h-4.2l.9-6h-2l-.9 6h-4l.9-6h-2zm.4 8h4l-.6 4h-4l.6-4z"/>',
+  desc: '<path d="M4 5h16v2H4zm0 6h16v2H4zm0 6h10v2H4z"/>',
+  marca: '<path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9-9-9zm4.5-5A1.5 1.5 0 1 0 9 8.5 1.5 1.5 0 0 0 7.5 7z"/>',
+  modelo: '<path d="M12 2 3 7v10l9 5 9-5V7l-9-5zm0 2.3L18.5 8 12 11.7 5.5 8 12 4.3zM5 9.7l6 3.4v6.6l-6-3.3V9.7zm8 10v-6.6l6-3.4v6.7l-6 3.3z"/>',
+  anio: '<path d="M7 2v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2V2h-2v2H9V2H7zM5 9h14v11H5V9z"/>',
+  estado: '<path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-1.3 14.3-4-4 1.4-1.4 2.6 2.6 5.6-5.6 1.4 1.4-7 7z"/>'
+};
+const icc = (k, col = '#35ff69', t = 14) => `<svg viewBox="0 0 24 24" width="${t}" height="${t}" fill="${col}" style="display:block">${IC_COL[k]}</svg>`;
+const th = (k, t) => `<th><div class="thc">${icc(k)}<span>${t}</span></div></th>`;
+
+// Colores de la app: pizarra oscuro (#0f172a / #1e293b), verde neón FRC (#35ff69), ámbar para el AFI, esmeralda para el estado
 const htmlPagina = ({ filas, pag, total, fecha, nTotal, logo }) => `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
-*{box-sizing:border-box;margin:0;padding:0}body{width:1123px;height:794px;font-family:Arial,Helvetica,sans-serif;background:#fff;color:#0f172a;overflow:hidden}
-.hoja{width:1123px;height:794px;display:flex;flex-direction:column;position:relative}
-.hd{height:118px;display:flex;align-items:stretch;background:#fff;position:relative;overflow:hidden}
-.logo{width:300px;display:flex;flex-direction:column;justify-content:center;padding-left:26px}
-.logo img{height:58px;width:auto;object-fit:contain;align-self:flex-start}
-.logo small{font-size:7.5px;font-weight:800;letter-spacing:.3px;white-space:nowrap;color:#0b3d2e;margin-top:5px}
-.cuna{position:absolute;top:0;bottom:0;width:22px;background:#7ac142;transform:skewX(-24deg)}
-.titulo{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:6px 0 4px 60px}
-.titulo .t1{font-size:38px;font-weight:900;font-style:italic;color:#0b3d2e;letter-spacing:-.5px;line-height:1}
-.titulo .t2{display:flex;align-items:center;gap:14px;margin-top:6px}
-.titulo .t2 b{font-size:26px;font-weight:900;font-style:italic;color:#6aae2b;line-height:1}
-.titulo .t2 i{display:block;width:80px;height:3px;background:#6aae2b;border-radius:2px}
-.fecha{width:250px;background:#0b3d2e;color:#fff;display:flex;flex-direction:column;justify-content:center;align-items:center;clip-path:polygon(16% 0,100% 0,100% 100%,0 100%);padding-left:30px}
-.fecha span{font-size:10px;letter-spacing:2px;color:#b6e38d;font-weight:700}
-.fecha b{font-size:26px;font-weight:800;margin-top:2px}
-.fecha em{font-style:normal;font-size:10px;color:#cbd5e1;margin-top:4px}
-.barra{height:6px;background:linear-gradient(90deg,#0b3d2e,#6aae2b 60%,#b6e38d)}
-table{width:calc(100% - 40px);margin:10px 20px 0;border-collapse:collapse;font-size:12.5px}
-th{background:#0b3d2e;color:#fff;font-size:12px;text-transform:uppercase;letter-spacing:.6px;padding:7px 8px 10px;text-align:left;border-right:1px solid #1f5a44}
-th:last-child{border-right:0}
-td{padding:3px 8px 6px;border-bottom:1px solid #e2e8f0;vertical-align:middle;font-weight:700;height:27px}
-tr:nth-child(even) td{background:#f3f8ee}
-.afi{text-align:center;font-weight:900;color:#0b3d2e}
-.foto{width:46px;padding:2px 4px 3px;text-align:center}
-.foto img{width:38px;height:24px;object-fit:cover;border-radius:4px;border:1px solid #cbd5e1;display:block;margin:0 auto}
-.foto span{display:block;width:38px;height:24px;border-radius:4px;background:#e2e8f0;margin:0 auto}
-.anio{text-align:center}
-.est{color:#3f8f1f;font-weight:800;white-space:nowrap}
-.est i{display:inline-block;width:9px;height:9px;border-radius:50%;background:#6aae2b;margin-right:6px;box-shadow:0 0 0 3px #d9f2c2;vertical-align:1px}
-.resumen{margin:8px 20px 0;font-size:11px;color:#475569;display:flex;justify-content:space-between}
-.resumen b{color:#0b3d2e}
-.pie{margin-top:auto;height:74px;background:#0b3d2e;display:flex;align-items:center;padding:0 24px;gap:18px;color:#fff;position:relative;overflow:hidden}
-.pie .it{display:flex;align-items:center;gap:9px;font-size:13px;padding-right:18px;border-right:1px solid #2f6b52;line-height:1.35}
-.pie .it:last-of-type{border-right:0}
-.pie .ic{width:34px;height:34px;border-radius:50%;background:#7ac142;display:flex;align-items:center;justify-content:center;flex:none}
-.pie .marca{margin-left:auto;text-align:right;font-weight:900;font-style:italic;font-size:24px;letter-spacing:1px}
-.pie .marca small{display:block;font-size:9px;font-style:normal;letter-spacing:2px;font-weight:700;color:#b6e38d}
-.pie .rayas{position:absolute;right:190px;top:0;bottom:0;width:60px;background:repeating-linear-gradient(115deg,transparent 0 14px,#6aae2b 14px 20px);opacity:.55}
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:1123px;height:794px;font-family:"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;background:#fff;color:#1e293b;overflow:hidden}
+.hoja{width:1123px;height:794px;display:flex;flex-direction:column}
+.hd{flex:none;height:112px;background:#0f172a;display:flex;align-items:center;padding:0 26px;gap:22px;border-bottom:5px solid #35ff69;position:relative;overflow:hidden}
+.hd .logo{height:74px;width:210px;display:flex;align-items:center}
+.hd .logo img{max-height:74px;max-width:210px;display:block}
+.hd .sep{width:2px;height:64px;background:#334155}
+.hd .tt{flex:1}
+.hd .tt small{display:block;font-size:12px;letter-spacing:3px;color:#35ff69;font-weight:700;line-height:16px}
+.hd .tt b{display:block;font-size:30px;color:#fff;font-weight:800;letter-spacing:.3px;line-height:38px;white-space:nowrap}
+.hd .tt em{display:block;font-style:normal;font-size:13px;color:#94a3b8;line-height:18px}
+.hd .fe{background:#1e293b;border:1px solid #334155;border-radius:12px;padding:8px 18px 10px;text-align:center;min-width:170px}
+.hd .fe span{display:block;font-size:10px;letter-spacing:2px;color:#94a3b8;font-weight:700;line-height:14px}
+.hd .fe b{display:block;font-size:24px;color:#35ff69;font-weight:800;line-height:30px}
+.hd .glow{position:absolute;right:-60px;top:-60px;width:220px;height:220px;border-radius:50%;background:radial-gradient(circle,rgba(53,255,105,.18),rgba(53,255,105,0) 70%)}
+.kp{flex:none;display:flex;gap:10px;margin:12px 24px 0}
+.kp div{flex:1;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:6px 12px 8px;display:flex;align-items:center;justify-content:space-between}
+.kp span{font-size:10px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:1px;line-height:14px}
+.kp b{font-size:20px;color:#0f172a;line-height:26px}
+.tb{flex:1;margin:10px 24px 0;overflow:hidden}
+table{width:100%;border-collapse:separate;border-spacing:0;font-size:13px}
+th{background:#1e293b;color:#fff;font-size:11px;text-transform:uppercase;letter-spacing:.8px;font-weight:700;height:36px;padding:0 12px;white-space:nowrap}
+th:first-child{border-radius:10px 0 0 0}th:last-child{border-radius:0 10px 0 0}
+.thc{display:flex;align-items:center;justify-content:center;gap:6px;line-height:16px}
+td{height:26px;line-height:26px;padding:0 12px;text-align:center;white-space:nowrap;border-bottom:1px solid #e2e8f0;font-weight:600}
+tr:nth-child(odd) td{background:#f8fafc}
+td.foto{padding:0 6px}
+.foto img{width:40px;height:22px;object-fit:cover;border-radius:5px;border:1px solid #cbd5e1;display:block;margin:2px auto}
+.foto i{display:block;width:40px;height:22px;border-radius:5px;background:#e2e8f0;margin:2px auto}
+.afi{display:inline-block;height:20px;line-height:20px;padding:0 8px;border-radius:6px;background:#fffbeb;border:1px solid #fcd34d;color:#b45309;font-weight:800;font-family:Consolas,"Courier New",monospace}
+.desc{color:#0f172a;font-weight:800}
+.est{display:inline-block;height:20px;line-height:20px;padding:0 10px;border-radius:999px;background:#d1fae5;color:#047857;font-weight:800;font-size:11.5px}
+.pie{flex:none;margin-top:8px;height:64px;background:#0f172a;border-top:4px solid #35ff69;display:flex;align-items:center;padding:0 22px;gap:14px;color:#e2e8f0}
+.pie .it{display:flex;align-items:center;gap:8px;font-size:12px;line-height:16px;padding-right:14px;border-right:1px solid #334155}
+.pie .ic{width:30px;height:30px;border-radius:50%;background:#35ff69;display:flex;align-items:center;justify-content:center;flex:none}
+.pie .pg{margin-left:auto;text-align:center;background:#1e293b;border:1px solid #334155;border-radius:10px;padding:4px 14px 6px}
+.pie .pg span{display:block;font-size:9px;letter-spacing:2px;color:#94a3b8;font-weight:700;line-height:12px}
+.pie .pg b{display:block;font-size:18px;color:#35ff69;line-height:22px}
 </style></head><body><div class="hoja">
-  <div class="hd">
-    <div class="logo">${logo ? `<img src="${logo}">` : '<b style="font-size:34px;font-style:italic;color:#0b3d2e">FRC</b>'}<small>ARRENDAMOS SOLUCIONES, IMPULSAMOS TU PROYECTO</small></div>
-    <div class="cuna" style="left:318px"></div><div class="cuna" style="left:346px;background:#0b3d2e;width:10px"></div>
-    <div class="titulo"><div class="t1">EQUIPOS DISPONIBLES</div><div class="t2"><i></i><b>PARA ARRIENDO</b><i></i></div></div>
-    <div class="fecha"><span>FECHA</span><b>${esc(fecha)}</b><em>Página ${pag} de ${total}</em></div>
+  <div class="hd"><div class="glow"></div>
+    <div class="logo">${logo ? `<img src="${logo}">` : '<b style="font-size:34px;color:#35ff69">FRC</b>'}</div>
+    <div class="sep"></div>
+    <div class="tt"><small>FAST RENTAL CHILE · ARRIENDO DE EQUIPOS</small><b>EQUIPOS DISPONIBLES PARA ARRIENDO</b><em>Arrendamos soluciones, impulsamos tu proyecto</em></div>
+    <div class="fe"><span>FECHA</span><b>${esc(fecha)}</b></div>
   </div>
-  <div class="barra"></div>
-  <table>
-    <tr><th style="width:52px">Foto</th><th style="width:80px;text-align:center">AFI</th><th>Descripción</th><th style="width:170px">Marca</th><th style="width:230px">Modelo</th><th style="width:70px;text-align:center">Año</th><th style="width:120px">Estado</th></tr>
-    ${filas.map(e => `<tr><td class="foto">${e.foto ? `<img src="${esc(e.foto)}" crossorigin="anonymous">` : '<span></span>'}</td><td class="afi">${esc(e.afi)}</td><td>${esc(String(e.tipo || '').toUpperCase())}</td><td>${esc(String(e.marca || '').toUpperCase())}</td><td>${esc(String(e.modelo || '-').toUpperCase())}</td><td class="anio">${esc(e.anioReg || '-')}</td><td class="est"><i></i>Disponible</td></tr>`).join('')}
-  </table>
-  <div class="resumen"><span><b>${nTotal}</b> equipo(s) disponibles para arriendo</span><span>Sujeto a disponibilidad al momento de la reserva · valores y condiciones a consultar</span></div>
+  <div class="kp"><div><span>Equipos disponibles</span><b>${nTotal}</b></div><div><span>En esta página</span><b>${filas.length}</b></div><div><span>Tipos de equipo</span><b>${new Set(filas.map(e => String(e.tipo || '').toUpperCase())).size}</b></div></div>
+  <div class="tb"><table>
+    <tr>${th('foto', 'Foto')}${th('afi', 'AFI')}${th('desc', 'Descripción')}${th('marca', 'Marca')}${th('modelo', 'Modelo')}${th('anio', 'Año')}${th('estado', 'Estado')}</tr>
+    ${filas.map(e => `<tr><td class="foto">${e.foto ? `<img src="${esc(e.foto)}" crossorigin="anonymous">` : '<i></i>'}</td><td><span class="afi">${esc(e.afi)}</span></td><td class="desc">${esc(String(e.tipo || '').toUpperCase())}</td><td>${esc(String(e.marca || '').toUpperCase())}</td><td>${esc(String(e.modelo || '-').toUpperCase())}</td><td>${esc(e.anioReg || '-')}</td><td><span class="est">● Disponible</span></td></tr>`).join('')}
+  </table></div>
   <div class="pie">
-    ${CONTACTO.map(([k, t]) => `<div class="it"><div class="ic">${svg(k)}</div><div>${t}</div></div>`).join('')}
-    <div class="rayas"></div>
-    <div class="marca">FRC<small>FAST RENTAL CHILE</small></div>
+    ${CONTACTO.map(([k, t]) => `<div class="it"><div class="ic">${svg(k, '#0f172a')}</div><div>${t}</div></div>`).join('')}
+    <div class="pg"><span>PÁGINA</span><b>${pag} / ${total}</b></div>
   </div>
 </div></body></html>`;
 

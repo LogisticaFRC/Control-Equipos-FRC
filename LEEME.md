@@ -1729,3 +1729,6 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 
 ## 2026-12-17 · PDF "Equipos disponibles para arriendo"
 - Inventario → botón "PDF disponibles": hoja comercial A4 horizontal con los equipos en estado Disponible (foto chica, AFI, descripción, marca, modelo, año, estado), logo, fecha del día, contactos FRC al pie y 20 equipos por hoja con "Página X de N" (inventario/disponibles-pdf.js).
+
+## 2026-12-17 · PDF disponibles con el diseño de la app
+- Colores de la app (pizarra oscuro + verde neón FRC), letra Segoe UI/Roboto, datos centrados y columnas al ancho del texto (sin cortes), íconos en los títulos de columna, AFI en etiqueta ámbar, estado en etiqueta verde, resumen (total, en la página, tipos) y "Página X / N" en el pie. Alturas de línea fijas para que no se corra el texto al generar.
