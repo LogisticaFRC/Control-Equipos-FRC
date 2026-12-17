@@ -11,7 +11,8 @@
 import { supabaseClient, sb, errMsg } from '../../core/supabase.js';
 import { dbEquipos, puedeEditar } from '../../core/store.js';
 import { TABLA_INVENTARIO } from './inventario.mapper.js';
-import { EnlaceAccesorios } from './accesorios.js';
+import { EnlaceAccesorios, MantAccesorio, mantencionesAcc, FREC_MESES_DEFECTO } from './accesorios.js';
+import { abrirFormularioNuevaMantencion, formMant } from '../historial/historial.service.js';
 
 const { ref, computed, watch } = Vue;
 const up = (s) => String(s || '').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
@@ -40,7 +41,7 @@ export default {
   name: 'FichaAccesorio',
   props: { eq: { type: Object, required: true } },
   emits: ['abrir'],
-  components: { EnlaceAccesorios },
+  components: { EnlaceAccesorios, MantAccesorio },
   template: /* html */ `
 <div class="space-y-4 text-xs">
   <div class="flex flex-wrap items-center gap-2">
@@ -50,6 +51,20 @@ export default {
       <template v-else><button @click="guardar" :disabled="guardando" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-bold"><i :class="['fa-solid mr-1', guardando ? 'fa-spinner fa-spin' : 'fa-floppy-disk']"></i>Guardar</button>
         <button @click="editando = false" class="px-3 py-1.5 rounded-lg border font-bold">Cancelar</button></template>
     </template>
+  </div>
+
+  <!-- MANTENCIÓN POR TIEMPO (lo más importante de la pluma: normalmente cada 6 meses) -->
+  <div class="grid lg:grid-cols-3 gap-3">
+    <mant-accesorio :e="eq" grande @registrar="registrarMant"></mant-accesorio>
+    <div class="lg:col-span-2 bg-white rounded-xl border overflow-hidden">
+      <div class="px-3 py-2 bg-slate-100 font-black uppercase text-slate-600 flex items-center gap-2"><span class="flex-1">Mantenciones registradas ({{ mants.length }})</span>
+        <label class="normal-case font-bold text-slate-600 flex items-center gap-1">Frecuencia
+          <select :value="frec" @change="cambiarFrec($event.target.value)" :disabled="!puedeEditar" class="p-1 border rounded bg-white"><option v-for="n in [3, 4, 6, 12]" :key="n" :value="n">cada {{ n }} meses</option></select></label></div>
+      <div class="max-h-44 overflow-y-auto divide-y">
+        <div v-for="i in mants" :key="i.id" class="px-3 py-1.5 flex gap-3"><b class="font-mono w-24">{{ fecha(i.fecha) }}</b><span class="font-bold">{{ i.causa }}</span><span class="text-slate-500 truncate flex-1">{{ i.tipoMant }}{{ i.causaDetallada ? ' · ' + i.causaDetallada : '' }}</span></div>
+        <p v-if="!mants.length" class="p-4 text-center text-slate-400">Sin mantenciones en el Historial. Usa "Registrar mantención" (causa MANTENCIÓN · PREVENTIVA).</p>
+      </div>
+    </div>
   </div>
 
   <div class="grid lg:grid-cols-3 gap-3">
@@ -138,6 +153,14 @@ export default {
       return { t: `Vigente hasta ${fecha(f.value.cert_vence)}`, cls: 'bg-emerald-50 border-emerald-300 text-emerald-800' };
     });
     const miles = (v) => { const n = Number(String(v).replace(/\./g, '').replace(',', '.')); return isNaN(n) ? v : n.toLocaleString('es-CL'); };
-    return { miles, clase, secciones, f, CERT, editando, guardando, form, editar, guardar, fecha, estCert, puedeEditar };
+    const mants = computed(() => mantencionesAcc(props.eq));
+    const frec = computed(() => Number(f.value.frec_meses) || FREC_MESES_DEFECTO);
+    const registrarMant = () => { abrirFormularioNuevaMantencion(props.eq.afi); const fm = formMant.value; fm.causa = 'MANTENCION'; fm.tipoMant = 'PREVENTIVA'; fm.tipoHorasMant = ''; };
+    const cambiarFrec = async (n) => {
+      const ficha = { ...f.value, frec_meses: Number(n) };
+      try { await sb(supabaseClient.from(TABLA_INVENTARIO).update({ ficha }).eq('id', props.eq.id)); props.eq.ficha = ficha; const i = dbEquipos.value.findIndex(x => x.id === props.eq.id); if (i >= 0) dbEquipos.value[i] = { ...dbEquipos.value[i], ficha }; }
+      catch (e) { alert(/ficha|column|schema cache/i.test(errMsg(e)) ? 'Falta ejecutar sql/inventario_accesorios_ficha.sql en Supabase.' : 'No se pudo guardar: ' + errMsg(e)); }
+    };
+    return { mants, frec, registrarMant, cambiarFrec, miles, clase, secciones, f, CERT, editando, guardando, form, editar, guardar, fecha, estCert, puedeEditar };
   }
 };

@@ -69,6 +69,11 @@ export default /* html */ `
     <template v-if="puedeEditar"><select v-model="accAgregar" class="ml-auto p-1.5 border rounded-lg bg-white max-w-xs"><option value="">Pasar un equipo a Accesorios…</option><option v-for="c in AC.candidatosAccesorio.value" :key="c.id" :value="c.id">{{ AC.textoEq(c) }}</option></select>
       <button @click="agregarAccesorio" :disabled="!accAgregar" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white font-bold disabled:opacity-40">Agregar</button></template>
   </div>
+  <!-- Avisos de mantención de accesorios (cada 6 meses) -->
+  <div v-if="vistaInv === 'ACCESORIOS' && AC.avisosMantAcc.value.length" class="bg-white border border-rose-200 rounded-xl p-3 text-xs space-y-1">
+    <b class="text-rose-700"><i class="fa-solid fa-bell mr-1"></i>Mantenciones de accesorios vencidas o por vencer ({{ AC.avisosMantAcc.value.length }})</b>
+    <div class="flex flex-wrap gap-1.5"><button v-for="x in AC.avisosMantAcc.value" :key="x.e.id" @click="abrirPerfilEquipo(x.e)" :class="['px-2 py-1 rounded-lg border font-bold', x.m.estado === 'VENCIDA' ? 'bg-rose-50 border-rose-300 text-rose-700' : 'bg-amber-50 border-amber-300 text-amber-800']"><span class="font-mono">{{ x.e.afi }}</span> · {{ x.e.tipo }} · {{ x.m.dias < 0 ? 'vencida hace ' + (-x.m.dias) + ' d' : 'faltan ' + x.m.dias + ' d' }}</button></div>
+  </div>
 
   <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
     <div v-for="e in filteredEquipos" :key="e.id" class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col justify-between">
@@ -98,6 +103,7 @@ export default /* html */ `
           </div>
 
           <enlace-accesorios :e="e" :editar="puedeEditar" @abrir="abrirPerfilEquipo"></enlace-accesorios>
+          <mant-accesorio v-if="esAccesorio(e)" :e="e"></mant-accesorio>
           <div v-if="!esAccesorio(e)" :class="['rounded-xl p-3 space-y-2 text-xs border', getHorometroCardBgClass(e.horometros)]">
             <div class="flex justify-between items-center text-[10px] text-slate-500 font-bold border-b pb-1">
               <span class="text-amber-700"><i class="fa-solid fa-stopwatch"></i> FRECUENCIA: {{ e.frecuenciaMantencion }}h</span>

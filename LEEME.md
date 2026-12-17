@@ -1714,3 +1714,7 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 - El Perfil de un accesorio (pluma, rampla, cama baja) ya no muestra horómetro, estandarización, motor, filtros ni costos. Pestañas: Ficha técnica · Historial · OT asignadas · Fallas · Datos y ubicación · OC y traslados.
 - Ficha técnica (BD_INVENTARIO.ficha): pluma = momento de elevación, capacidad máx. y a qué radio, carga en punta, alcance hidráulico/vertical, extensiones, fly-jib, giro, presión, caudal, estabilizadores, peso, control, limitador, winche y TABLA DE CARGA; rampla/cama baja = capacidad, tara, PBV, ejes, plataforma, suspensión, neumáticos. Todos: certificación con aviso de vencimiento y el camión donde está montado.
 - Ejecutar sql/inventario_accesorios_ficha.sql.
+
+## 2026-12-17 · Mantención de accesorios por tiempo (plumas cada 6 meses)
+- Accesorios: mantención por FECHA (como el km de Vehículos): última = mantención más nueva del Historial (causa MANTENCION / PREVENTIVA / SERVICIO), próxima = última + frecuencia (por defecto 6 meses; 3/4/6/12 en la ficha). Estado AL DÍA / PRÓXIMA (30 días) / VENCIDA / SIN REGISTRO.
+- En la tarjeta del inventario (en vez del horómetro), avisos en la pestaña Accesorios y en la Ficha técnica con lista de mantenciones y botón Registrar mantención.

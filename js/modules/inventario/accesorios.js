@@ -7,8 +7,8 @@
 // Requiere sql/inventario_accesorios.sql.
 // =====================================================================
 import { supabaseClient, sb, errMsg } from '../../core/supabase.js';
-import { dbEquipos, currentTab, soloEditor } from '../../core/store.js';
-import { mismoAfi } from '../../core/utils.js';
+import { dbEquipos, dbIntervenciones, currentTab, soloEditor } from '../../core/store.js';
+import { mismoAfi, normalizarFecha, hoyISO } from '../../core/utils.js';
 import { TABLA_INVENTARIO, esVehiculo, esEquipoOtros } from './inventario.mapper.js';
 
 const { ref, computed } = Vue;
@@ -83,7 +83,61 @@ export const marcarCategoria = async (e, cat) => {
 };
 export const candidatosAccesorio = computed(() => dbEquipos.value.filter(e => !esAccesorio(e) && !esEquipoOtros(e)).sort((a, b) => String(a.afi).localeCompare(String(b.afi), undefined, { numeric: true })));
 
+// ---------- MANTENCIÓN POR TIEMPO (2026-12-17) ----------
+// Plumas / ramplas / camas bajas no tienen horómetro: la mantención va por FECHA (normalmente cada 6 meses).
+// Última = el registro de mantención más nuevo del Historial de ese AFI · Próxima = última + frecuencia (ficha.frec_meses, por defecto 6).
+export const FREC_MESES_DEFECTO = 6;
+const pad2 = (n) => String(n).padStart(2, '0');
+export const sumarMeses = (iso, meses) => {
+  const [y, m, d] = String(iso).split('-').map(Number);
+  const total = (y * 12 + (m - 1)) + Number(meses), ny = Math.floor(total / 12), nm = total % 12;
+  return `${ny}-${pad2(nm + 1)}-${pad2(Math.min(d, new Date(ny, nm + 1, 0).getDate()))}`;
+};
+const RE_MANT = /MANTENCION|PREVENTIVA|SERVICIO/;
+export const mantencionesAcc = (e) => dbIntervenciones.value
+  .filter(i => mismoAfi(i.afi, e.afi) && RE_MANT.test(up(i.causa + ' ' + i.tipoMant)) && normalizarFecha(i.fecha))
+  .sort((a, b) => String(normalizarFecha(b.fecha)).localeCompare(String(normalizarFecha(a.fecha))));
+export const mantAccesorio = (e) => {
+  const frec = Number((e && e.ficha && e.ficha.frec_meses) || FREC_MESES_DEFECTO) || FREC_MESES_DEFECTO;
+  const ult = mantencionesAcc(e)[0] || null;
+  const ultima = ult ? normalizarFecha(ult.fecha) : '';
+  const proxima = ultima ? sumarMeses(ultima, frec) : '';
+  const dias = proxima ? Math.round((new Date(proxima + 'T12:00:00') - new Date(hoyISO() + 'T12:00:00')) / 864e5) : null;
+  const estado = !ultima ? 'SIN REGISTRO' : dias < 0 ? 'VENCIDA' : dias <= 30 ? 'PRÓXIMA' : 'AL DÍA';
+  const cls = { 'SIN REGISTRO': 'bg-slate-50 border-slate-200', VENCIDA: 'bg-rose-50 border-rose-300', 'PRÓXIMA': 'bg-amber-50 border-amber-300', 'AL DÍA': 'bg-emerald-50 border-emerald-300' }[estado];
+  const badge = { 'SIN REGISTRO': 'bg-slate-400 text-white', VENCIDA: 'bg-rose-600 text-white', 'PRÓXIMA': 'bg-amber-400 text-slate-900', 'AL DÍA': 'bg-emerald-600 text-white' }[estado];
+  return { frec, ult, ultima, proxima, dias, estado, cls, badge };
+};
+/** Avisos de mantención de accesorios (vencidas primero). */
+export const avisosMantAcc = computed(() => dbEquipos.value.filter(esAccesorio).map(e => ({ e, m: mantAccesorio(e) }))
+  .filter(x => x.m.estado === 'VENCIDA' || x.m.estado === 'PRÓXIMA').sort((a, b) => a.m.dias - b.m.dias));
+const fmtF = (iso) => { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[3]}-${m[2]}-${m[1]}` : ''; };
+const txtDias = (d) => (d === null ? '' : d < 0 ? `vencida hace ${-d} día(s)` : d === 0 ? 'vence hoy' : `faltan ${d} día(s)`);
+
 // ---------- Componentes ----------
+/** <mant-accesorio :e="eq" :grande="bool">: mantención por tiempo (tarjeta del inventario y ficha técnica). */
+export const MantAccesorio = {
+  name: 'MantAccesorio',
+  props: { e: { type: Object, required: true }, grande: { type: Boolean, default: false } },
+  emits: ['registrar'],
+  template: /* html */ `
+<div :class="['rounded-xl p-3 space-y-2 text-xs border', m.cls]" data-mant-acc>
+  <div class="flex justify-between items-center font-bold">
+    <span><i class="fa-solid fa-calendar-check text-indigo-600"></i> Mantención <span class="text-[10px] text-slate-500 font-semibold">· cada {{ m.frec }} meses</span></span>
+    <span :class="['px-2 py-0.5 rounded text-[10px] font-bold uppercase', m.badge]">{{ m.estado }}</span>
+  </div>
+  <div class="grid grid-cols-2 gap-1.5 text-center text-[10px]">
+    <div class="bg-white/80 p-1.5 rounded border"><span class="text-slate-500 font-bold block">ÚLTIMA</span><strong class="font-mono text-slate-800">{{ fmtF(m.ultima) || '—' }}</strong></div>
+    <div class="bg-white/80 p-1.5 rounded border"><span class="text-slate-500 font-bold block">PRÓXIMA</span><strong :class="['font-mono', m.estado === 'VENCIDA' ? 'text-rose-700' : 'text-emerald-700']">{{ fmtF(m.proxima) || '—' }}</strong></div>
+  </div>
+  <div class="text-[11px] text-center bg-white/60 p-1 rounded">
+    <template v-if="m.ultima"><b>{{ txtDias(m.dias) }}</b><span v-if="grande && m.ult" class="block text-[10px] text-slate-500">Última: {{ m.ult.causa }}{{ m.ult.tipoMant ? ' · ' + m.ult.tipoMant : '' }}</span></template>
+    <span v-else class="text-slate-500 italic">Registra la mantención en el Historial para calcular la próxima</span>
+  </div>
+  <button v-if="grande" @click="$emit('registrar')" class="w-full px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold"><i class="fa-solid fa-plus-circle mr-1"></i>Registrar mantención</button>
+</div>`,
+  setup(props) { const m = computed(() => mantAccesorio(props.e)); return { m, fmtF, txtDias }; }
+};
 /** <inventario-pestanas>: barra General · Equipos · Vehículos · Accesorios (arriba de Inventario y Vehículos). */
 export const InventarioPestanas = {
   name: 'InventarioPestanas',

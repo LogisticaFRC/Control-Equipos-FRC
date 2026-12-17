@@ -11,7 +11,7 @@ import * as AC from './accesorios.js';   // pestañas + accesorios (2026-12-17)
 
 export default {
   name: 'InventarioView',
-  components: { HorometroLogModal, InventarioPestanas: AC.InventarioPestanas, EnlaceAccesorios: AC.EnlaceAccesorios },
+  components: { HorometroLogModal, InventarioPestanas: AC.InventarioPestanas, EnlaceAccesorios: AC.EnlaceAccesorios, MantAccesorio: AC.MantAccesorio },
   template,
   setup() {
     const accAgregar = Vue.ref('');
