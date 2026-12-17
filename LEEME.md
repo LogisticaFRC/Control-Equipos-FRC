@@ -1726,3 +1726,6 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 
 ## 2026-12-17 · Numeración continua en los PDF armados
 - Todo PDF que junta varios documentos (Ver del Historial con ART/bloqueo, PDF completo de la OT Terreno) lleva "Página X de N" abajo a la derecha en todas las hojas, en orden, también en hojas giradas (ver-documento.js · numerarPaginas).
+
+## 2026-12-17 · PDF "Equipos disponibles para arriendo"
+- Inventario → botón "PDF disponibles": hoja comercial A4 horizontal con los equipos en estado Disponible (foto chica, AFI, descripción, marca, modelo, año, estado), logo, fecha del día, contactos FRC al pie y 20 equipos por hoja con "Página X de N" (inventario/disponibles-pdf.js).

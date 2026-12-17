@@ -24,6 +24,7 @@ export default /* html */ `
         <button v-if="$adminGeneral" @click="verLogGlobal = true" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white flex items-center gap-1.5" title="Cambios del horómetro de todos los equipos (solo Admin general)"><i class="fa-solid fa-clock-rotate-left text-amber-300"></i> Historial horómetros</button>
         <button @click="abrirRegistroEliminados" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border flex items-center gap-1.5" title="Equipos eliminados, con su motivo"><i class="fa-solid fa-box-archive text-rose-500"></i> Equipos eliminados</button>
         <button @click="resetFiltrosInventario" class="text-xs text-slate-500 hover:text-slate-800 underline mx-2">Limpiar</button>
+        <button @click="pdfDisponibles" :disabled="generandoDisp" class="bg-[#0b3d2e] hover:bg-[#0f5a40] text-white text-xs font-bold px-3 py-1.5 rounded-lg transition shadow flex items-center gap-1.5" title="Hoja comercial PDF con los equipos en estado Disponible (para enviar a clientes)"><i :class="['fa-solid', generandoDisp ? 'fa-spinner fa-spin' : 'fa-file-pdf text-lime-300']"></i> PDF disponibles</button>
         <button v-if="$adminGeneral" @click="exportarInventarioCSV" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg transition shadow"><i class="fa-solid fa-file-excel"></i> Exportar Excel</button>
       </div>
     </div>
