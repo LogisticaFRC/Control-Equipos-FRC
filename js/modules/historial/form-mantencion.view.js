@@ -54,7 +54,29 @@ export default {
       const f = formMant.value;
       if (showFormMantencionModal.value && f && !isEditingMantencion.value && !f.contrato && contratoSugerido.value) f.contrato = contratoSugerido.value;
     });
+    // 2026-12-16: AFI OTROS → equipo externo (lista: bd_equipos_externos + los que ya están en el Historial)
+    const esOtrosForm = Vue.computed(() => String(formMant.value && formMant.value.afi || '').trim().toUpperCase() === 'OTROS');
+    const externosTabla = Vue.ref([]); let externosCargados = false;
+    Vue.watch(esOtrosForm, async (v) => {
+      if (!v || externosCargados) return; externosCargados = true;
+      try { const { supabaseClient: c, sb: q } = await import('../../core/supabase.js'); externosTabla.value = (await q(c.from('bd_equipos_externos').select('afi,descripcion,empresa'))) || []; } catch (_) { externosCargados = false; }
+    }, { immediate: true });
+    const externosForm = Vue.computed(() => {
+      const m = new Map();
+      externosTabla.value.forEach(x => { const k = String(x.afi || '').trim().toUpperCase(); if (k) m.set(k, { afi: k, descripcion: x.descripcion || '', empresa: x.empresa || '' }); });
+      comunes().dbIntervenciones.value.filter(i => String(i.afi).trim().toUpperCase() === 'OTROS').forEach(i => {
+        const p = String(i.equipo || '').split('·').map(t => t.trim()); const mm = String(i.equipo || '').match(/·\s*AFI\s+(.+?)\s*·/);
+        if (mm) { const k = mm[1].trim().toUpperCase(); if (!m.has(k)) m.set(k, { afi: k, descripcion: p[0] || '', empresa: p[2] || '' }); }
+      });
+      return [...m.values()].sort((a, b) => a.afi.localeCompare(b.afi));
+    });
+    const elegirExterno = () => {
+      const f = formMant.value, k = String(f.extAfi || '').trim().toUpperCase(); f.extAfi = k;
+      const x = externosForm.value.find(e => e.afi === k);
+      if (x) { if (!f.extEmpresa) f.extEmpresa = x.empresa; if (!f.extDesc) f.extDesc = x.descripcion; }
+    };
     return {
+      esOtrosForm, externosForm, elegirExterno,
       listaContratos, contratoSugerido,
       tallerSinPrograma,
       otsAbiertasDeAfi, textoOT, estadoOT, dbOTCargadas, otCerradaForm,

@@ -27,6 +27,7 @@ const template = /* html */ `
     <thead class="bg-slate-800 text-white uppercase text-[9px]">
       <tr>
         <th class="p-2 w-[86px]">Fecha</th>
+        <th v-if="hayExternos" class="p-2 w-[150px]">Equipo externo</th>
         <th v-if="mostrarAfi" class="p-2 w-[90px]">AFI</th>
         <th class="p-2 w-[150px]">Causa / Tipo</th>
         <th class="p-2">Causa detallada</th>
@@ -42,7 +43,11 @@ const template = /* html */ `
         <tr @click="toggle(i.id)" :class="['cursor-pointer align-top', abierto === i.id ? 'bg-amber-50' : i.faltaFirma ? 'bg-rose-50 hover:bg-rose-100' : 'hover:bg-slate-50']">
           <td :class="['p-2 font-mono font-bold', i.faltaFirma ? 'border-l-4 border-rose-600' : '']">{{ formatDateForDisplay(i.fecha) }}
             <span v-if="i.faltaFirma" class="mt-1 block w-fit text-[9px] font-black font-sans bg-rose-600 text-white px-1.5 py-0.5 rounded animate-pulse" title="Falta la firma del supervisor"><i class="fa-solid fa-signature mr-0.5"></i>FALTA FIRMA</span>
-            <span v-if="afiExterno(i)" class="mt-1 block w-fit text-[10px] font-black font-sans bg-violet-100 text-violet-800 px-1.5 py-0.5 rounded" :title="i.equipo" data-afi-externo><i class="fa-solid fa-building mr-0.5"></i>AFI {{ afiExterno(i) }}</span></td>
+</td>
+          <td v-if="hayExternos" class="p-2" data-afi-externo><template v-if="externo(i)">
+            <span class="block w-fit text-[11px] font-black bg-violet-100 text-violet-800 px-1.5 py-0.5 rounded" :title="i.equipo"><i class="fa-solid fa-building mr-0.5"></i>{{ externo(i).afi }}</span>
+            <span v-if="externo(i).empresa" class="block text-[10px] font-bold text-slate-600 truncate mt-0.5">{{ externo(i).empresa }}</span>
+            <span v-if="externo(i).desc" class="block text-[9px] text-slate-400 truncate">{{ externo(i).desc }}</span></template><span v-else class="text-slate-300">—</span></td>
           <td v-if="mostrarAfi" class="p-2"><button @click.stop="verDetallePorAfiString(i.afi)" class="font-mono font-bold text-amber-700 bg-amber-50 px-1.5 rounded hover:underline">{{ i.afi }}</button>
             <span class="block text-[9px] text-slate-400 truncate">{{ i.equipo }}</span></td>
           <td class="p-2">
@@ -64,7 +69,7 @@ const template = /* html */ `
           </td>
         </tr>
         <tr v-if="abierto === i.id" class="bg-amber-50/50">
-          <td :colspan="mostrarAfi ? 9 : 8" class="p-3">
+          <td :colspan="(mostrarAfi ? 9 : 8) + (hayExternos ? 1 : 0)" class="p-3">
             <div class="grid grid-cols-2 md:grid-cols-4 gap-x-4 gap-y-2">
               <div v-for="d in detalle(i)" :key="d.l" :class="d.ancho ? 'col-span-2 md:col-span-4' : ''">
                 <span class="block text-[9px] font-bold uppercase text-slate-500">{{ d.l }}</span>
@@ -92,7 +97,7 @@ const template = /* html */ `
           </td>
         </tr>
       </template>
-      <tr v-if="!registros.length"><td :colspan="mostrarAfi ? 9 : 8" class="p-6 text-center text-slate-400 font-bold">No se encontraron registros.</td></tr>
+      <tr v-if="!registros.length"><td :colspan="(mostrarAfi ? 9 : 8) + (hayExternos ? 1 : 0)" class="p-6 text-center text-slate-400 font-bold">No se encontraron registros.</td></tr>
     </tbody>
   </table>
   <div v-if="registros.length > limite" class="p-2 text-center border-t bg-slate-50">
@@ -146,7 +151,15 @@ export default {
     const piezaDe = (i) => esNoFalla(i) ? '' : (detectarPiezas(i).find(tieneConocimiento) || '');
     /** 2026-12-11: equipo externo (AFI "OTROS"): su AFI propio sale del texto "DESCRIPCIÓN · AFI X · EMPRESA". */
     const afiExterno = (i) => { if (String(i.afi || '').trim().toUpperCase() !== 'OTROS') return ''; const m = String(i.equipo || '').match(/·\s*AFI\s+(.+?)\s*·/); return m ? m[1].trim().toUpperCase() : ''; };
-    return { verDocumento, extrasDe, armandoVer, afiExterno, abrirDocumento, idDocApp, sinFirma, tipoNumeroOT, irAOT, ...c, piezaDe, detectarMotivo, abierto, limite, visibles, toggle, cat, min, fmtMin, detalle, claseMantencion,
+    // 2026-12-17: equipos externos (AFI OTROS): columna después de la fecha con su AFI de la empresa / nombre y la empresa
+    const externo = (i) => {
+      if (String(i.afi || '').trim().toUpperCase() !== 'OTROS') return null;
+      const p = String(i.equipo || '').split('·').map(t => t.trim()), m = String(i.equipo || '').match(/·\s*AFI\s+(.+?)\s*·/);
+      if (m) return { afi: m[1].trim().toUpperCase(), empresa: p[2] || '', desc: p[0] || '' };
+      return { afi: String(i.equipo || '').toUpperCase() && String(i.equipo).toUpperCase() !== 'OTROS' ? String(i.equipo).toUpperCase() : 'SIN IDENTIFICAR', empresa: i.empresaArriendo || '', desc: '' };
+    };
+    const hayExternos = Vue.computed(() => visibles.value.some(i => String(i.afi || '').trim().toUpperCase() === 'OTROS'));
+    return { externo, hayExternos, verDocumento, extrasDe, armandoVer, afiExterno, abrirDocumento, idDocApp, sinFirma, tipoNumeroOT, irAOT, ...c, piezaDe, detectarMotivo, abierto, limite, visibles, toggle, cat, min, fmtMin, detalle, claseMantencion,
       editarMantencion, eliminarMantencion, detalleOCsMantencion, totalOCMantencion, fmtCLP, irAOC };
   }
 };

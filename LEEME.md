@@ -1700,3 +1700,7 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 - Al borrar un registro del Historial se pide el motivo; queda guardada la copia completa, quién y cuándo (bd_historial_borrados, por trigger: también registra lo borrado directo en Supabase).
 - Botón "Borrados" (Admin) en el Historial: lista con buscador, PDF del registro y botón Restaurar (vuelve tal cual, mismo N°).
 - Ejecutar sql/historial_borrados.sql.
+
+## 2026-12-17 · AFI OTROS: equipo externo en el formulario y en el Historial
+- Formulario de mantención: con AFI OTROS aparece "AFI de la empresa o nombre del equipo" (obligatorio, con lista de los externos ya creados), Empresa y Tipo de equipo. Se guarda igual que en la app de mecánicos ("TIPO · AFI X · EMPRESA") y queda en bd_equipos_externos.
+- Historial (tabla general y Perfil): columna "Equipo externo" después de la Fecha con el AFI de la empresa / nombre y la empresa.

@@ -92,6 +92,7 @@ const FORM_MANT_DEFAULT = (afiInicial = "") => ({
   programaCorrespondiente: "", horaInicio: "", horaTermino: "", linkDrive: "", linkArt: "", linkBloqueo: "",
   mec1: "", mec2: "", mec3: "", mec4: "", causaDetallada: "", descripcion: "", interferencia: "", empresaArriendo: "", contrato: "", costo: 0, numeroOC: "", numeroOT: "",
   usoArt: "", bloqueo: "", horaFalla: "", numeroFolio: "", causaFalla: "", reparacionTerminada: false,
+  extAfi: "", extEmpresa: "", extDesc: "",   // 2026-12-17: AFI OTROS = equipo externo
   filtrosLista: [],
   ...aceitesVacios()
 });
@@ -144,6 +145,10 @@ export const editarMantencion = (item) => {
   isEditingMantencion.value = true;
   formMant.value = JSON.parse(JSON.stringify(item));
   if (!formMant.value.filtrosLista) formMant.value.filtrosLista = [];
+  { // 2026-12-17: equipo externo "TIPO · AFI X · EMPRESA" → campos
+    const f = formMant.value, p = String(f.equipo || '').split('·').map(t => t.trim()), m = String(f.equipo || '').match(/·\s*AFI\s+(.+?)\s*·/);
+    Object.assign(f, m ? { extAfi: m[1].trim().toUpperCase(), extDesc: p[0] || '', extEmpresa: p[2] || '' } : { extAfi: '', extDesc: String(f.equipo || '').toUpperCase() === 'OTROS' ? '' : String(f.equipo || ''), extEmpresa: '' });
+  }
   lecturaForm.value = { estado: '', resumen: '', cambios: [], avisos: [] };
   limpiarDocLocal(); ultimoArchivo = null; pagsManual.value = { art: '', bloqueo: '' };
   showFormMantencionModal.value = true;
@@ -336,6 +341,11 @@ export const guardarMantencionForm = async () => {
 
   const afiLimpio = limpiarAfi(f.afi);
   const equipoObj = buscarEquipoPorAfi(afiLimpio);
+  // 2026-12-17: AFI OTROS → equipo externo con su AFI de la empresa o nombre (mismo formato que la app de mecánicos)
+  const esOtros = String(afiLimpio).toUpperCase() === 'OTROS';
+  const extAfi = String(f.extAfi || '').trim().toUpperCase();
+  if (esOtros && !extAfi) return alert('AFI OTROS: escribe el AFI de la empresa o el nombre del equipo externo.');
+  const equipoExt = esOtros ? `${String(f.extDesc || '').trim().toUpperCase() || 'EQUIPO EXTERNO'} · AFI ${extAfi} · ${String(f.extEmpresa || '').trim().toUpperCase()}` : '';
   const filtrosValidos = (f.filtrosLista || [])
     .filter(x => x && (x.tipo || x.marca || x.codigo))
     .map(x => ({
@@ -346,7 +356,7 @@ export const guardarMantencionForm = async () => {
   const payload = {
     afi: afiLimpio,
     fecha: formatIsoDateForSupabase(f.fecha),
-    equipo: parseStr(equipoObj?.tipo),
+    equipo: esOtros ? equipoExt : parseStr(equipoObj?.tipo),
     lugar: parseStr(f.lugar),
     tipo_documento: "MANTENCION",
     tipo_horas_mantencion: derivarTipoHoras(f.tipoMant, f.tipoHorasMant),
@@ -402,6 +412,11 @@ export const guardarMantencionForm = async () => {
   }
 
   // 2) Registrar los filtros en el módulo FILTROS (catálogo por marca/modelo, precios y referencias cruzadas)
+  if (esOtros) {   // queda en la lista de externos (la misma de la app); si ya existe, no pasa nada
+    try { const ya = await sb(supabaseClient.from('bd_equipos_externos').select('afi').ilike('afi', extAfi).limit(1));
+      if (!(ya || []).length) await sb(supabaseClient.from('bd_equipos_externos').insert([{ afi: extAfi, descripcion: String(f.extDesc || '').trim().toUpperCase() || null, empresa: String(f.extEmpresa || '').trim().toUpperCase() || null, horometro: parseNum(f.horometro) || null, creado_por: usuarioActivo.value?.nombre || usuarioActivo.value?.usuario || null }])); }
+    catch (_) { /* sin sql/equipos_externos.sql: igual queda en el Historial */ }
+  }
   let aviso = await registrarFiltrosDesdeMantencion(equipoObj, filtrosValidos, payload.fecha, afiLimpio);
   // 2b) Reparación manual desde el Perfil: cierra las fallas de la OT Terreno y las enlaza (2026-12-16)
   if (!isEditingMantencion.value && reparacionManual.value) aviso += await cerrarFallasManual(Array.isArray(creado) && creado[0] ? creado[0].id : null, afiLimpio, payload.descripcion);

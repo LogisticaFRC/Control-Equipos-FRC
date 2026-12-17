@@ -82,6 +82,15 @@ export default /* html */ `
               <h4 class="font-bold text-slate-800 uppercase">Informes Principales</h4>
               <div class="grid grid-cols-1 sm:grid-cols-3 md:grid-cols-5 gap-3">
                 <div><label class="block font-bold mb-1">AFI *</label><select v-model="formMant.afi" class="w-full p-2 border rounded-lg bg-white font-bold"><option value="">-- AFI --</option><option v-for="e in dbEquipos" :key="e.id" :value="e.afi">AFI {{ e.afi }} - {{ e.tipo }}</option></select></div>
+                <!-- 2026-12-16: AFI OTROS = equipo externo: se identifica con su AFI de la empresa o un nombre (igual que en la app de mecánicos) -->
+                <div v-if="esOtrosForm" class="sm:col-span-3 md:col-span-5 order-last bg-violet-50 border border-violet-200 rounded-lg p-3 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div><label class="block font-bold mb-1 text-violet-800"><i class="fa-solid fa-building mr-1"></i>AFI de la empresa o nombre del equipo *</label>
+                    <input v-model="formMant.extAfi" @change="elegirExterno" list="dl-fm-externos" class="w-full p-2 border border-violet-300 rounded-lg bg-white font-bold uppercase" placeholder="Ej: SDA-12 o TORRE ESCONDIDA">
+                    <datalist id="dl-fm-externos"><option v-for="x in externosForm" :key="x.afi" :value="x.afi">{{ x.descripcion }}{{ x.empresa ? ' · ' + x.empresa : '' }}</option></datalist></div>
+                  <div><label class="block font-bold mb-1 text-violet-800">Empresa</label><input v-model="formMant.extEmpresa" class="w-full p-2 border rounded-lg bg-white uppercase" placeholder="Ej: CODELCO"></div>
+                  <div><label class="block font-bold mb-1 text-violet-800">Tipo de equipo</label><input v-model="formMant.extDesc" class="w-full p-2 border rounded-lg bg-white uppercase" placeholder="Ej: TORRE DE ILUMINACIÓN"></div>
+                  <p class="sm:col-span-3 text-[10px] text-violet-700">Es el mismo equipo externo que se crea en la app de mecánicos: si ya existe, elígelo de la lista. En el Historial aparece al principio de la línea.</p>
+                </div>
                 <div><label class="block font-bold mb-1">Fecha *</label><input type="date" v-model="formMant.fecha" class="w-full p-2 border rounded-lg bg-white"></div>
                 <div><label class="block font-bold mb-1">Lugar</label><input type="text" v-model="formMant.lugar" list="dl-fm-lugar" class="w-full p-2 border rounded-lg bg-white" placeholder="Opcional"></div>
                 <div><label class="block font-bold mb-1">{{ esPatente(formMant.afi) ? 'Kilometraje (km)' : 'Horómetro' }}</label><input type="number" step="any" v-model="formMant.horometro" :class="['w-full p-2 border rounded-lg bg-white font-mono font-bold', chequeoHorometro.nivel === 'error' ? 'border-rose-500 bg-rose-50' : chequeoHorometro.nivel === 'alerta' ? 'border-amber-500 bg-amber-50' : '']" placeholder="0">
