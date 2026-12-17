@@ -21,8 +21,8 @@ export default /* html */ `
       </div>
     </div>
 
-    <!-- Indicadores rápidos -->
-    <div class="shrink-0 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-px bg-slate-200 border-b text-xs">
+    <!-- Indicadores rápidos (los accesorios no tienen horómetro ni mantención por horas: 2026-12-17) -->
+    <div v-if="!esPerfilAccesorio" class="shrink-0 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-px bg-slate-200 border-b text-xs">
       <div class="bg-white px-3 py-2"><span class="block text-[9px] font-bold uppercase text-slate-500">{{ esVehPerfil ? 'Km aprox. hoy' : 'Horómetro aprox.' }}</span><b class="font-mono text-sm text-blue-700">{{ (perfilEquipo.horometros?.hAprox || 0).toLocaleString('es-CL') }} {{ uH }}</b></div>
       <div :class="['px-3 py-2', esAlertaRoja(perfilEquipo.horometros) ? 'bg-rose-50' : 'bg-white']"><span class="block text-[9px] font-bold uppercase text-slate-500">Próxima mantención</span><b class="font-mono text-sm">{{ (perfilEquipo.horometros?.hTarget || 0).toLocaleString('es-CL') }} {{ uH }}</b> <span :class="['text-[9px] font-bold px-1 rounded', getPrediccionStatusBadge(perfilEquipo.horometros)]">{{ perfilEquipo.horometros?.estadoTexto }}</span></div>
       <div class="bg-white px-3 py-2"><span class="block text-[9px] font-bold uppercase text-slate-500">Fecha aprox. mantención</span><b class="font-mono text-sm">{{ formatDateForDisplay(perfilEquipo.horometros?.fechaEstimada) }}</b></div>
@@ -48,6 +48,7 @@ export default /* html */ `
 
       <!-- ===== OT ASIGNADAS (2026-11-17) ===== -->
       <ots-equipo v-if="perfilTab === 'ots' && perfilEquipo.afi" :afi="perfilEquipo.afi"></ots-equipo>
+      <ficha-accesorio v-if="perfilTab === 'accFicha' && perfilEquipo.afi" :eq="perfilEquipo" @abrir="abrirPerfilEquipo"></ficha-accesorio>
       <estandar-equipo v-if="perfilTab === 'estandar' && perfilEquipo.afi" :eq="perfilEquipo"></estandar-equipo>
       <motor-equipo v-if="perfilTab === 'motor' && perfilEquipo.afi" :eq="perfilEquipo"></motor-equipo>
 

@@ -1709,3 +1709,8 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 - Un solo módulo Inventario en el menú con pestañas: General (todo) · Equipos · Vehículos · Accesorios (Vehículos ya no sale aparte en el menú; sigue siendo su pantalla).
 - Accesorios: rampla, cama baja, semirremolque, pluma de camión pluma… (por el tipo, o marcados a mano). Se enlazan al camión donde están montados y salen enlazados en la tarjeta de los dos (inventario/accesorios.js).
 - Ejecutar sql/inventario_accesorios.sql (columnas categoria y montado_en de BD_INVENTARIO).
+
+## 2026-12-17 · Perfil de accesorios con ficha técnica
+- El Perfil de un accesorio (pluma, rampla, cama baja) ya no muestra horómetro, estandarización, motor, filtros ni costos. Pestañas: Ficha técnica · Historial · OT asignadas · Fallas · Datos y ubicación · OC y traslados.
+- Ficha técnica (BD_INVENTARIO.ficha): pluma = momento de elevación, capacidad máx. y a qué radio, carga en punta, alcance hidráulico/vertical, extensiones, fly-jib, giro, presión, caudal, estabilizadores, peso, control, limitador, winche y TABLA DE CARGA; rampla/cama baja = capacidad, tara, PBV, ejes, plataforma, suspensión, neumáticos. Todos: certificación con aviso de vencimiento y el camión donde está montado.
+- Ejecutar sql/inventario_accesorios_ficha.sql.

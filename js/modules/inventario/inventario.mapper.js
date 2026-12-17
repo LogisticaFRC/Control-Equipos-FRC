@@ -28,7 +28,8 @@ export const mapEquipo = (item) => ({
   imei_gps: item.imei_gps || '',
   foto: item.foto || '',
   categoria: String(item.categoria || '').toUpperCase(),   // 2026-12-17: ACCESORIO / EQUIPO (a mano; si no, por el tipo)
-  montadoEn: String(item.montado_en || '').toUpperCase(),  // 2026-12-17: accesorio montado en el camión (AFI / patente)
+  montadoEn: String(item.montado_en || '').toUpperCase(),
+  ficha: item.ficha && typeof item.ficha === 'object' ? item.ficha : {},   // 2026-12-17: ficha técnica del accesorio (pluma: capacidad, alcance…)  // 2026-12-17: accesorio montado en el camión (AFI / patente)
   horometros: null
 });
 

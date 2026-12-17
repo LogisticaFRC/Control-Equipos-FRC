@@ -11,6 +11,7 @@ import { TABLA_INVENTARIO } from './inventario.mapper.js';
 import { insertarItemPrograma } from '../programas/programas.service.js';
 import { selDesdeLocacion, selCompleta, selVacia, resolverSeleccion, rutaDe, textoUbicacion, rutaTexto, nombresSel, abrirNodo, googleMapsUrl, AVISO_SQL } from '../areas/areas.service.js';
 import { currentTab } from '../../core/store.js';
+import { esAccesorio } from './accesorios.js';   // 2026-12-17: perfil propio de accesorios (pluma, rampla, cama baja)
 
 const { ref, computed } = Vue;
 
@@ -32,9 +33,19 @@ export const TABS_PERFIL = [
 ];
 /** AFI OTROS (documentos generales): solo pestañas Documentos e Historial. (2026-11-24) */
 export const esPerfilOtros = computed(() => esEquipoOtros(perfilEquipo.value));
+/** ACCESORIOS (2026-12-17): sin horómetro, estandarización, motor, filtros ni costos; con su FICHA TÉCNICA. */
+export const esPerfilAccesorio = computed(() => esAccesorio(perfilEquipo.value));
+export const TABS_ACCESORIO = [
+  { k: 'accFicha', l: 'Ficha técnica', i: 'fa-clipboard-list' },
+  { k: 'historial', l: 'Historial', i: 'fa-wrench' },
+  { k: 'ots', l: 'OT asignadas', i: 'fa-file-signature' },
+  { k: 'fallas', l: 'Fallas', i: 'fa-magnifying-glass-chart' },
+  { k: 'datos', l: 'Datos y ubicación', i: 'fa-truck-monster' },
+  { k: 'oc', l: 'OC y traslados', i: 'fa-file-invoice-dollar' }
+];
 export const tabsPerfil = computed(() => esPerfilOtros.value
   ? [{ k: 'ficha', l: 'Documentos', i: 'fa-folder-open' }, { k: 'historial', l: 'Historial', i: 'fa-wrench' }]
-  : TABS_PERFIL);
+  : esPerfilAccesorio.value ? TABS_ACCESORIO : TABS_PERFIL);
 
 // ---------- Filtros del dashboard individual ----------
 export const perfilFiltroFechaInicio = ref("");
@@ -89,7 +100,7 @@ export const abrirPerfilEquipo = (equipo) => {
   perfilEquipo.value.empresaArriendo = empresaDe(equipo);
   perfilEquipo.value.sel = selDesdeLocacion(equipo.locacionId);   // Empresa → Área → Sector → Locación (módulo Áreas)
   resetFiltrosPerfil();
-  perfilTab.value = esEquipoOtros(equipo) ? 'ficha' : 'resumen';
+  perfilTab.value = esEquipoOtros(equipo) ? 'ficha' : esAccesorio(equipo) ? 'accFicha' : 'resumen';
   perfilAsignacionFechaInicio.value = ''; perfilAsignacionFechaFin.value = '';
   showPerfilEquipoModal.value = true;
 };
