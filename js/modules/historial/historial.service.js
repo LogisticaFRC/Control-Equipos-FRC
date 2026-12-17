@@ -436,9 +436,17 @@ export const guardarMantencionForm = async () => {
 
 export const eliminarMantencion = async (id) => {
   if (!soloAdmin()) return;
-  if (!confirm("¿Eliminar registro?")) return;
+  const reg = dbIntervenciones.value.find(i => i.id === id);
+  const motivo = prompt(`¿Eliminar el registro${reg ? ' del AFI ' + reg.afi + ' (' + reg.fecha + ')' : ''}?\nQueda guardado en "Registros borrados" y se puede restaurar.\n\nMotivo (ej. duplicado por error):`, 'Duplicado por error');
+  if (motivo === null) return;
   try {
-    await sb(supabaseClient.from(TABLA_HISTORIAL).delete().eq('id', id));
+    // 2026-12-17: HISTORIAL DE BORRADO (sql/historial_borrados.sql): se guarda la copia, quién, cuándo y el motivo
+    const r = await supabaseClient.rpc('frc_historial_borrar', { p_id: id, p_motivo: String(motivo || '').trim() || null });
+    if (r.error) {
+      if (!/frc_historial_borrar|function|schema cache/i.test(errMsg(r.error))) throw r.error;
+      if (!confirm('Falta ejecutar sql/historial_borrados.sql: el registro se borraría SIN quedar en el historial de borrado. ¿Borrar igual?')) return;
+      await sb(supabaseClient.from(TABLA_HISTORIAL).delete().eq('id', id));
+    }
     dbIntervenciones.value = dbIntervenciones.value.filter(i => i.id !== id);
     recalcularHorometros();
   } catch (err) {

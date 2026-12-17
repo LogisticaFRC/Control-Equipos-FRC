@@ -1695,3 +1695,8 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 
 ## 2026-12-17 · Historial: botón eliminar registro (Admin)
 - Basurero rojo al lado del lápiz (Editar) en cada registro del Historial, solo para Admin. Pide confirmación (ej. registro duplicado por error).
+
+## 2026-12-17 · Historial de borrado
+- Al borrar un registro del Historial se pide el motivo; queda guardada la copia completa, quién y cuándo (bd_historial_borrados, por trigger: también registra lo borrado directo en Supabase).
+- Botón "Borrados" (Admin) en el Historial: lista con buscador, PDF del registro y botón Restaurar (vuelve tal cual, mismo N°).
+- Ejecutar sql/historial_borrados.sql.
