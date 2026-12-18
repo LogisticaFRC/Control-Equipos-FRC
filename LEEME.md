@@ -1744,3 +1744,6 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 
 ## 2026-12-18 · Programas de reparación: no se agregan equipos solos
 - La sincronización con el Historial ya no agrega equipos a los programas de REPARACIÓN (metía no programados como programados y bajaba el %). Solo entran a mano. Si un AFI tiene reportes del programa sin estar programado, queda como NO PROGRAMADO y se avisa. Los programas de mantención no cambian.
+
+## 2026-12-18 · Programa de reparación por nave REAL
+- Vista de tabla y Gantt del programa de reparación: las 5 naves siempre visibles; cada equipo va en la nave donde está hoy o donde se reparó (taller), no en la planificada; los que no han entrado van en "Por ingresar". Al lado, panel "No programados" (equipos del taller sin programa en la vigencia) con nave, fechas, estado y PDF.

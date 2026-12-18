@@ -331,14 +331,18 @@ export default /* html */ `
         </div>
 
         <!-- CONTENIDO VISTA TABLA SEPARADA POR NAVES (REPARACIÓN) -->
-        <div v-else-if="progSelect.carpeta === 'REPARACION' && vistaProgramaMode === 'tabla'" class="flex-grow overflow-y-auto space-y-6">
-          <template v-for="n_nave in ['NAVE 1', 'NAVE 2', 'NAVE 3', 'NAVE 4', 'NAVE 5']" :key="n_nave">
-            <div v-if="obtenerItemsProgramaEnRangoPorNave(progSelect.id, n_nave).length > 0" class="space-y-2 border rounded-xl p-3 bg-slate-50/50 shadow-sm">
+        <div v-else-if="progSelect.carpeta === 'REPARACION' && vistaProgramaMode === 'tabla'" class="flex-grow overflow-y-auto">
+        <p class="text-[11px] text-slate-500 mb-2"><i class="fa-solid fa-circle-info mr-1"></i>Cada equipo va en la nave donde <b>está hoy</b> o donde <b>se reparó</b> (no la planificada al inicio). Los que aún no entran van en <b>Por ingresar</b>; los no programados, al lado.</p>
+        <div class="flex flex-col xl:flex-row gap-4 items-start">
+        <div class="flex-1 min-w-0 w-full space-y-6">
+          <template v-for="n_nave in NAVES_REAL" :key="n_nave">
+            <div v-if="n_nave !== 'POR INGRESAR' || itemsNaveReal(progSelect.id, n_nave).length" class="space-y-2 border rounded-xl p-3 bg-slate-50/50 shadow-sm">
               <div class="bg-slate-800 text-white px-3 py-1.5 rounded-lg text-xs font-extrabold uppercase flex justify-between items-center">
                 <span><i class="fa-solid fa-warehouse mr-1.5 text-amber-400"></i> {{ n_nave }}</span>
-                <span class="text-[10px] font-mono bg-white/20 px-2 py-0.5 rounded">{{ obtenerItemsProgramaEnRangoPorNave(progSelect.id, n_nave).length }} equipos</span>
+                <span class="text-[10px] font-mono bg-white/20 px-2 py-0.5 rounded">{{ itemsNaveReal(progSelect.id, n_nave).length }} equipos</span>
               </div>
-              <table class="w-full text-left text-xs whitespace-nowrap bg-white rounded-lg overflow-hidden border">
+              <p v-if="!itemsNaveReal(progSelect.id, n_nave).length" class="text-center text-slate-400 text-xs py-3 bg-white rounded-lg border border-dashed">Sin equipos del programa en esta nave.</p>
+              <table v-else class="w-full text-left text-xs whitespace-nowrap bg-white rounded-lg overflow-hidden border">
                 <thead class="bg-slate-100 text-slate-700 uppercase text-[10px]">
                   <tr>
                     <th class="p-2.5">EQUIPO AFI</th>
@@ -355,7 +359,7 @@ export default /* html */ `
                   </tr>
                 </thead>
                 <tbody class="divide-y text-[11px]">
-                  <tr v-for="item in obtenerItemsProgramaEnRangoPorNave(progSelect.id, n_nave)" :key="item.id" :class="item.realizado ? 'bg-emerald-50/50' : 'hover:bg-slate-50'">
+                  <tr v-for="item in itemsNaveReal(progSelect.id, n_nave)" :key="item.id" :class="item.realizado ? 'bg-emerald-50/50' : 'hover:bg-slate-50'">
                     <td class="p-2.5"><span class="font-bold text-amber-700 cursor-pointer hover:underline" @click="verDetallePorAfiString(item.afi)">AFI {{ item.afi }}</span>
                       <details v-if="textoReportesItem(item)" class="mt-0.5 max-w-[340px] whitespace-normal">
                         <summary class="cursor-pointer text-[9px] font-semibold text-indigo-700" title="Reportes del Historial (intervención mecánica) unidos a este equipo"><i class="fa-solid fa-file-lines mr-0.5"></i>{{ textoReportesItem(item) }}</summary>
@@ -409,17 +413,33 @@ export default /* html */ `
             </div>
           </template>
         </div>
+        <!-- 2026-12-18: NO PROGRAMADOS (entraron al taller sin estar en el programa) · al lado de las naves -->
+        <aside class="w-full xl:w-80 shrink-0 border-2 border-violet-200 rounded-xl bg-violet-50/50 p-3 space-y-2 xl:sticky xl:top-0">
+          <div class="bg-violet-700 text-white px-3 py-1.5 rounded-lg text-xs font-extrabold uppercase flex justify-between items-center">
+            <span><i class="fa-solid fa-circle-plus mr-1.5 text-violet-200"></i>No programados</span>
+            <span class="text-[10px] font-mono bg-white/20 px-2 py-0.5 rounded">{{ noProgramadosProg.length }}</span>
+          </div>
+          <div v-for="x in noProgramadosProg" :key="x.r.id" class="bg-white border border-violet-200 rounded-lg px-2.5 py-2 text-xs flex items-center gap-2">
+            <div class="flex-1 min-w-0"><b class="font-mono text-amber-700">AFI {{ x.r.afi }}</b> <span class="text-slate-500 truncate">{{ x.eq ? x.eq.tipo : '' }}</span>
+              <div class="text-[10px] text-slate-500">{{ x.nave }} · {{ formatDateForDisplay(String(x.r.fecha_ingreso || '').slice(0, 10)) }}{{ x.listo && x.r.fecha_salida ? ' → ' + formatDateForDisplay(String(x.r.fecha_salida).slice(0, 10)) : '' }}</div></div>
+            <span :class="['px-1.5 py-0.5 rounded text-[10px] font-bold whitespace-nowrap', x.listo ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800']">{{ x.listo ? 'REPARADO' : (ETIQUETA_ESTADO[x.r.estado] || x.r.estado) }}</span>
+            <button @click="abrirPDFRep(x.r)" class="text-rose-600 px-1" title="PDF de la reparación"><i class="fa-solid fa-file-pdf"></i></button>
+          </div>
+          <p v-if="!noProgramadosProg.length" class="text-center text-slate-400 text-xs py-3">Sin equipos no programados en la vigencia.</p>
+        </aside>
+        </div>
+        </div>
 
         <!-- INTERFERENCIAS DIARIAS (REPARACIÓN) · 2026-11-23 -->
         <interferencias-programa v-else-if="progSelect.carpeta === 'REPARACION' && vistaProgramaMode === 'interferencias'" :prog="progSelect"></interferencias-programa>
 
         <!-- CONTENIDO VISTA CALENDARIO / GANTT (REPARACIÓN) -->
         <div v-else-if="progSelect.carpeta === 'REPARACION' && vistaProgramaMode === 'calendario'" class="flex-grow overflow-auto p-3 bg-slate-50 border rounded-xl space-y-6">
-          <template v-for="n_nave in ['NAVE 1', 'NAVE 2', 'NAVE 3', 'NAVE 4', 'NAVE 5']" :key="n_nave">
-            <div v-if="obtenerItemsProgramaEnRangoPorNave(progSelect.id, n_nave).length > 0" class="space-y-2">
+          <template v-for="n_nave in NAVES_REAL" :key="n_nave">
+            <div v-if="n_nave !== 'POR INGRESAR' || itemsNaveReal(progSelect.id, n_nave).length" class="space-y-2">
               <div class="text-xs font-extrabold text-slate-800 bg-blue-100 border border-blue-300 px-3 py-1.5 rounded-md uppercase flex items-center justify-between">
                 <span><i class="fa-solid fa-warehouse mr-1.5 text-blue-700"></i> {{ n_nave }}</span>
-                <span class="text-[10px] font-mono text-blue-900">{{ obtenerItemsProgramaEnRangoPorNave(progSelect.id, n_nave).length }} equipos asignados</span>
+                <span class="text-[10px] font-mono text-blue-900">{{ itemsNaveReal(progSelect.id, n_nave).length }} equipos asignados</span>
               </div>
 
               <div class="overflow-x-auto border rounded-lg bg-white shadow-sm">
@@ -438,7 +458,7 @@ export default /* html */ `
                     </tr>
                   </thead>
                   <tbody class="divide-y">
-                    <tr v-for="item in obtenerItemsProgramaEnRangoPorNave(progSelect.id, n_nave)" :key="item.id" class="hover:bg-slate-50">
+                    <tr v-for="item in itemsNaveReal(progSelect.id, n_nave)" :key="item.id" class="hover:bg-slate-50">
                       <td class="p-2 border font-semibold text-slate-800 bg-slate-50 truncate max-w-[100px]">{{ obtenerDetalleEquipoPorAfi(item.afi, 'tipo') }}</td>
                       <td class="p-2 border font-bold text-amber-700 bg-amber-50/50">AFI {{ item.afi }}</td>
                       <td class="p-2 border text-slate-700">{{ item.condicion || 'Arriendo' }}</td>

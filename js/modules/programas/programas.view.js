@@ -9,9 +9,10 @@ import InterferenciasPrograma from './interferencias.view.js';   // 2026-11-23: 
 import { comunes } from '../../core/comunes.js';
 import * as S from './programas.service.js';
 import { filtrosRequeridosAfi, kitsEnBodegaAfi, sePuedeArmarAfi, kitConsumidoItem, resumenKitsPrograma, abrirArmarKitParaAfi } from '../bodega/bodega.service.js';
-import { dbProgramasItems } from '../../core/store.js';
+import { dbProgramasItems, buscarEquipoPorAfi } from '../../core/store.js';
 import { hoyISO, normalizarFecha } from '../../core/utils.js';
-import { estadoItemTaller, repDeItem, progresoRep, ETIQUETA_ESTADO, ESTILO_ESTADO, cargarReparaciones, recargarTaller, colorAvance, textoAvance } from '../taller/taller.service.js';
+import { estadoItemTaller, repDeItem, progresoRep, ETIQUETA_ESTADO, ESTILO_ESTADO, cargarReparaciones, recargarTaller, colorAvance, textoAvance, dbReparaciones, ultimaNaveRep, ESTADO_REP } from '../taller/taller.service.js';
+import { mismoAfi } from '../../core/utils.js';
 
 const { computed, onMounted, watch } = Vue;
 
@@ -56,6 +57,33 @@ export default {
     // la pestaña Interferencias existe solo en programas de reparación
     watch(() => [S.progSelect.value.carpeta, tipo.value], () => { if (S.vistaProgramaMode.value === 'interferencias' && String(S.progSelect.value.carpeta || '').toUpperCase() !== 'REPARACION') S.vistaProgramaMode.value = 'tabla'; }, { immediate: true });
 
+    // ---------- 2026-12-18: NAVE REAL (programas de reparación) ----------
+    // Se olvida la nave planificada al inicio (va cambiando): cada equipo va en la nave donde ESTÁ hoy o donde se
+    // REPARÓ (taller); si aún no entra a una nave → "POR INGRESAR". Los NO PROGRAMADOS van aparte, al lado.
+    const NAVES_REAL = [...S.NAVES, 'POR INGRESAR'];
+    const repRealItem = (item) => {
+      const r0 = repDeItem(item); if (r0) return r0;
+      const prog = S.progSelect.value || {}, ini = normalizarFecha(prog.fecha_inicio_programa) || '';
+      const reps = dbReparaciones.value.filter(r => mismoAfi(r.afi, item.afi) && (String(r.programa_id) === String(item.programa_id) || (!ini || String(r.fecha_ingreso || '').slice(0, 10) >= ini)))
+        .sort((a, b) => (a.estado === ESTADO_REP.LISTO) - (b.estado === ESTADO_REP.LISTO) || String(b.fecha_ingreso || '').localeCompare(String(a.fecha_ingreso || '')));
+      return reps[0] || null;
+    };
+    const naveRealItem = (item) => { const r = repRealItem(item); const n = r ? (r.nave || ultimaNaveRep(r) || '') : ''; return n ? String(n).toUpperCase() : 'POR INGRESAR'; };
+    const itemsNaveReal = (progId, nave) => { const fuera = new Set(S.obtenerItemsFueraDeRangoPrograma(progId).map(i => i.id)); return S.obtenerItemsPrograma(progId).filter(i => !fuera.has(i.id) && naveRealItem(i) === nave).sort((a, b) => (a.realizado - b.realizado) || String(a.afi).localeCompare(String(b.afi), undefined, { numeric: true })); };
+    const noProgramadosProg = computed(() => {
+      const prog = S.progSelect.value; if (!prog || String(prog.carpeta || '').toUpperCase() !== 'REPARACION') return [];
+      const ini = normalizarFecha(prog.fecha_inicio_programa) || '0000-01-01', fin = normalizarFecha(prog.fecha_termino_programa) || '9999-12-31';
+      return dbReparaciones.value.filter(r => r.programa_id == null && r.programa_item_id == null && r.estado !== ESTADO_REP.ESPERA)
+        .filter(r => { const ing = String(r.fecha_ingreso || '').slice(0, 10), sal = String(r.fecha_salida || '').slice(0, 10); return r.estado === ESTADO_REP.LISTO ? (sal >= ini && sal <= fin) : (!ing || ing <= fin); })
+        .map(r => ({ r, nave: String(r.nave || ultimaNaveRep(r) || '-').toUpperCase(), listo: r.estado === ESTADO_REP.LISTO, eq: buscarEquipoPorAfi(r.afi) }))
+        .sort((a, b) => a.listo - b.listo || a.nave.localeCompare(b.nave) || String(a.r.afi).localeCompare(String(b.r.afi), undefined, { numeric: true }));
+    });
+    const abrirPDFRep = async (r) => {
+      const w = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) ? null : window.open('', '_blank');
+      if (w) w.document.write('<p style="font-family:Arial;padding:30px">Armando el PDF…</p>');
+      const P = await import('../taller/pdf-reparacion.js'); await P.abrirPDFReparacion(r.id, w);
+    };
+
     /** Cumplimiento de todos los programas de este tipo. */
     const cumplimientoTipo = computed(() => {
       const ids = new Set(S.obtenerProgramasDeCarpeta(tipo.value).map(p => String(p.id)));
@@ -64,6 +92,7 @@ export default {
     });
 
     return {
+      NAVES_REAL, naveRealItem, itemsNaveReal, noProgramadosProg, abrirPDFRep, ETIQUETA_ESTADO,
       ...comunes(), ...S, tipoProg: tipo, carpetasVisibles, progDelTipo, cumplimientoTipo, estadoItemTaller, tallerDeItem, ESTILO_ESTADO, avanceDeItem, abrirPDFItem, colorAvance, textoAvance,
       abrirModalAsignarEquipo: () => S.abrirModalAsignarEquipo(tipo.value),
       filtrosRequeridosAfi, kitsEnBodegaAfi, sePuedeArmarAfi, kitConsumidoItem, abrirArmarKitParaAfi,
