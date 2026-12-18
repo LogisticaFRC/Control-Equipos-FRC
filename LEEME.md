@@ -1741,3 +1741,6 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 
 ## 2026-12-17 · PDF disponibles sin camionetas
 - La hoja de equipos disponibles ya no incluye camionetas (tipo CAMIONETA / PICK UP).
+
+## 2026-12-18 · Programas de reparación: no se agregan equipos solos
+- La sincronización con el Historial ya no agrega equipos a los programas de REPARACIÓN (metía no programados como programados y bajaba el %). Solo entran a mano. Si un AFI tiene reportes del programa sin estar programado, queda como NO PROGRAMADO y se avisa. Los programas de mantención no cambian.

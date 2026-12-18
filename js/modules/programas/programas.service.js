@@ -1074,8 +1074,14 @@ export const sincronizarProgramaConHistorial = async ({ nombrePrograma = '', pro
     // "Reparación terminada" (también se cierra con el switch del programa o "Sacar → reparado" en la nave).
     if (!esMant) {
       enProceso = enProceso || 0;
-      try { agregados += await agregarFaltantesReparacion(prog, afi); }
-      catch (err) { avisos.push(`No se pudo agregar el equipo al programa "${nombreDePrograma(prog)}": ${errMsg(err)}`); }
+      // 2026-12-18: en los programas de REPARACIÓN la web YA NO AGREGA EQUIPOS SOLA (metía no programados como
+      // programados y bajaba el %). Un equipo entra al programa solo si alguien lo agrega a mano; los que tienen
+      // reportes de este programa sin estar programados quedan como NO PROGRAMADOS y solo se avisa.
+      const sinItem = [...new Set(dbIntervenciones.value
+        .filter(m => upP(m.programaCorrespondiente) === nombreDePrograma(prog) && (!afi || mismoEquipo(m.afi, afi)))
+        .map(m => upP(limpiarAfi(m.afi))).filter(Boolean))]
+        .filter(k => !obtenerItemsPrograma(prog.id).some(i => mismoEquipo(i.afi, k)));
+      if (sinItem.length) avisos.push(`AFI ${sinItem.join(', ')}: tiene(n) reportes del programa "${nombreDePrograma(prog)}" pero NO está(n) programado(s): queda(n) como NO PROGRAMADO(S). Si corresponde, agrégalo(s) a mano al programa.`);
       for (const item of obtenerItemsPrograma(prog.id)) {
         if (afi && !mismoEquipo(item.afi, afi)) continue;
         const reps = reportesDeItem(item);
@@ -1168,6 +1174,7 @@ export const unirDuplicadosReparacion = async (programaId) => {
 const fechaFinItem = (i) => normalizarFecha(i.fecha_fin || i.fecha_inicio || i.fecha_programada) || '';
 
 /** Programa de REPARACIÓN: crea los ítems que faltan para los registros del Historial que lo nombran. */
+/** (2026-12-18: YA NO SE USA — los programas de reparación no se llenan solos. Se deja por historia.) */
 const agregarFaltantesReparacion = async (prog, afi = '') => {
   const nombre = nombreDePrograma(prog);
   const regs = dbIntervenciones.value.filter(m => upP(m.programaCorrespondiente) === nombre && (!afi || mismoEquipo(m.afi, afi)));
