@@ -1747,3 +1747,6 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 
 ## 2026-12-18 · Programa de reparación por nave REAL
 - Vista de tabla y Gantt del programa de reparación: las 5 naves siempre visibles; cada equipo va en la nave donde está hoy o donde se reparó (taller), no en la planificada; los que no han entrado van en "Por ingresar". Al lado, panel "No programados" (equipos del taller sin programa en la vigencia) con nave, fechas, estado y PDF.
+
+## 2026-12-18 · Excel del programa de reparación por nave real
+- Exportar programa (Taller y Programas): las hojas por nave usan la nave REAL (donde está o donde se reparó) + hoja "POR INGRESAR"; el Inicio y la tabla de fuera de vigencia también. Los no programados siguen abajo en cada nave (programas.service · naveRealItemPrograma).

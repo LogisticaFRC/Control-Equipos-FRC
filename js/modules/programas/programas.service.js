@@ -172,6 +172,19 @@ export const obtenerItemsPrograma = (programaId) => dbProgramasItems.value
   .filter(i => String(i.programa_id) === String(programaId))
   .sort(ordenarPorFecha);
 
+/** 2026-12-18: NAVE REAL de un equipo del programa de reparación (T = taller.service): donde está hoy o donde se reparó;
+ *  'POR INGRESAR' si aún no entra a una nave. La nave planificada al inicio ya no se usa para ubicarlo. */
+export const naveRealItemPrograma = (item, prog, T) => {
+  if (!T || !T.dbReparaciones) return 'POR INGRESAR';
+  let r = T.repDeItem ? T.repDeItem(item) : null;
+  if (!r) {
+    const ini = normalizarFecha(prog && prog.fecha_inicio_programa) || '';
+    r = T.dbReparaciones.value.filter(x => mismoAfi(x.afi, item.afi) && (String(x.programa_id) === String(item.programa_id) || (!ini || String(x.fecha_ingreso || '').slice(0, 10) >= ini)))
+      .sort((a, b) => (a.estado === 'LISTO') - (b.estado === 'LISTO') || String(b.fecha_ingreso || '').localeCompare(String(a.fecha_ingreso || '')))[0] || null;
+  }
+  const n = r ? (r.nave || (T.ultimaNaveRep ? T.ultimaNaveRep(r) : '') || '') : '';
+  return n ? String(n).toUpperCase() : 'POR INGRESAR';
+};
 export const obtenerItemsProgramaPorNave = (programaId, nave) => dbProgramasItems.value
   .filter(i => String(i.programa_id) === String(programaId) && String(i.nave || 'NAVE 1').toUpperCase() === String(nave).toUpperCase())
   .sort(ordenarPorFecha);
@@ -879,12 +892,15 @@ export const exportarProgramaGanttExcel = async (prog) => {
             return mismoEquipo(m.afi, r.afi) && (!ing || fm >= ing) && (!sal || fm <= sal); }).sort((a, b) => String(normalizarFecha(a.fecha)).localeCompare(String(normalizarFecha(b.fecha)))),
           reportes: dbIntervenciones.value.filter(m => { const fm = normalizarFecha(m.fecha) || '', ing = String(r.fecha_ingreso || '').slice(0, 10), sal = String(r.fecha_salida || '').slice(0, 10);
             return mismoEquipo(m.afi, r.afi) && (!ing || fm >= ing) && (!sal || fm <= sal); }).length }));   // intervenciones del Historial mientras estuvo en el taller (las mismas del PDF)
-      if (todos.length) await hojaInicioReparacion(wb, logo, { prog, nombre, vigencia, items: todos, naves: NAVES, det, ubicacion: ubicacionActualAfi, dias, fueraRango, noProg });
+      if (todos.length) await hojaInicioReparacion(wb, logo, { prog, nombre, vigencia, items: todos.map(it => ({ ...it, nave: naveRealItemPrograma(it, prog, T) })), naves: [...NAVES, 'POR INGRESAR'], det, ubicacion: ubicacionActualAfi, dias, fueraRango, noProg });
       // 2026-12-11: cada nave muestra primero los PROGRAMADOS y abajo, separados y en otro color, los NO PROGRAMADOS
       const SEP_NP = '__SEP_NO_PROG__';
       const textoHist = (l) => l.map(m => { const mec = [m.mec1, m.mec2, m.mec3, m.mec4].filter(x => String(x || '').trim()).join(', '); return `${formatDateForDisplay(m.fecha)}${m.numeroFolio ? ' · Folio ' + m.numeroFolio : ''}${m.numeroOT ? ' · OT ' + m.numeroOT : ''} · ${m.causaDetallada || m.causa || ''}${mec ? ' (' + mec + ')' : ''}${m.reparacionTerminada ? ' · TERMINADA' : ''}`; }).join('\n');
-      NAVES.forEach(nave => {
-        const items = obtenerItemsProgramaPorNave(prog.id, nave);
+      // 2026-12-18: hojas por NAVE REAL (donde está o donde se reparó) + "POR INGRESAR"; no la nave planificada
+      const fueraIds = new Set(fueraRango.map(i => i.id));
+      const naveR = (it) => naveRealItemPrograma(it, prog, T);
+      [...NAVES, 'POR INGRESAR'].forEach(nave => {
+        const items = todos.filter(it => !fueraIds.has(it.id) && naveR(it) === nave);
         const noP = noProg.filter(n => String(n.nave || '').toUpperCase() === nave);
         if (!items.length && !noP.length) return;
         hay = true;
@@ -934,7 +950,7 @@ export const exportarProgramaGanttExcel = async (prog) => {
         hojaTabla(wb, logo, {
           nombre: 'Fuera de rango', titulo: `PROGRAMA DE REPARACIÓN · ${nombre}`, subtitulo: `Equipos fuera de la vigencia · ${vigencia}`, apaisado: false,
           columnas: [{ t: 'AFI', w: 10, bold: true }, { t: 'TIPO EQUIPO', w: 18 }, { t: 'UBICACIÓN ACTUAL', w: 18 }, { t: 'NAVE', w: 10 }, { t: 'INICIO', w: 12, fmt: 'dd-mm-yyyy' }, { t: 'FIN', w: 12, fmt: 'dd-mm-yyyy' }, { t: 'OBSERVACIÓN', w: 30 }],
-          filas: fueraRango.map(item => [`AFI ${item.afi}`, det(item.afi, 'tipo'), ubicacionActualAfi(item.afi), item.nave || 'NAVE 1', fechaExcel(normalizarFecha(item.fecha_inicio)) || '-', fechaExcel(normalizarFecha(item.fecha_fin)) || '-', 'Fuera de vigencia del programa'])
+          filas: fueraRango.map(item => [`AFI ${item.afi}`, det(item.afi, 'tipo'), ubicacionActualAfi(item.afi), naveRealItemPrograma(item, prog, T), fechaExcel(normalizarFecha(item.fecha_inicio)) || '-', fechaExcel(normalizarFecha(item.fecha_fin)) || '-', 'Fuera de vigencia del programa'])
         });
       }
       if (!hay) return alert("El programa no tiene equipos asignados.");
