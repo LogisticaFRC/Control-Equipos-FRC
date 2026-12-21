@@ -1766,3 +1766,9 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 - Nueva pestaña KPI en Programas Reparación: cumplimiento, programados / no programados, días promedio en taller, más demorados, reingresos, promedio por nave y detalle por equipo.
 - Panel TV taller: segunda fila de KPI (días promedio, no programados, más demorado, reingresos, promedio por nave).
 - Programas (tabla): los indicadores salen de la vista; los no programados pasan a un bloque de ancho completo arriba de las naves (ya no tapan la tabla).
+
+## 2026-12-21 · KPI reparación v2
+- Composición del total de equipos (programados / no programados, realizados / pendientes) con %.
+- Paneles separados PROGRAMADOS (azul) y NO PROGRAMADOS (violeta): entraron, % del total, realizados (% del grupo y del total), en taller, días promedio, tareas OT y reportes.
+- Trabajos realizados: tareas OT hechas, reportes del Historial, reparaciones terminadas, horas hombre, promedios por equipo, trabajos más hechos, mecánicos/ejecutantes y por tipo de equipo.
+- Detalle por equipo con filtro y columnas Tareas OT, Reportes, H. hombre y Trabajos.
