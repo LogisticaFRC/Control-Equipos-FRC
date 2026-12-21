@@ -1750,3 +1750,9 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 
 ## 2026-12-18 · Excel del programa de reparación por nave real
 - Exportar programa (Taller y Programas): las hojas por nave usan la nave REAL (donde está o donde se reparó) + hoja "POR INGRESAR"; el Inicio y la tabla de fuera de vigencia también. Los no programados siguen abajo en cada nave (programas.service · naveRealItemPrograma).
+
+## 2026-12-21 · Programa de reparación: días en taller e indicadores
+- Tabla por naves: columnas Ingreso, Salida y Días en taller (suma de entradas; si sigue adentro cuenta hasta hoy, en ámbar; indica N entradas).
+- No programados: días en taller en el panel lateral.
+- Indicadores arriba del programa: cumplimiento, programados (en taller / por ingresar), no programados (reparados / en taller), pasaron por el taller, días promedio (general, prog., no prog.), más demorado, reingresos y promedio por nave.
+- Excel: columnas Ingreso/Salida/Días en las hojas de nave y nueva hoja Indicadores con el detalle por equipo.

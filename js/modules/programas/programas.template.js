@@ -333,6 +333,18 @@ export default /* html */ `
         <!-- CONTENIDO VISTA TABLA SEPARADA POR NAVES (REPARACIÓN) -->
         <div v-else-if="progSelect.carpeta === 'REPARACION' && vistaProgramaMode === 'tabla'" class="flex-grow overflow-y-auto">
         <p class="text-[11px] text-slate-500 mb-2"><i class="fa-solid fa-circle-info mr-1"></i>Cada equipo va en la nave donde <b>está hoy</b> o donde <b>se reparó</b> (no la planificada al inicio). Los que aún no entran van en <b>Por ingresar</b>; los no programados, al lado.</p>
+        <!-- 2026-12-21: INDICADORES del programa de reparación -->
+        <div v-if="indicRep" class="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-2 mb-4 text-xs">
+          <div class="rounded-xl border border-emerald-300 bg-emerald-50 p-2.5"><p class="text-[9px] font-bold uppercase text-emerald-700">Cumplimiento</p><p class="text-2xl font-black text-emerald-700">{{ indicRep.prog.pct }}%</p><p class="text-[10px] text-emerald-800">{{ indicRep.prog.reparados }} de {{ indicRep.prog.total }} programados</p></div>
+          <div class="rounded-xl border border-slate-300 bg-white p-2.5"><p class="text-[9px] font-bold uppercase text-slate-500">Programados</p><p class="text-2xl font-black text-slate-800">{{ indicRep.prog.total }}</p><p class="text-[10px] text-slate-500">{{ indicRep.prog.enTaller }} en taller · {{ indicRep.prog.porIngresar }} por ingresar</p></div>
+          <div class="rounded-xl border border-violet-300 bg-violet-50 p-2.5"><p class="text-[9px] font-bold uppercase text-violet-700">No programados</p><p class="text-2xl font-black text-violet-700">{{ indicRep.noProg.total }}</p><p class="text-[10px] text-violet-800">{{ indicRep.noProg.reparados }} reparados · {{ indicRep.noProg.enTaller }} en taller</p></div>
+          <div class="rounded-xl border border-sky-300 bg-sky-50 p-2.5"><p class="text-[9px] font-bold uppercase text-sky-700">Pasaron por el taller</p><p class="text-2xl font-black text-sky-700">{{ indicRep.general.pasaron }}</p><p class="text-[10px] text-sky-800">{{ indicRep.general.enTaller }} adentro ahora</p></div>
+          <div class="rounded-xl border border-amber-300 bg-amber-50 p-2.5"><p class="text-[9px] font-bold uppercase text-amber-700">Días promedio en taller</p><p class="text-2xl font-black text-amber-700">{{ indicRep.general.promDias ?? '—' }}</p><p class="text-[10px] text-amber-800">prog. {{ indicRep.prog.promDias ?? '—' }} · no prog. {{ indicRep.noProg.promDias ?? '—' }}</p></div>
+          <div class="rounded-xl border border-rose-300 bg-rose-50 p-2.5"><p class="text-[9px] font-bold uppercase text-rose-700">Más demorado</p><p class="text-lg font-black text-rose-700">{{ indicRep.general.mayor ? 'AFI ' + indicRep.general.mayor.afi : '—' }}</p><p class="text-[10px] text-rose-800">{{ indicRep.general.mayor ? indicRep.general.mayor.dias + ' días' + (indicRep.general.mayor.abierta ? ' (sigue adentro)' : '') : '' }}</p></div>
+          <div class="rounded-xl border border-slate-300 bg-white p-2.5"><p class="text-[9px] font-bold uppercase text-slate-500">Reingresos</p><p class="text-2xl font-black text-slate-800">{{ indicRep.general.reingresos.length }}</p><p class="text-[10px] text-slate-500 truncate" :title="indicRep.general.reingresos.map(x => 'AFI ' + x.afi + ' (' + x.n + ' veces)').join(', ')">{{ indicRep.general.reingresos.map(x => x.afi + '×' + x.n).join(' · ') || 'ninguno' }}</p></div>
+          <div class="rounded-xl border border-slate-300 bg-white p-2.5"><p class="text-[9px] font-bold uppercase text-slate-500">Promedio por nave (días)</p>
+            <div class="mt-1 flex flex-wrap gap-1"><span v-for="n in indicRep.porNave" :key="n.nave" class="px-1.5 py-0.5 rounded bg-slate-100 font-bold text-[10px]" :title="n.n + ' salida(s)'">{{ n.nave.replace('NAVE ', 'N') }}: {{ n.prom }}</span><span v-if="!indicRep.porNave.length" class="text-slate-400">—</span></div></div>
+        </div>
         <div class="flex flex-col xl:flex-row gap-4 items-start">
         <div class="flex-1 min-w-0 w-full space-y-6">
           <template v-for="n_nave in NAVES_REAL" :key="n_nave">
@@ -354,6 +366,9 @@ export default /* html */ `
                     <th class="p-2.5">FECHA INICIO</th>
                     <th class="p-2.5">FECHA FIN</th>
                     <th class="p-2.5">ESTADO (ON/OFF)</th>
+                    <th class="p-2.5" title="Entrada a la nave (si entró varias veces, la primera)">INGRESO</th>
+                    <th class="p-2.5">SALIDA</th>
+                    <th class="p-2.5 text-center" title="Días en el taller (suma de todas las entradas; si sigue adentro, hasta hoy)">DÍAS TALLER</th>
                     <th class="p-2.5">TALLER</th>
                     <th v-if="puedeEditar" class="p-2.5 text-center">ACCIONES</th>
                   </tr>
@@ -397,6 +412,9 @@ export default /* html */ `
                         </span>
                       </div>
                     </td>
+                    <td class="p-2.5 font-mono">{{ fDia(estadiaItem(item).ingreso) || '—' }}</td>
+                    <td class="p-2.5 font-mono">{{ estadiaItem(item).n ? (estadiaItem(item).abierta ? 'en taller' : fDia(estadiaItem(item).salida)) : '—' }}</td>
+                    <td class="p-2.5 text-center"><span v-if="estadiaItem(item).n" :class="['px-2 py-0.5 rounded-full font-black text-[11px]', estadiaItem(item).abierta ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-700']" :title="estadiaItem(item).entradas.map(e => fDia(e.ing) + ' → ' + (e.sal ? fDia(e.sal) : 'hoy') + ' · ' + e.dias + ' d · ' + e.nave).join(' | ')">{{ estadiaItem(item).total }} d<template v-if="estadiaItem(item).n > 1"> · {{ estadiaItem(item).n }} entradas</template></span><span v-else class="text-slate-300">—</span></td>
                     <td class="p-2.5"><span :class="['text-[10px] font-bold px-2 py-0.5 rounded-full border', ESTILO_ESTADO[estadoItemTaller(item)]]">{{ tallerDeItem(item) }}</span>
                       <div v-if="avanceDeItem(item)" class="mt-1 flex items-center gap-1.5 min-w-[120px]" :title="avanceDeItem(item).done + ' de ' + avanceDeItem(item).total + ' ítems de la OT terminados'">
                         <div class="flex-1 h-2 bg-slate-200 rounded-full overflow-hidden"><div :class="['h-2 rounded-full', colorAvance(avanceDeItem(item).pct)]" :style="{ width: avanceDeItem(item).pct + '%' }"></div></div>
@@ -421,7 +439,7 @@ export default /* html */ `
           </div>
           <div v-for="x in noProgramadosProg" :key="x.r.id" class="bg-white border border-violet-200 rounded-lg px-2.5 py-2 text-xs flex items-center gap-2">
             <div class="flex-1 min-w-0"><b class="font-mono text-amber-700">AFI {{ x.r.afi }}</b> <span class="text-slate-500 truncate">{{ x.eq ? x.eq.tipo : '' }}</span>
-              <div class="text-[10px] text-slate-500">{{ x.nave }} · {{ formatDateForDisplay(String(x.r.fecha_ingreso || '').slice(0, 10)) }}{{ x.listo && x.r.fecha_salida ? ' → ' + formatDateForDisplay(String(x.r.fecha_salida).slice(0, 10)) : '' }}</div></div>
+              <div class="text-[10px] text-slate-500">{{ x.nave }} · {{ formatDateForDisplay(String(x.r.fecha_ingreso || '').slice(0, 10)) }}{{ x.listo && x.r.fecha_salida ? ' → ' + formatDateForDisplay(String(x.r.fecha_salida).slice(0, 10)) : '' }} · <b class="text-slate-700">{{ estadiaNP(x.r.afi).total }} d{{ estadiaNP(x.r.afi).n > 1 ? ' (' + estadiaNP(x.r.afi).n + ' entradas)' : '' }}</b></div></div>
             <span :class="['px-1.5 py-0.5 rounded text-[10px] font-bold whitespace-nowrap', x.listo ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800']">{{ x.listo ? 'REPARADO' : (ETIQUETA_ESTADO[x.r.estado] || x.r.estado) }}</span>
             <button @click="abrirPDFRep(x.r)" class="text-rose-600 px-1" title="PDF de la reparación"><i class="fa-solid fa-file-pdf"></i></button>
           </div>

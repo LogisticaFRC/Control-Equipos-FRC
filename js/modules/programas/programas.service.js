@@ -185,6 +185,65 @@ export const naveRealItemPrograma = (item, prog, T) => {
   const n = r ? (r.nave || (T.ultimaNaveRep ? T.ultimaNaveRep(r) : '') || '') : '';
   return n ? String(n).toUpperCase() : 'POR INGRESAR';
 };
+// ---------- 2026-12-21: DÍAS EN EL TALLER + INDICADORES del programa de reparación (T = taller.service) ----------
+const diasEntreFechas = (a, b) => Math.max(0, Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 864e5));
+const rangoProg = (prog) => ({ ini: normalizarFecha(prog && prog.fecha_inicio_programa) || '0000-01-01', fin: normalizarFecha(prog && prog.fecha_termino_programa) || '9999-12-31' });
+/** Entradas al taller de un AFI dentro de la vigencia: ingreso, salida (o abierta), días (hasta hoy si sigue adentro), nave.
+ *  soloNoProg: solo las entradas sin programa (no programados). */
+export const estadiaTaller = (afi, prog, T, soloNoProg = false) => {
+  const vacio = { entradas: [], n: 0, total: 0, abierta: false, ingreso: '', salida: '' };
+  if (!T || !T.dbReparaciones) return vacio;
+  const { ini, fin } = rangoProg(prog), hoy = hoyISO();
+  const entradas = T.dbReparaciones.value
+    .filter(r => mismoAfi(r.afi, afi) && r.fecha_ingreso && r.estado !== 'ESPERA' && (!soloNoProg || (r.programa_id == null && r.programa_item_id == null)))
+    .map(r => {
+      const ing = String(r.fecha_ingreso).slice(0, 10), cerrada = r.estado === 'LISTO' || r.estado === 'FALTANTES';
+      const sal = cerrada ? (String(r.fecha_salida || '').slice(0, 10) || ing) : '';
+      return { r, ing, sal, abierta: !cerrada, nave: String(r.nave || (T.ultimaNaveRep ? T.ultimaNaveRep(r) : '') || '-').toUpperCase(), dias: diasEntreFechas(ing, sal || hoy) };
+    })
+    .filter(x => x.ing <= fin && (x.sal || hoy) >= ini)
+    .sort((a, b) => a.ing.localeCompare(b.ing));
+  if (!entradas.length) return vacio;
+  const abierta = entradas.some(x => x.abierta);
+  return { entradas, n: entradas.length, total: entradas.reduce((t, x) => t + x.dias, 0), abierta, ingreso: entradas[0].ing, salida: abierta ? '' : entradas[entradas.length - 1].sal };
+};
+/** AFIs NO PROGRAMADOS del programa: entraron al taller sin programa dentro de la vigencia. */
+export const afisNoProgramados = (prog, T) => {
+  if (!T || !T.dbReparaciones) return [];
+  const { ini, fin } = rangoProg(prog);
+  const items = obtenerItemsPrograma(prog.id);
+  const ks = new Map();
+  T.dbReparaciones.value.filter(r => r.programa_id == null && r.programa_item_id == null && r.estado !== 'ESPERA')
+    .filter(r => { const ing = String(r.fecha_ingreso || '').slice(0, 10), sal = String(r.fecha_salida || '').slice(0, 10); return r.estado === 'LISTO' ? (sal >= ini && sal <= fin) : (!ing || ing <= fin); })
+    .filter(r => !items.some(i => mismoAfi(i.afi, r.afi)))
+    .forEach(r => { const k = String(r.afi).toUpperCase(); if (!ks.has(k)) ks.set(k, r.afi); });
+  return [...ks.values()];
+};
+const prom = (l) => (l.length ? Math.round(l.reduce((t, x) => t + x, 0) / l.length * 10) / 10 : null);
+/** Indicadores del programa de reparación (pantalla y Excel). */
+export const indicadoresReparacion = (prog, T) => {
+  if (!prog || !prog.id) return null;
+  const fuera = new Set(obtenerItemsFueraDeRangoPrograma(prog.id).map(i => i.id));
+  const items = obtenerItemsPrograma(prog.id).filter(i => !fuera.has(i.id));
+  const P = items.map(i => ({ afi: i.afi, item: i, e: estadiaTaller(i.afi, prog, T) }));
+  const N = afisNoProgramados(prog, T).map(afi => ({ afi, e: estadiaTaller(afi, prog, T, true) }));
+  const cerradas = (l) => l.flatMap(x => x.e.entradas.filter(en => !en.abierta).map(en => ({ ...en, afi: x.afi })));
+  const todas = [...P, ...N].flatMap(x => x.e.entradas.map(en => ({ ...en, afi: x.afi, prog: P.includes(x) })));
+  const cP = cerradas(P), cN = cerradas(N), cT = [...cP, ...cN];
+  const porNave = {};
+  cT.forEach(en => { (porNave[en.nave] = porNave[en.nave] || []).push(en.dias); });
+  const mayor = [...todas].sort((a, b) => b.dias - a.dias)[0] || null;
+  const reparadosN = N.filter(x => x.e.n && !x.e.abierta && x.e.entradas.some(en => en.r.estado === 'LISTO')).length;
+  return {
+    prog: { total: P.length, reparados: items.filter(i => i.realizado).length, enTaller: P.filter(x => x.e.abierta).length, porIngresar: P.filter(x => !x.e.n).length,
+      pct: P.length ? Math.round(items.filter(i => i.realizado).length / P.length * 100) : 0, promDias: prom(cP.map(x => x.dias)) },
+    noProg: { total: N.length, reparados: reparadosN, enTaller: N.filter(x => x.e.abierta).length, promDias: prom(cN.map(x => x.dias)) },
+    general: { pasaron: P.filter(x => x.e.n).length + N.length, promDias: prom(cT.map(x => x.dias)), enTaller: P.filter(x => x.e.abierta).length + N.filter(x => x.e.abierta).length,
+      reingresos: [...P, ...N].filter(x => x.e.n > 1).map(x => ({ afi: x.afi, n: x.e.n })), mayor },
+    porNave: Object.entries(porNave).map(([nave, l]) => ({ nave, n: l.length, prom: prom(l) })).sort((a, b) => a.nave.localeCompare(b.nave)),
+    P, N
+  };
+};
 export const obtenerItemsProgramaPorNave = (programaId, nave) => dbProgramasItems.value
   .filter(i => String(i.programa_id) === String(programaId) && String(i.nave || 'NAVE 1').toUpperCase() === String(nave).toUpperCase())
   .sort(ordenarPorFecha);
@@ -897,6 +956,8 @@ export const exportarProgramaGanttExcel = async (prog) => {
       const SEP_NP = '__SEP_NO_PROG__';
       const textoHist = (l) => l.map(m => { const mec = [m.mec1, m.mec2, m.mec3, m.mec4].filter(x => String(x || '').trim()).join(', '); return `${formatDateForDisplay(m.fecha)}${m.numeroFolio ? ' · Folio ' + m.numeroFolio : ''}${m.numeroOT ? ' · OT ' + m.numeroOT : ''} · ${m.causaDetallada || m.causa || ''}${mec ? ' (' + mec + ')' : ''}${m.reparacionTerminada ? ' · TERMINADA' : ''}`; }).join('\n');
       // 2026-12-18: hojas por NAVE REAL (donde está o donde se reparó) + "POR INGRESAR"; no la nave planificada
+      // 2026-12-21: ingreso / salida / días en el taller (si entró varias veces: primera entrada, última salida y días sumados)
+      const celdasEstadia = (e) => (!e.n ? ['-', '-', '-'] : [fechaExcel(e.ingreso) || '-', e.abierta ? 'EN TALLER' : (fechaExcel(e.salida) || '-'), e.n > 1 ? `${e.total} (${e.n} entradas)` : e.total]);
       const fueraIds = new Set(fueraRango.map(i => i.id));
       const naveR = (it) => naveRealItemPrograma(it, prog, T);
       [...NAVES, 'POR INGRESAR'].forEach(nave => {
@@ -910,11 +971,12 @@ export const exportarProgramaGanttExcel = async (prog) => {
           item.realizado ? 'REPARADO (ON)' : 'PENDIENTE (OFF)',
           avanceItem(item) ? (item.realizado ? 1 : avanceItem(item).pct / 100) : (item.realizado ? 1 : '-'), enlaceItem(item),
           reportesDeItem(item).length || '-', textoReportesExcel(item) || '-',
+          ...celdasEstadia(estadiaTaller(item.afi, prog, T)),
           ...dias.map(d => (esFechaEnRango(d.fechaStr, item.fecha_inicio, item.fecha_fin) ? '●' : ''))
         ]);
         const nProg = filas.length;
         if (noP.length) {
-          filas.push([SEP_NP, `NO PROGRAMADOS · ${noP.length} equipo(s) que entraron a la ${nave} sin estar en el programa`, ...Array(10 + dias.length).fill('')]);
+          filas.push([SEP_NP, `NO PROGRAMADOS · ${noP.length} equipo(s) que entraron a la ${nave} sin estar en el programa`, ...Array(13 + dias.length).fill('')]);
           noP.forEach(n => {
             const ing = String(n.ingreso || '').slice(0, 10), sal = String(n.salida || '').slice(0, 10) || hoyISO();
             filas.push([
@@ -922,6 +984,7 @@ export const exportarProgramaGanttExcel = async (prog) => {
               'NO PROGRAMADO', fechaExcel(ing) || '-', n.reparado ? (fechaExcel(sal) || '-') : '-',
               n.reparado ? 'REPARADO (NO PROG.)' : 'EN TALLER (NO PROG.)', n.reparado ? 1 : (Number(n.avance) || 0) / 100, n.pdf,
               n.reportes || '-', textoHist(n.hist || []) || '-',
+              ...celdasEstadia(estadiaTaller(n.afi, prog, T, true)),
               ...dias.map(d => (ing && d.fechaStr >= ing && d.fechaStr <= sal ? '○' : ''))
             ]);
           });
@@ -932,19 +995,48 @@ export const exportarProgramaGanttExcel = async (prog) => {
             { t: 'TIPO EQUIPO', w: 18 }, { t: 'AFI', w: 10, bold: true }, { t: 'MARCA / MODELO', w: 22 }, { t: 'UBICACIÓN ACTUAL', w: 18 },
             { t: 'CONDICIÓN', w: 11 }, { t: 'INICIO', w: 12, fmt: 'dd-mm-yyyy' }, { t: 'FIN', w: 12, fmt: 'dd-mm-yyyy' }, { t: 'ESTADO', w: 15, bold: true },
             { t: '% AVANCE', w: 9, fmt: '0%', bold: true }, { t: 'INTERVENCIONES', w: 13 },
-            { t: 'N° REPORTES', w: 9 }, { t: 'REPORTES DEL HISTORIAL (fecha · folio · OT · trabajo)', w: 60, al: 'left' }, ...colsDias
+            { t: 'N° REPORTES', w: 9 }, { t: 'REPORTES DEL HISTORIAL (fecha · folio · OT · trabajo)', w: 60, al: 'left' },
+            { t: 'INGRESO TALLER', w: 12, fmt: 'dd-mm-yyyy' }, { t: 'SALIDA TALLER', w: 12, fmt: 'dd-mm-yyyy' }, { t: 'DÍAS EN TALLER', w: 11, bold: true }, ...colsDias
           ],
           filas, estiloFila: (f) => (f[0] === SEP_NP ? { fill: 'FF4C1D95', font: { bold: true, color: { argb: 'FFFFFFFF' } } }
             : f[4] === 'NO PROGRAMADO' ? { fill: 'FFF5F3FF', font: f[7] === 'REPARADO (NO PROG.)' ? { color: { argb: COLOR.verdeTxt } } : { color: { argb: 'FF5B21B6' } } }
             : estiloEstado(f[7] === 'REPARADO (ON)'))
         });
         // separador de NO PROGRAMADOS: una sola celda a lo ancho
-        if (noP.length) { const rS = 7 + nProg; ws.getCell(rS, 1).value = `NO PROGRAMADOS · ${noP.length} equipo(s) que entraron a la ${nave} sin estar en el programa`; ws.mergeCells(rS, 1, rS, 12); ws.getCell(rS, 1).alignment = { horizontal: 'left', vertical: 'middle', indent: 1 }; ws.getRow(rS).height = 20; }
+        if (noP.length) { const rS = 7 + nProg; ws.getCell(rS, 1).value = `NO PROGRAMADOS · ${noP.length} equipo(s) que entraron a la ${nave} sin estar en el programa`; ws.mergeCells(rS, 1, rS, 15); ws.getCell(rS, 1).alignment = { horizontal: 'left', vertical: 'middle', indent: 1 }; ws.getRow(rS).height = 20; }
         filas.forEach((f, i) => { const c = ws.getCell(7 + i, 10); if (c.value && c.value.hyperlink) c.font = { size: 9, color: { argb: 'FF1D4ED8' }, underline: true, bold: true };
           const r = ws.getCell(7 + i, 12); r.alignment = { wrapText: true, vertical: 'middle', horizontal: 'left' };
           const n = String(f[11] || '').split('\n').length; if (n > 1) ws.getRow(7 + i).height = Math.min(15 * n + 4, 160); });
-        pintarGantt(ws, filas.length, 13, v => (v === '●' ? 'prog' : v === '○' ? 'noprog' : ''));
+        pintarGantt(ws, filas.length, 16, v => (v === '●' ? 'prog' : v === '○' ? 'noprog' : ''));
       });
+      // 2026-12-21: hoja INDICADORES (programados, no programados, días en taller, más demorado, reingresos, promedio por nave)
+      const ind = indicadoresReparacion(prog, T);
+      if (ind && (ind.P.length || ind.N.length)) {
+        const fila = (afi, tipoP, e, estado) => [`AFI ${afi}`, det(afi, 'tipo'), tipoP, estado, e.n ? (fechaExcel(e.ingreso) || '-') : '-', e.n ? (e.abierta ? 'EN TALLER' : (fechaExcel(e.salida) || '-')) : '-', e.n || 0, e.n ? e.total : '-',
+          e.entradas.map(x => `${formatDateForDisplay(x.ing)} → ${x.sal ? formatDateForDisplay(x.sal) : 'hoy'} · ${x.dias} d · ${x.nave}`).join('\n') || '-'];
+        const kp = [
+          ['CUMPLIMIENTO PROGRAMA', `${ind.prog.pct}% (${ind.prog.reparados} de ${ind.prog.total})`], ['PROGRAMADOS EN TALLER / POR INGRESAR', `${ind.prog.enTaller} / ${ind.prog.porIngresar}`],
+          ['NO PROGRAMADOS (reparados / en taller)', `${ind.noProg.total} (${ind.noProg.reparados} / ${ind.noProg.enTaller})`], ['PASARON POR EL TALLER', ind.general.pasaron],
+          ['DÍAS PROMEDIO EN TALLER (general · prog. · no prog.)', `${ind.general.promDias ?? '-'} · ${ind.prog.promDias ?? '-'} · ${ind.noProg.promDias ?? '-'}`],
+          ['MÁS DEMORADO', ind.general.mayor ? `AFI ${ind.general.mayor.afi} · ${ind.general.mayor.dias} días${ind.general.mayor.abierta ? ' (sigue adentro)' : ''}` : '-'],
+          ['REINGRESOS', ind.general.reingresos.map(x => `AFI ${x.afi} (${x.n})`).join(', ') || 'ninguno'],
+          ['PROMEDIO DE DÍAS POR NAVE', ind.porNave.map(n => `${n.nave}: ${n.prom} d (${n.n})`).join(' · ') || '-']
+        ];
+        const filasInd = [...kp.map(([a, b]) => [a, String(b), '', '', '', '', '', '', '']), ['__SEP__', 'DETALLE POR EQUIPO', '', '', '', '', '', '', ''],
+          ...ind.P.map(x => fila(x.afi, 'PROGRAMADO', x.e, x.item.realizado ? 'REPARADO' : x.e.abierta ? 'EN TALLER' : x.e.n ? 'SALIÓ' : 'POR INGRESAR')),
+          ...ind.N.map(x => fila(x.afi, 'NO PROGRAMADO', x.e, x.e.abierta ? 'EN TALLER' : 'REPARADO'))];
+        const wsI = hojaTabla(wb, logo, {
+          nombre: 'Indicadores', titulo: `PROGRAMA DE REPARACIÓN · ${nombre}`, subtitulo: `Indicadores y días en el taller · ${vigencia}`,
+          columnas: [{ t: 'AFI / INDICADOR', w: 34, bold: true, al: 'left' }, { t: 'TIPO / VALOR', w: 30, al: 'left' }, { t: 'PROGRAMA', w: 15 }, { t: 'ESTADO', w: 13 }, { t: 'INGRESO', w: 12, fmt: 'dd-mm-yyyy' },
+            { t: 'SALIDA', w: 12, fmt: 'dd-mm-yyyy' }, { t: 'ENTRADAS', w: 9 }, { t: 'DÍAS TOTAL', w: 10, bold: true }, { t: 'DETALLE (ingreso → salida · días · nave)', w: 55, al: 'left' }],
+          filas: filasInd,
+          estiloFila: (f) => (f[0] === '__SEP__' ? { fill: 'FF1E293B', font: { bold: true, color: { argb: 'FFFFFFFF' } } }
+            : f[2] === 'NO PROGRAMADO' ? { fill: 'FFF5F3FF', font: { color: { argb: 'FF5B21B6' } } } : f[2] === 'PROGRAMADO' ? {} : { fill: 'FFECFDF5', font: { bold: true } })
+        });
+        const rSep = 7 + kp.length; wsI.getCell(rSep, 1).value = 'DETALLE POR EQUIPO'; wsI.mergeCells(rSep, 1, rSep, 9);
+        kp.forEach((_, k) => wsI.mergeCells(7 + k, 2, 7 + k, 9));
+        filasInd.forEach((f, k) => { const c = wsI.getCell(7 + k, 9); c.alignment = { wrapText: true, vertical: 'middle', horizontal: 'left' }; const n = String(f[8] || '').split('\n').length; if (n > 1) wsI.getRow(7 + k).height = Math.min(15 * n + 4, 120); });
+      }
       if (fueraRango.length) {
         hay = true;
         hojaTabla(wb, logo, {

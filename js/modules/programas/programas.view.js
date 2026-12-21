@@ -78,6 +78,12 @@ export default {
         .map(r => ({ r, nave: String(r.nave || ultimaNaveRep(r) || '-').toUpperCase(), listo: r.estado === ESTADO_REP.LISTO, eq: buscarEquipoPorAfi(r.afi) }))
         .sort((a, b) => a.listo - b.listo || a.nave.localeCompare(b.nave) || String(a.r.afi).localeCompare(String(b.r.afi), undefined, { numeric: true }));
     });
+    // 2026-12-21: días en el taller + indicadores del programa de reparación
+    const TALLER = { dbReparaciones, ultimaNaveRep, repDeItem };
+    const indicRep = computed(() => (S.progSelect.value && String(S.progSelect.value.carpeta || '').toUpperCase() === 'REPARACION' ? S.indicadoresReparacion(S.progSelect.value, TALLER) : null));
+    const estadiaItem = (item) => S.estadiaTaller(item.afi, S.progSelect.value, TALLER);
+    const estadiaNP = (afi) => S.estadiaTaller(afi, S.progSelect.value, TALLER, true);
+    const fDia = (iso) => { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[3]}-${m[2]}-${m[1]}` : ''; };
     const abrirPDFRep = async (r) => {
       const w = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) ? null : window.open('', '_blank');
       if (w) w.document.write('<p style="font-family:Arial;padding:30px">Armando el PDF…</p>');
@@ -92,7 +98,7 @@ export default {
     });
 
     return {
-      NAVES_REAL, naveRealItem, itemsNaveReal, noProgramadosProg, abrirPDFRep, ETIQUETA_ESTADO,
+      indicRep, estadiaItem, estadiaNP, fDia, NAVES_REAL, naveRealItem, itemsNaveReal, noProgramadosProg, abrirPDFRep, ETIQUETA_ESTADO,
       ...comunes(), ...S, tipoProg: tipo, carpetasVisibles, progDelTipo, cumplimientoTipo, estadoItemTaller, tallerDeItem, ESTILO_ESTADO, avanceDeItem, abrirPDFItem, colorAvance, textoAvance,
       abrirModalAsignarEquipo: () => S.abrirModalAsignarEquipo(tipo.value),
       filtrosRequeridosAfi, kitsEnBodegaAfi, sePuedeArmarAfi, kitConsumidoItem, abrirArmarKitParaAfi,
