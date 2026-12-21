@@ -253,7 +253,7 @@ export const listaVehiculos = computed(() => {
   const f = filtroVeh.value, t = f.texto.trim().toLowerCase();
   return vehiculos.value.filter(v => {
     if (esAccesorio(v.eq)) return false;   // 2026-12-17: ramplas / camas bajas con patente → Inventario Accesorios
-    if (t && ![v.patente, v.conf.numeroAfi, v.eq.tipo, v.eq.marca, v.eq.modelo, v.eq.ubicacion, empresaDe(v.eq)].join(' ').toLowerCase().includes(t)) return false;
+    if (t && ![v.patente, v.conf.numeroAfi, v.eq.afiSigema, v.eq.tipo, v.eq.marca, v.eq.modelo, v.eq.ubicacion, empresaDe(v.eq)].join(' ').toLowerCase().includes(t)) return false;
     if (f.estado !== 'ALL' && normalizarClave(v.eq.disponibilidad) !== normalizarClave(f.estado)) return false;
     if (f.alerta === 'ALERTAS' && !(v.nivel === 'ROJO' || v.nivel === 'AMBAR')) return false;
     if (f.alerta === 'VENCIDOS' && !v.nVencidos) return false;

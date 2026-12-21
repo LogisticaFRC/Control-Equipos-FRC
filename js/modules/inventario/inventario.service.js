@@ -49,7 +49,7 @@ export const filteredEquipos = computed(() => {
   const f = filterInv.value;
   // Los vehículos (AFI = patente XXXX-XX) se ven en el módulo Vehículos, no aquí
   const arr = dbEquipos.value.filter(enVistaInv).filter(e => {   // 2026-12-17: pestaña General / Equipos / Accesorios
-    const matchSearch = !f.search || [e.afi, e.tipo, e.marca, e.modelo, e.ubicacion, empresaDe(e)].join(" ").toLowerCase().includes(f.search.toLowerCase());
+    const matchSearch = !f.search || [e.afi, e.afiSigema, e.tipo, e.marca, e.modelo, e.ubicacion, empresaDe(e)].join(" ").toLowerCase().includes(f.search.toLowerCase());
     const matchUbi = !f.ubicacion || String(e.ubicacion).toLowerCase().includes(f.ubicacion.toLowerCase());
     const emp = empresaDe(e);
     const matchEmp = f.empresa === "ALL" || (f.empresa === "SIN" ? !emp : emp === f.empresa);

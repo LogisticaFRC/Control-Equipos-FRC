@@ -272,14 +272,14 @@ export default /* html */ `
       <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
         <h4 class="font-bold text-slate-800 uppercase flex items-center gap-2 border-b pb-2 mb-4"><i class="fa-solid fa-truck-monster text-emerald-600"></i> Datos Principales del Equipo</h4>
         <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
-          <div><label class="block font-bold text-slate-700 mb-1">AFI</label><input type="text" v-model="perfilEquipo.afi" :disabled="!puedeEditar" class="w-full p-2 border rounded-lg bg-slate-50 font-bold text-amber-800"></div>
+          <div><label class="block font-bold text-slate-700 mb-1">{{ esVehPerfil ? 'Patente' : 'AFI' }}</label><input type="text" v-model="perfilEquipo.afi" :disabled="!puedeEditar" class="w-full p-2 border rounded-lg bg-slate-50 font-bold text-amber-800"></div>
           <div><label class="block font-bold text-slate-700 mb-1">Tipo de Equipo</label><input type="text" v-model="perfilEquipo.tipo" :disabled="!puedeEditar" class="w-full p-2 border rounded-lg bg-slate-50 font-bold text-slate-800"></div>
           <div><label class="block font-bold text-slate-700 mb-1">Marca</label><input type="text" v-model="perfilEquipo.marca" :disabled="!puedeEditar" class="w-full p-2 border rounded-lg bg-slate-50"></div>
           <div><label class="block font-bold text-slate-700 mb-1">Modelo</label><input type="text" v-model="perfilEquipo.modelo" :disabled="!puedeEditar" class="w-full p-2 border rounded-lg bg-slate-50"></div>
           <div><label class="block font-bold text-slate-700 mb-1">Año</label><input type="number" min="1950" max="2100" v-model="perfilEquipo.anioReg" :disabled="!puedeEditar" placeholder="Sin año" class="w-full p-2 border rounded-lg bg-slate-50"></div>
           <div><label class="block font-bold text-slate-700 mb-1">N° de chasis</label><input type="text" v-model="perfilEquipo.chasis" :disabled="!puedeEditar" class="w-full p-2 border rounded-lg bg-slate-50 font-mono uppercase"></div>
           <div><label class="block font-bold text-slate-700 mb-1">N° de motor</label><input type="text" v-model="perfilEquipo.nMotor" :disabled="!puedeEditar" class="w-full p-2 border rounded-lg bg-slate-50 font-mono uppercase"></div>
-          <div><label class="block font-bold text-slate-700 mb-1">AFI SIGEMA</label><input type="text" v-model="perfilEquipo.afiSigema" :disabled="!puedeEditar" placeholder="—" class="w-full p-2 border rounded-lg bg-slate-50"></div>
+          <div><label class="block font-bold text-slate-700 mb-1">{{ esVehPerfil ? 'AFI' : 'AFI SIGEMA' }}</label><input type="text" v-model="perfilEquipo.afiSigema" :disabled="!puedeEditar" placeholder="—" :class="['w-full p-2 border rounded-lg bg-slate-50', esVehPerfil ? 'font-bold text-amber-800' : '']"></div>
           <div>
             <label class="block font-bold text-slate-700 mb-1">Disponibilidad</label>
             <select v-model="perfilEquipo.disponibilidad" @change="alCambiarDisponibilidadPerfil" :disabled="!puedeEditar" class="w-full p-2 border rounded-lg bg-slate-50 font-bold">

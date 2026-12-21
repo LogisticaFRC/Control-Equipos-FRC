@@ -92,7 +92,7 @@ export default /* html */ `
               <h3 class="font-bold text-sm text-slate-800">{{ v.eq.tipo || 'Vehículo' }}</h3>
               <p class="text-slate-500">{{ v.eq.marca }} {{ v.eq.modelo }}</p>
             </div>
-            <span :class="['text-[10px] font-mono font-bold px-2 py-0.5 rounded border whitespace-nowrap', v.conf.numeroAfi ? 'text-amber-700 bg-amber-50 border-amber-200' : 'text-slate-400 bg-slate-50 border-slate-200 italic']" title="N° AFI interno del vehículo">AFI: {{ v.conf.numeroAfi || 'sin N°' }}</span>
+            <span :class="['text-[10px] font-mono font-bold px-2 py-0.5 rounded border whitespace-nowrap', (v.conf.numeroAfi || v.eq.afiSigema) ? 'text-amber-700 bg-amber-50 border-amber-200' : 'text-slate-400 bg-slate-50 border-slate-200 italic']" title="N° AFI del vehículo (se puede buscar por patente o AFI)">AFI: {{ v.conf.numeroAfi || v.eq.afiSigema || 'sin N°' }}</span>
           </div>
           <div class="text-slate-600 space-y-0.5">
             <p><i class="fa-solid fa-location-dot w-4 text-rose-500"></i> {{ v.eq.ubicacion || 'Sin ubicación' }}</p>
@@ -150,7 +150,7 @@ export default /* html */ `
           </div>
           <div>
             <h3 class="text-base font-extrabold uppercase tracking-wide">{{ vehPerfil.eq.tipo || 'Vehículo' }} <span class="font-semibold text-slate-300 normal-case">{{ vehPerfil.eq.marca }} {{ vehPerfil.eq.modelo }}</span></h3>
-            <p class="text-[11px] text-slate-300"><span class="font-mono font-bold bg-amber-500 text-slate-900 px-2 py-0.5 rounded mr-1">AFI: {{ vehPerfil.conf.numeroAfi || 'sin N°' }}</span> {{ getEstadoText(vehPerfil.eq.disponibilidad) }} · {{ vehPerfil.eq.ubicacion || 'Sin ubicación' }}</p>
+            <p class="text-[11px] text-slate-300"><span class="font-mono font-bold bg-amber-500 text-slate-900 px-2 py-0.5 rounded mr-1">AFI: {{ vehPerfil.conf.numeroAfi || vehPerfil.eq.afiSigema || 'sin N°' }}</span> {{ getEstadoText(vehPerfil.eq.disponibilidad) }} · {{ vehPerfil.eq.ubicacion || 'Sin ubicación' }}</p>
           </div>
         </div>
         <div class="flex items-center gap-2">

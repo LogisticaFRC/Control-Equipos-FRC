@@ -1756,3 +1756,8 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 - No programados: días en taller en el panel lateral.
 - Indicadores arriba del programa: cumplimiento, programados (en taller / por ingresar), no programados (reparados / en taller), pasaron por el taller, días promedio (general, prog., no prog.), más demorado, reingresos y promedio por nave.
 - Excel: columnas Ingreso/Salida/Días en las hojas de nave y nueva hoja Indicadores con el detalle por equipo.
+
+## 2026-12-21 · AFI de vehículos
+- En el perfil de vehículos: el primer campo se llama Patente y "AFI SIGEMA" pasa a llamarse AFI.
+- La tarjeta y el perfil del vehículo muestran ese AFI (en vez de "sin N°").
+- Se puede buscar por patente o por AFI en Inventario y Vehículos.
