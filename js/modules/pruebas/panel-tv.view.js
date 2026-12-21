@@ -7,6 +7,7 @@
 import { dbEquipos, dbIntervenciones, cargarDatosDesdeSupabase } from '../../core/store.js';
 import { normalizarFecha, hoyISO, mismoAfi } from '../../core/utils.js';
 import * as T from '../taller/taller.service.js';
+import { indicadoresReparacion } from '../programas/programas.service.js';   // 2026-12-21: KPI días en taller
 
 const { ref, computed, onMounted, onBeforeUnmount } = Vue;
 const pad = (n) => String(n).padStart(2, '0');
@@ -36,6 +37,15 @@ export default {
     <div v-for="k in kpis" :key="k.t" class="rounded-2xl p-4" :style="{ background: k.bg, border: '1px solid ' + k.borde }">
       <p class="text-[12px] font-black uppercase tracking-wider opacity-80">{{ k.t }}</p>
       <p class="font-black leading-none mt-2" :style="{ fontSize: '46px', color: k.c }">{{ k.v }}</p>
+      <p class="text-xs opacity-70 mt-1">{{ k.s }}</p>
+    </div>
+  </div>
+
+  <!-- 2026-12-21: KPI del programa de reparación (días en taller, no programados, más demorado, reingresos, por nave) -->
+  <div v-if="kpis2.length" class="grid grid-cols-2 lg:grid-cols-5 gap-4 px-8 pb-5">
+    <div v-for="k in kpis2" :key="k.t" class="rounded-2xl p-4" :style="{ background: k.bg, border: '1px solid ' + k.borde }">
+      <p class="text-[12px] font-black uppercase tracking-wider opacity-80">{{ k.t }}</p>
+      <p class="font-black leading-none mt-2" :style="{ fontSize: k.chico ? '30px' : '46px', color: k.c }">{{ k.v }}</p>
       <p class="text-xs opacity-70 mt-1">{{ k.s }}</p>
     </div>
   </div>
@@ -113,6 +123,18 @@ export default {
       { t: 'Fallas abiertas', v: fallasAbiertas.value.length, s: 'esperando reparación', c: '#f87171', bg: '#2a1010', borde: '#5a1c1c' },
       { t: 'Flota disponible', v: disponibilidad.value + '%', s: dbEquipos.value.length + ' equipos en total', c: '#a78bfa', bg: '#1b1430', borde: '#35295c' }
     ]);
+    const indRep = computed(() => (T.programaTaller.value ? indicadoresReparacion(T.programaTaller.value, { dbReparaciones: T.dbReparaciones, ultimaNaveRep: T.ultimaNaveRep, repDeItem: T.repDeItem }) : null));
+    const kpis2 = computed(() => {
+      const i = indRep.value; if (!i) return [];
+      const m = i.general.mayor;
+      return [
+        { t: 'Días promedio en taller', v: i.general.promDias ?? '—', s: `prog. ${i.prog.promDias ?? '—'} · no prog. ${i.noProg.promDias ?? '—'}`, c: '#fb923c', bg: '#2a1a0c', borde: '#5a3414' },
+        { t: 'No programados', v: i.noProg.total, s: `${i.noProg.reparados} reparados · ${i.noProg.enTaller} en taller`, c: '#c084fc', bg: '#1f1030', borde: '#42205c' },
+        { t: 'Más demorado', v: m ? 'AFI ' + m.afi : '—', s: m ? `${m.dias} días${m.abierta ? ' · sigue adentro' : ''}` : '', c: '#f87171', bg: '#2a1010', borde: '#5a1c1c', chico: true },
+        { t: 'Reingresos', v: i.general.reingresos.length, s: i.general.reingresos.map(x => x.afi + '×' + x.n).join(' · ') || 'ninguno', c: '#2dd4bf', bg: '#0c2826', borde: '#14514b' },
+        { t: 'Promedio por nave', v: i.porNave.map(n => n.nave.replace('NAVE ', 'N') + ': ' + n.prom).join('  ') || '—', s: 'días por salida', c: '#e2e8f0', bg: '#141c24', borde: '#2a3644', chico: true }
+      ];
+    });
     const proximos = computed(() => T.resumenPrograma.value.PENDIENTE.slice(0, 6));
     const ultimos = computed(() => [...dbIntervenciones.value].sort((a, b) => String(normalizarFecha(b.fecha)).localeCompare(String(normalizarFecha(a.fecha))) || (b.id - a.id)).slice(0, 7));
     const refrescar = async () => {
@@ -123,6 +145,6 @@ export default {
     let tReloj = null, tDatos = null;
     onMounted(() => { refrescar(); tReloj = setInterval(() => { ahora.value = new Date(); }, 15000); tDatos = setInterval(refrescar, 60000); });
     onBeforeUnmount(() => { clearInterval(tReloj); clearInterval(tDatos); });
-    return { raiz, T, hora, fechaLarga, kpis, naves, proximos, ultimos, fallasAbiertas, programaNombre, actualizado, tipoDe, fechaCorta, normalizarFecha, pantallaCompleta, COLOR_NAVE };
+    return { raiz, T, hora, fechaLarga, kpis, kpis2, naves, proximos, ultimos, fallasAbiertas, programaNombre, actualizado, tipoDe, fechaCorta, normalizarFecha, pantallaCompleta, COLOR_NAVE };
   }
 };

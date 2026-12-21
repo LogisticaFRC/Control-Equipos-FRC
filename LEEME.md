@@ -1761,3 +1761,8 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 - En el perfil de vehículos: el primer campo se llama Patente y "AFI SIGEMA" pasa a llamarse AFI.
 - La tarjeta y el perfil del vehículo muestran ese AFI (en vez de "sin N°").
 - Se puede buscar por patente o por AFI en Inventario y Vehículos.
+
+## 2026-12-21 · KPI del programa de reparación
+- Nueva pestaña KPI en Programas Reparación: cumplimiento, programados / no programados, días promedio en taller, más demorados, reingresos, promedio por nave y detalle por equipo.
+- Panel TV taller: segunda fila de KPI (días promedio, no programados, más demorado, reingresos, promedio por nave).
+- Programas (tabla): los indicadores salen de la vista; los no programados pasan a un bloque de ancho completo arriba de las naves (ya no tapan la tabla).
