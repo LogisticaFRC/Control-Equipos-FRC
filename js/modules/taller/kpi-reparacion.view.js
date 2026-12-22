@@ -1,5 +1,5 @@
 // =====================================================================
-// PROGRAMAS REPARACIÓN · Pestaña KPI · 2026-12-21 (v2)
+// PROGRAMAS REPARACIÓN · Pestaña KPI · 2026-12-21 (v2 + Exportar KPI Excel → kpi-reparacion.excel.js)
 // PROGRAMADOS (azul) vs NO PROGRAMADOS (violeta): cantidad, % del total, realizados, en taller, días.
 // Trabajos realizados: tareas de las OT de taller (hechas / total, ejecutantes) y reportes del Historial
 // (causas, mecánicos, horas hombre, reparaciones terminadas) de los equipos del programa en su vigencia.
@@ -30,6 +30,7 @@ export default {
         <option v-for="p in T.programasReparacion.value" :key="p.id" :value="String(p.id)">{{ p.nombre_programa || p.mes || ('Programa ' + p.id) }}</option>
       </select>
       <button @click="recargar" class="px-3 py-2 rounded-lg bg-slate-900 text-white text-xs font-bold"><i class="fa-solid fa-rotate mr-1"></i>Actualizar</button>
+      <button @click="exportar" :disabled="!ind || exportando" class="px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold" title="Excel con el resumen KPI, gráficos, detalle por equipo, entradas, reportes y tareas"><i :class="['fa-solid mr-1', exportando ? 'fa-spinner fa-spin' : 'fa-file-excel']"></i>Exportar KPI (Excel)</button>
     </div>
 
     <div v-if="!ind" class="bg-white rounded-2xl border p-8 text-center text-slate-400 italic">Sin programa de reparación seleccionado.</div>
@@ -42,6 +43,17 @@ export default {
           <div><p class="text-[11px] font-black uppercase text-slate-500">En taller ahora</p><p class="text-4xl font-black text-amber-600">{{ ind.general.enTaller }}</p></div>
           <div><p class="text-[11px] font-black uppercase text-slate-500">Días promedio en taller</p><p class="text-4xl font-black text-slate-800">{{ ind.general.promDias ?? '—' }}</p></div>
           <div><p class="text-[11px] font-black uppercase text-slate-500">Más demorado</p><p class="text-2xl font-black text-rose-700">{{ ind.general.mayor ? 'AFI ' + ind.general.mayor.afi + ' · ' + ind.general.mayor.dias + ' d' : '—' }}</p></div>
+        </div>
+        <!-- 2026-12-21: PROGRAMADOS vs NO PROGRAMADOS sobre el total -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4">
+          <div v-for="b in reparto" :key="b.t" class="rounded-xl border p-3">
+            <p class="text-xs font-black text-slate-700 mb-2">{{ b.t }}: <span class="text-lg">{{ b.total }}</span> equipos</p>
+            <div class="flex h-8 rounded-lg overflow-hidden text-xs font-black text-white">
+              <div class="bg-blue-600 flex items-center justify-center whitespace-nowrap overflow-hidden" :style="{ width: pct(b.p, b.total) + '%' }">{{ b.p ? 'PROG ' + b.p + ' · ' + pct(b.p, b.total) + '%' : '' }}</div>
+              <div class="bg-violet-600 flex items-center justify-center whitespace-nowrap overflow-hidden" :style="{ width: pct(b.n, b.total) + '%' }">{{ b.n ? 'NO PROG ' + b.n + ' · ' + pct(b.n, b.total) + '%' : '' }}</div>
+            </div>
+            <p class="text-[11px] text-slate-500 mt-1"><b class="text-blue-700">{{ b.p }} programados ({{ pct(b.p, b.total) }}%)</b> · <b class="text-violet-700">{{ b.n }} no programados ({{ pct(b.n, b.total) }}%)</b> · {{ b.p ? r1(b.n / b.p) + ' no programado(s) por cada programado' : '' }}</p>
+          </div>
         </div>
         <p class="text-[11px] font-bold text-slate-500 mb-1">Composición de los {{ G.total }} equipos</p>
         <div class="flex h-7 rounded-lg overflow-hidden text-[11px] font-black text-white">
@@ -202,7 +214,15 @@ export default {
     });
     const filasVista = computed(() => (filtro.value === 'TODOS' ? filas.value : filas.value.filter(x => x.tipo === filtro.value)));
 
-    const G = computed(() => { const i = ind.value; return i ? { total: i.prog.total + i.noProg.total, reparados: i.prog.reparados + i.noProg.reparados } : { total: 0, reparados: 0 }; });
+    const G = computed(() => {
+      const i = ind.value; if (!i) return { total: 0, reparados: 0, entP: 0, entN: 0, entraron: 0 };
+      const entP = i.P.filter(x => x.e.n).length, entN = i.N.length;   // 2026-12-21: equipos que ENTRARON al taller en la vigencia
+      return { total: i.prog.total + i.noProg.total, reparados: i.prog.reparados + i.noProg.reparados, entP, entN, entraron: entP + entN };
+    });
+    const reparto = computed(() => (ind.value ? [
+      { t: 'Total equipos del programa', total: G.value.total, p: ind.value.prog.total, n: ind.value.noProg.total },
+      { t: 'Entraron al taller', total: G.value.entraron, p: G.value.entP, n: G.value.entN }
+    ] : []));
     const segmentos = computed(() => {
       const i = ind.value; if (!i) return [];
       return [
@@ -274,8 +294,19 @@ export default {
     });
     const demorados = computed(() => (ind.value ? [...ind.value.P.map(x => ({ ...x, prog: true })), ...ind.value.N.map(x => ({ ...x, prog: false }))].flatMap(x => x.e.entradas.map(en => ({ ...en, afi: x.afi, prog: x.prog }))).sort((a, b) => b.dias - a.dias).slice(0, 8) : []));
     const maxNave = computed(() => Math.max(1, ...(ind.value ? ind.value.porNave.map(n => n.prom) : [1])));
+    // 2026-12-21: Excel detallado del KPI (lo puede bajar cualquiera con acceso al módulo, igual que el Excel de Programas)
+    const exportando = ref(false);
+    const exportar = async () => {
+      if (!ind.value) return; exportando.value = true;
+      try {
+        const { exportarKpiReparacionExcel } = await import('./kpi-reparacion.excel.js');
+        await exportarKpiReparacionExcel({ prog: prog.value, ind: ind.value, G: G.value, filas: filas.value, T2: T2.value, trabajosKpi: trabajosKpi.value, tareasGrupo: tareasGrupo.value,
+          demorados: demorados.value, tipoDe, eqDe: (afi) => dbEquipos.value.find(e => mismoAfi(e.afi, afi)) || null, actividadHecha: T.actividadHecha });
+      } catch (e) { console.error(e); alert('No se pudo exportar: ' + (e.message || e)); }
+      finally { exportando.value = false; }
+    };
     const recargar = async () => { try { await T.recargarTaller(); } catch (_) { /* sigue con lo que hay */ } };
     onMounted(() => { if (T.programaTaller.value) progId.value = String(T.programaTaller.value.id); if (!T.dbReparaciones.value.length) recargar(); });
-    return { T, prog, progId, filtro, ind, G, segmentos, grupos, tareasGrupo, T2, trabajosKpi, demorados, maxNave, filasVista, tipoDe, fDia, pct, r1, normalizarFecha, recargar };
+    return { reparto, exportar, exportando, T, prog, progId, filtro, ind, G, segmentos, grupos, tareasGrupo, T2, trabajosKpi, demorados, maxNave, filasVista, tipoDe, fDia, pct, r1, normalizarFecha, recargar };
   }
 };

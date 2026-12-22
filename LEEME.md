@@ -1772,3 +1772,8 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 - Paneles separados PROGRAMADOS (azul) y NO PROGRAMADOS (violeta): entraron, % del total, realizados (% del grupo y del total), en taller, días promedio, tareas OT y reportes.
 - Trabajos realizados: tareas OT hechas, reportes del Historial, reparaciones terminadas, horas hombre, promedios por equipo, trabajos más hechos, mecánicos/ejecutantes y por tipo de equipo.
 - Detalle por equipo con filtro y columnas Tareas OT, Reportes, H. hombre y Trabajos.
+
+## 2026-12-21 · Exportar KPI reparación
+- Pestaña KPI: reparto Programados vs No programados sobre el total de equipos y sobre los que entraron al taller (cantidad, %, no programados por cada programado).
+- Botón "Exportar KPI (Excel)" (todos con acceso al módulo): Resumen KPI con tarjetas, gráficos y tablas; Detalle equipos; Entradas taller; Reportes; Tareas OT. Azul = programado, violeta = no programado.
+- core/excel.js: tonos azul y violeta para tarjetas KPI.

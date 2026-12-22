@@ -244,7 +244,8 @@ export const graficoPNG = async (cfg, ancho = 720, alto = 400) => {
 
 const TONO = {
   indigo: { f: COLOR.indigoClaro, t: COLOR.indigo }, verde: { f: COLOR.verde, t: COLOR.verdeTxt },
-  ambar: { f: COLOR.ambar, t: COLOR.ambarTxt }, rojo: { f: COLOR.rojo, t: COLOR.rojoTxt }, gris: { f: COLOR.gris, t: COLOR.oscuro }
+  ambar: { f: COLOR.ambar, t: COLOR.ambarTxt }, rojo: { f: COLOR.rojo, t: COLOR.rojoTxt }, gris: { f: COLOR.gris, t: COLOR.oscuro },
+  azul: { f: 'FFDBEAFE', t: 'FF1E40AF' }, violeta: { f: 'FFEDE9FE', t: 'FF5B21B6' }   // 2026-12-21: KPI reparación (programados / no programados)
 };
 
 export const hojaDashboard = async (wb, logo, { nombre = 'Inicio', titulo, subtitulo = '', kpis = [], graficos = [], tablas = [] }) => {
