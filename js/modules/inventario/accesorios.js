@@ -71,6 +71,14 @@ export const toggleSeccion = (k) => {
 export const cuentaEnGeneral = (e) => Boolean(cuentaSeccion.value[seccionDe(e)]);
 /** Filtro por sección dentro de una pestaña ('' = todas). */
 export const seccionFiltro = ref('');
+/** 2026-12-23: cambio rápido de estado desde la tarjeta (clic en el estado). Los accesorios enlazados lo siguen
+ *  (en la base lo hace sql/accesorio_sigue_equipo.sql; aquí se refleja en pantalla al tiro). */
+export const cambiarEstado = async (e, estado, sel) => {
+  if (!estado || estado === e.disponibilidad) return;
+  const ok = await guardarCampos(e, { disponibilidad: estado }, { disponibilidad: estado });
+  if (!ok) { if (sel) sel.value = e.disponibilidad; return; }
+  if (!esAccesorio(e)) dbEquipos.value = dbEquipos.value.map(a => (a.montadoEn && mismoAfi(a.montadoEn, e.afi) ? { ...a, disponibilidad: estado } : a));
+};
 /** Pasa un equipo / vehículo de arriendo a uso propio o al revés. */
 export const cambiarUso = async (e, uso) => {
   if (!confirm(`¿Pasar ${textoEq(e)} a ${uso === 'PROPIO' ? 'USO PROPIO' : 'ARRIENDO'}?`)) return;

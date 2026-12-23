@@ -80,7 +80,10 @@ export default /* html */ `
         <div class="relative h-36 bg-slate-900 overflow-hidden">
           <img v-if="v.eq.foto" :src="v.eq.foto" aria-hidden="true" class="absolute inset-0 w-full h-full object-cover blur-xl scale-125 opacity-60">
           <img :src="v.eq.foto || placeholderImg(v.patente)" :class="['relative w-full h-full', v.eq.foto ? 'object-contain' : 'object-cover opacity-90']" loading="lazy">
-          <span :class="['absolute top-2 right-2 px-2.5 py-1 rounded-md text-[10px] font-bold shadow-md', getBadgeClass(v.eq.disponibilidad)]">{{ getEstadoText(v.eq.disponibilidad) }}</span>
+          <!-- 2026-12-23: clic en el estado para cambiarlo al tiro -->
+          <label v-if="puedeEditar" :class="['absolute top-2 right-2 px-2.5 py-1 rounded-md text-[10px] font-bold shadow-md cursor-pointer hover:ring-2 hover:ring-white', getBadgeClass(v.eq.disponibilidad)]" title="Clic para cambiar el estado">{{ getEstadoText(v.eq.disponibilidad) }}<i class="fa-solid fa-caret-down ml-1"></i>
+            <select :value="v.eq.disponibilidad" @change="cambiarEstado(v.eq, $event.target.value, $event.target)" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer"><option value="Operativo">Trabajando / Operativo</option><option value="Disponible">Disponible</option><option value="En Traslado">En Traslado</option><option value="En Mantencion">En Reparación</option><option value="Fuera de Servicio">Fuera de Servicio</option><option value="Venta">En Venta</option></select></label>
+          <span v-else :class="['absolute top-2 right-2 px-2.5 py-1 rounded-md text-[10px] font-bold shadow-md', getBadgeClass(v.eq.disponibilidad)]">{{ getEstadoText(v.eq.disponibilidad) }}</span>
           <!-- Patente estilo placa -->
           <div class="absolute bottom-2 left-2 bg-white border-[3px] border-slate-900 rounded-md px-2.5 pt-0.5 pb-1 shadow-lg text-center leading-none">
             <span class="block text-[7px] font-bold tracking-[0.3em] text-slate-500">CHILE</span>

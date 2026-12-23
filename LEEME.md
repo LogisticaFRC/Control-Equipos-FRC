@@ -1800,3 +1800,6 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 
 ## 2026-12-23 · Fotos completas en las tarjetas
 - Inventario y Vehículos: la foto se ve entera (sin recortar) sobre un fondo difuminado de la misma foto.
+
+## 2026-12-23 · Cambio rápido de estado
+- Inventario y Vehículos: clic en el estado de la tarjeta (Disponible, Operativo…) para cambiarlo al tiro. Los accesorios enlazados lo siguen.

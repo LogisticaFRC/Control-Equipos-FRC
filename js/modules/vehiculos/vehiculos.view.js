@@ -9,7 +9,7 @@ import { getBadgeClass, getEstadoText, uploadFotoEquipo, empresaDe } from '../in
 import * as S from './vehiculos.service.js';
 import EstandarEquipo from '../estandarizacion/estandar-perfil.view.js';   // pestaña Check list (2026-11-25)
 import EstandarBoton from '../estandarizacion/estandar-form.view.js';
-import { InventarioPestanas, EnlaceAccesorios, ConteoSecciones, usoDe, cambiarUso } from '../inventario/accesorios.js';   // pestañas del Inventario + accesorios enlazados (2026-12-17)
+import { InventarioPestanas, EnlaceAccesorios, ConteoSecciones, usoDe, cambiarUso, cambiarEstado } from '../inventario/accesorios.js';   // pestañas del Inventario + accesorios enlazados (2026-12-17)
 
 const { onMounted, ref, computed } = Vue;
 
@@ -26,7 +26,7 @@ export default {
     const bitacoraPerfil = computed(() => S.vehPerfil.value ? S.bitacoraKm(S.vehPerfil.value) : []);
     return {
       ...comunes(), ...S, verAvisos, hoy, diasHasta, bitacoraPerfil,
-      getBadgeClass, getEstadoText, uploadFotoEquipo, empresaDe, usoDe, cambiarUso
+      getBadgeClass, getEstadoText, uploadFotoEquipo, empresaDe, usoDe, cambiarUso, cambiarEstado
     };
   }
 };

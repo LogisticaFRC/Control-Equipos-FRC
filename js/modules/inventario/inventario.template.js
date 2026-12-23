@@ -88,7 +88,10 @@ export default /* html */ `
           <!-- 2026-12-23: la foto se ve COMPLETA (sin recortar) sobre un fondo difuminado de la misma foto -->
           <img v-if="e.foto" :src="e.foto" aria-hidden="true" class="absolute inset-0 w-full h-full object-cover blur-xl scale-125 opacity-60">
           <img :src="e.foto || placeholderImg(e.afi)" :class="['relative w-full h-full', e.foto ? 'object-contain' : 'object-cover']" loading="lazy">
-          <span :class="['absolute top-2 right-2 px-2.5 py-1 rounded-md text-[10px] font-bold shadow-md', getBadgeClass(e.disponibilidad)]">{{ getEstadoText(e.disponibilidad) }}</span>
+          <!-- 2026-12-23: clic en el estado para cambiarlo al tiro -->
+          <label v-if="puedeEditar" :class="['absolute top-2 right-2 px-2.5 py-1 rounded-md text-[10px] font-bold shadow-md cursor-pointer hover:ring-2 hover:ring-white', getBadgeClass(e.disponibilidad)]" title="Clic para cambiar el estado">{{ getEstadoText(e.disponibilidad) }}<i class="fa-solid fa-caret-down ml-1"></i>
+            <select :value="e.disponibilidad" @change="AC.cambiarEstado(e, $event.target.value, $event.target)" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer"><option value="Operativo">Trabajando / Operativo</option><option value="Disponible">Disponible</option><option value="En Traslado">En Traslado</option><option value="En Mantencion">En Reparación</option><option value="Fuera de Servicio">Fuera de Servicio</option><option value="Venta">En Venta</option></select></label>
+          <span v-else :class="['absolute top-2 right-2 px-2.5 py-1 rounded-md text-[10px] font-bold shadow-md', getBadgeClass(e.disponibilidad)]">{{ getEstadoText(e.disponibilidad) }}</span>
           <label v-if="puedeEditar" class="absolute bottom-2 right-2 bg-slate-900/80 hover:bg-slate-900 text-white p-1.5 rounded-lg text-xs cursor-pointer shadow flex items-center gap-1">
             <i class="fa-solid fa-camera"></i> <span>Subir Foto</span>
             <input type="file" @change="uploadFotoEquipo($event, e)" accept="image/*" class="hidden">
