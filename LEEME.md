@@ -1797,3 +1797,6 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 - Inventario General: mini dashboard con total contado y tabla por tipo (arriendo, uso propio, accesorio, disponibles, operativos, en reparación).
 - PDF disponibles: no incluye equipos de uso propio. Agregar equipo: campo Uso.
 - SQL: sql/inventario_uso.sql.
+
+## 2026-12-23 · Fotos completas en las tarjetas
+- Inventario y Vehículos: la foto se ve entera (sin recortar) sobre un fondo difuminado de la misma foto.

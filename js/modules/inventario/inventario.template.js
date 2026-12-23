@@ -84,8 +84,10 @@ export default /* html */ `
   <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
     <div v-for="e in filteredEquipos" :key="e.id" class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col justify-between">
       <div>
-        <div class="relative h-44 bg-slate-900 group">
-          <img :src="e.foto || placeholderImg(e.afi)" class="w-full h-full object-cover">
+        <div class="relative h-44 bg-slate-900 group overflow-hidden">
+          <!-- 2026-12-23: la foto se ve COMPLETA (sin recortar) sobre un fondo difuminado de la misma foto -->
+          <img v-if="e.foto" :src="e.foto" aria-hidden="true" class="absolute inset-0 w-full h-full object-cover blur-xl scale-125 opacity-60">
+          <img :src="e.foto || placeholderImg(e.afi)" :class="['relative w-full h-full', e.foto ? 'object-contain' : 'object-cover']" loading="lazy">
           <span :class="['absolute top-2 right-2 px-2.5 py-1 rounded-md text-[10px] font-bold shadow-md', getBadgeClass(e.disponibilidad)]">{{ getEstadoText(e.disponibilidad) }}</span>
           <label v-if="puedeEditar" class="absolute bottom-2 right-2 bg-slate-900/80 hover:bg-slate-900 text-white p-1.5 rounded-lg text-xs cursor-pointer shadow flex items-center gap-1">
             <i class="fa-solid fa-camera"></i> <span>Subir Foto</span>

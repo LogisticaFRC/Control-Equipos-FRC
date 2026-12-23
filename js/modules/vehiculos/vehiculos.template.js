@@ -77,8 +77,9 @@ export default /* html */ `
   <div v-else class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
     <div v-for="v in listaVehiculos" :key="v.patente" :class="['bg-white rounded-xl border shadow-sm overflow-hidden flex flex-col justify-between', nivelBorde(v.nivel)]">
       <div>
-        <div class="relative h-36 bg-slate-900">
-          <img :src="v.eq.foto || placeholderImg(v.patente)" class="w-full h-full object-cover opacity-90">
+        <div class="relative h-36 bg-slate-900 overflow-hidden">
+          <img v-if="v.eq.foto" :src="v.eq.foto" aria-hidden="true" class="absolute inset-0 w-full h-full object-cover blur-xl scale-125 opacity-60">
+          <img :src="v.eq.foto || placeholderImg(v.patente)" :class="['relative w-full h-full', v.eq.foto ? 'object-contain' : 'object-cover opacity-90']" loading="lazy">
           <span :class="['absolute top-2 right-2 px-2.5 py-1 rounded-md text-[10px] font-bold shadow-md', getBadgeClass(v.eq.disponibilidad)]">{{ getEstadoText(v.eq.disponibilidad) }}</span>
           <!-- Patente estilo placa -->
           <div class="absolute bottom-2 left-2 bg-white border-[3px] border-slate-900 rounded-md px-2.5 pt-0.5 pb-1 shadow-lg text-center leading-none">
