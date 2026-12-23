@@ -1,9 +1,10 @@
 // =====================================================================
 // INVENTARIO · ACCESORIOS y pestañas del Inventario (2026-12-17)
 // Inventario = un solo módulo con 4 pestañas: General (todo) · Equipos · Vehículos · Accesorios.
-// ACCESORIO = rampla, cama baja, pluma de camión pluma, semirremolque, carro… (por el tipo) o marcado a mano
-// (BD_INVENTARIO.categoria = 'ACCESORIO' / 'EQUIPO'). Cada accesorio puede ENLAZARSE al camión donde está
-// montado (BD_INVENTARIO.montado_en = AFI / patente del camión): sale en la tarjeta de los dos.
+// ACCESORIO = rampla, cama baja, pluma de camión pluma, semirremolque, carro, tablero de transferencia, estanque,
+// transformador, balde, martillo hidráulico, bomba peristáltica… (por el tipo) o marcado a mano
+// (BD_INVENTARIO.categoria = 'ACCESORIO' / 'EQUIPO'). Cada accesorio puede ENLAZARSE al equipo donde está
+// montado o conectado (BD_INVENTARIO.montado_en = AFI / patente): camión, generador, excavadora… sale en la tarjeta de los dos.
 // Requiere sql/inventario_accesorios.sql.
 // =====================================================================
 import { supabaseClient, sb, errMsg } from '../../core/supabase.js';
@@ -15,7 +16,32 @@ const { ref, computed } = Vue;
 const up = (s) => String(s || '').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 const SQL = 'Falta ejecutar sql/inventario_accesorios.sql en Supabase (columnas categoria y montado_en del inventario).';
 
-const RE_ACC = /RAMPLA|CAMA ?BAJA|SEMI ?-?RREMOLQUE|REMOLQUE|PLUMA|CARRO|ACCESORIO|BRAZO ARTICULADO|GRUA HIDRAULICA/;
+const RE_ACC = /RAMPLA|CAMA ?BAJA|SEMI ?-?RREMOLQUE|REMOLQUE|PLUMA|CARRO|ACCESORIO|BRAZO ARTICULADO|GRUA HIDRAULICA|TABLERO|ESTANQUE|TRANSFORMADOR|BALDE|MARTILLO|PERISTALTICA/;
+
+// ---------- 2026-12-23: TIPOS DE ACCESORIO (lista del "Agregar" y ficha técnica de cada uno) ----------
+// clase = qué ficha técnica usa · frec = mantención por defecto (meses) · enlaza = a qué equipos se suele conectar
+const RE_CAMION = /CAMION|TRACTO/, RE_GEN = /GENERADOR|GRUPO ?ELECTROGENO|TORRE|COMPRESOR/, RE_MAQ = /EXCAVADORA|RETRO|MINI ?CARGADOR|CARGADOR|BOBCAT|MANIPULADOR|TELESCOPIC/;
+export const TIPOS_ACC = [
+  { k: 'RAMPLA', l: 'Rampla', clase: 'REMOLQUE', frec: 6, enlaza: RE_CAMION, a: 'camión' },
+  { k: 'CAMA BAJA', l: 'Cama baja', clase: 'REMOLQUE', frec: 6, enlaza: RE_CAMION, a: 'camión' },
+  { k: 'PLUMA', l: 'Pluma (grúa de camión pluma)', clase: 'PLUMA', frec: 6, enlaza: RE_CAMION, a: 'camión' },
+  { k: 'TABLERO TRANSFERENCIA', l: 'Tablero de transferencia', clase: 'TABLERO', frec: 6, enlaza: RE_GEN, a: 'generador' },
+  { k: 'ESTANQUE', l: 'Estanque (combustible / agua)', clase: 'ESTANQUE', frec: 12, enlaza: RE_GEN, a: 'equipo' },
+  { k: 'TRANSFORMADOR', l: 'Transformador', clase: 'TRANSFORMADOR', frec: 12, enlaza: RE_GEN, a: 'generador' },
+  { k: 'BALDE', l: 'Balde (excavadora / minicargador)', clase: 'BALDE', frec: 6, enlaza: RE_MAQ, a: 'máquina' },
+  { k: 'MARTILLO HIDRAULICO', l: 'Martillo hidráulico', clase: 'MARTILLO', frec: 3, enlaza: RE_MAQ, a: 'máquina' },
+  { k: 'BOMBA PERISTALTICA', l: 'Bomba peristáltica', clase: 'BOMBA', frec: 3, enlaza: RE_GEN, a: 'equipo' },
+  { k: 'OTRO', l: 'Otro accesorio (escribir)', clase: 'OTRO', frec: 6, enlaza: null, a: 'equipo' }
+];
+/** Clase de ficha técnica según el tipo escrito. */
+export const claseAccesorio = (e) => {
+  const t = up(e && e.tipo);
+  return /PLUMA|GRUA|BRAZO/.test(t) ? 'PLUMA' : /RAMPLA|CAMA ?BAJA|REMOLQUE|CARRO/.test(t) ? 'REMOLQUE'
+    : /TABLERO/.test(t) ? 'TABLERO' : /ESTANQUE/.test(t) ? 'ESTANQUE' : /TRANSFORMADOR/.test(t) ? 'TRANSFORMADOR'
+    : /BALDE/.test(t) ? 'BALDE' : /MARTILLO/.test(t) ? 'MARTILLO' : /PERISTALTICA|BOMBA/.test(t) ? 'BOMBA' : 'OTRO';
+};
+/** Definición del tipo (por la clase) → frecuencia por defecto, a qué se enlaza. */
+export const tipoAccDe = (e) => { const c = claseAccesorio(e); return TIPOS_ACC.find(x => x.clase === c) || TIPOS_ACC[TIPOS_ACC.length - 1]; };
 /** ¿Es accesorio? Manda lo marcado a mano; si no, el tipo (un CAMIÓN pluma NO es accesorio: su pluma sí). */
 export const esAccesorio = (e) => {
   if (!e) return false;
@@ -54,6 +80,15 @@ export const enVistaInv = (e) => (vistaInv.value === 'GENERAL' ? true
 export const camionDe = (acc) => (acc && acc.montadoEn ? dbEquipos.value.find(e => mismoAfi(e.afi, acc.montadoEn)) || { afi: acc.montadoEn, tipo: '', noExiste: true } : null);
 export const accesoriosDe = (eq) => (eq && eq.afi ? dbEquipos.value.filter(a => a.montadoEn && mismoAfi(a.montadoEn, eq.afi)) : []);
 export const camionesDisponibles = computed(() => dbEquipos.value.filter(esCamion).sort((a, b) => String(a.afi).localeCompare(String(b.afi), undefined, { numeric: true })));
+/** 2026-12-23: equipos a los que se puede enlazar un accesorio → { sugeridos (según su tipo), otros }. */
+export const equiposParaEnlace = (accOClase) => {
+  const def = typeof accOClase === 'string' ? (TIPOS_ACC.find(x => x.clase === accOClase || x.k === accOClase) || TIPOS_ACC[TIPOS_ACC.length - 1]) : tipoAccDe(accOClase);
+  const yo = typeof accOClase === 'object' && accOClase ? accOClase.afi : null;
+  const l = dbEquipos.value.filter(e => !esAccesorio(e) && !esEquipoOtros(e) && !(yo && mismoAfi(e.afi, yo)))
+    .sort((a, b) => String(a.afi).localeCompare(String(b.afi), undefined, { numeric: true }));
+  const sug = (e) => (def.enlaza ? def.enlaza.test(up(e.tipo)) || (def.clase === 'REMOLQUE' || def.clase === 'PLUMA' ? esCamion(e) : false) : false);
+  return { def, sugeridos: l.filter(sug), otros: l.filter(e => !sug(e)) };
+};
 export const textoEq = (e) => (e ? `${e.afi}${e.tipo ? ' · ' + e.tipo : ''}${e.marca ? ' ' + e.marca : ''}${e.modelo ? ' ' + e.modelo : ''}` : '');
 
 const guardarCampos = async (e, cambios, localKeys) => {
@@ -65,12 +100,12 @@ const guardarCampos = async (e, cambios, localKeys) => {
     return true;
   } catch (err) { alert(/categoria|montado_en|column|schema cache/i.test(errMsg(err)) ? SQL : 'No se pudo guardar: ' + errMsg(err)); return false; }
 };
-/** Enlaza (o desenlaza con '') un accesorio a un camión. */
+/** Enlaza (o desenlaza con '') un accesorio a un equipo (camión, generador, excavadora…). */
 export const enlazarAccesorio = async (acc, afiCamion) => {
   const v = String(afiCamion || '').trim().toUpperCase();
   if (v && mismoAfi(v, acc.afi)) return alert('Un accesorio no se puede enlazar a sí mismo.');
   const cam = v ? dbEquipos.value.find(e => mismoAfi(e.afi, v)) : null;
-  if (v && !confirm(`¿Enlazar ${textoEq(acc)} al camión ${cam ? textoEq(cam) : v}?`)) return;
+  if (v && !confirm(`¿Enlazar ${textoEq(acc)} a ${cam ? textoEq(cam) : v}?`)) return;
   if (!v && !confirm(`¿Desenlazar ${textoEq(acc)} de ${acc.montadoEn}?`)) return;
   await guardarCampos(acc, { montado_en: v || null }, { montadoEn: v });
 };
@@ -98,7 +133,8 @@ export const mantencionesAcc = (e) => dbIntervenciones.value
   .filter(i => mismoAfi(i.afi, e.afi) && RE_MANT.test(up(i.causa + ' ' + i.tipoMant)) && normalizarFecha(i.fecha))
   .sort((a, b) => String(normalizarFecha(b.fecha)).localeCompare(String(normalizarFecha(a.fecha))));
 export const mantAccesorio = (e) => {
-  const frec = Number((e && e.ficha && e.ficha.frec_meses) || FREC_MESES_DEFECTO) || FREC_MESES_DEFECTO;
+  const def0 = tipoAccDe(e).frec || FREC_MESES_DEFECTO;   // 2026-12-23: por defecto según el tipo (martillo 3, estanque 12…)
+  const frec = Number((e && e.ficha && e.ficha.frec_meses) || def0) || def0;
   const ult = mantencionesAcc(e)[0] || null;
   const ultima = ult ? normalizarFecha(ult.fecha) : '';
   const proxima = ultima ? sumarMeses(ultima, frec) : '';
@@ -154,7 +190,7 @@ export const InventarioPestanas = {
     return { PESTANAS_INV, conteosInv, irPestanaInv, activa };
   }
 };
-/** <enlace-accesorios :e="equipo" :editar="bool">: en la tarjeta de un accesorio (camión donde está) o de un camión (sus accesorios). */
+/** <enlace-accesorios :e="equipo" :editar="bool">: en la tarjeta de un accesorio (equipo donde está) o de un equipo (sus accesorios). */
 export const EnlaceAccesorios = {
   name: 'EnlaceAccesorios',
   props: { e: { type: Object, required: true }, editar: { type: Boolean, default: false } },
@@ -162,16 +198,17 @@ export const EnlaceAccesorios = {
   template: /* html */ `
 <div v-if="acc || hijos.length" class="rounded-lg border border-indigo-200 bg-indigo-50 p-2 text-[11px] space-y-1" data-enlace-acc>
   <template v-if="acc">
-    <div class="font-bold text-indigo-900"><i class="fa-solid fa-link mr-1"></i>Montado en:</div>
+    <div class="font-bold text-indigo-900"><i class="fa-solid fa-link mr-1"></i>{{ etiqueta }}:</div>
     <div v-if="cam" class="flex items-center gap-1.5">
       <button @click.stop="$emit('abrir', cam)" class="font-mono font-black text-indigo-800 bg-white border border-indigo-200 rounded px-1.5 hover:underline">{{ cam.afi }}</button>
       <span class="text-slate-600 truncate">{{ cam.tipo }} {{ cam.marca }} {{ cam.modelo }}</span>
       <button v-if="editar" @click.stop="enlazarAccesorio(e, '')" class="ml-auto text-rose-600 font-bold" title="Desenlazar"><i class="fa-solid fa-link-slash"></i></button>
     </div>
-    <span v-else class="text-slate-400 italic">Sin camión</span>
+    <span v-else class="text-slate-400 italic">Sin equipo</span>
     <select v-if="editar" @change="enlazarAccesorio(e, $event.target.value); $event.target.value = ''" class="w-full p-1.5 border rounded bg-white">
-      <option value="">{{ cam ? 'Cambiar de camión…' : 'Enlazar a un camión…' }}</option>
-      <option v-for="c in camionesDisponibles" :key="c.id" :value="c.afi">{{ textoEq(c) }}</option>
+      <option value="">{{ cam ? 'Cambiar de ' + opc.def.a + '…' : 'Enlazar a un ' + opc.def.a + '…' }}</option>
+      <optgroup v-if="opc.sugeridos.length" :label="'Sugeridos (' + opc.def.a + ')'"><option v-for="c in opc.sugeridos" :key="c.id" :value="c.afi">{{ textoEq(c) }}</option></optgroup>
+      <optgroup label="Otros equipos"><option v-for="c in opc.otros" :key="c.id" :value="c.afi">{{ textoEq(c) }}</option></optgroup>
     </select>
   </template>
   <template v-if="hijos.length">
@@ -181,8 +218,9 @@ export const EnlaceAccesorios = {
 </div>
 <div v-else-if="editar && acc0" class="rounded-lg border border-dashed border-indigo-300 p-2 text-[11px]">
   <select @change="enlazarAccesorio(e, $event.target.value); $event.target.value = ''" class="w-full p-1.5 border rounded bg-white">
-    <option value="">Enlazar a un camión…</option>
-    <option v-for="c in camionesDisponibles" :key="c.id" :value="c.afi">{{ textoEq(c) }}</option>
+    <option value="">{{ 'Enlazar a un ' + opc.def.a + '…' }}</option>
+    <optgroup v-if="opc.sugeridos.length" :label="'Sugeridos (' + opc.def.a + ')'"><option v-for="c in opc.sugeridos" :key="c.id" :value="c.afi">{{ textoEq(c) }}</option></optgroup>
+    <optgroup label="Otros equipos"><option v-for="c in opc.otros" :key="c.id" :value="c.afi">{{ textoEq(c) }}</option></optgroup>
   </select>
 </div>`,
   setup(props) {
@@ -190,6 +228,8 @@ export const EnlaceAccesorios = {
     const acc = computed(() => acc0.value && props.e.montadoEn);
     const cam = computed(() => camionDe(props.e));
     const hijos = computed(() => accesoriosDe(props.e));
-    return { acc0, acc, cam, hijos, camionesDisponibles, enlazarAccesorio, textoEq };
+    const opc = computed(() => (acc0.value ? equiposParaEnlace(props.e) : { def: TIPOS_ACC[0], sugeridos: [], otros: [] }));
+    const etiqueta = computed(() => (opc.value.def.a === 'camión' ? 'Montado en' : 'Enlazado a'));
+    return { acc0, acc, cam, hijos, opc, etiqueta, enlazarAccesorio, textoEq };
   }
 };

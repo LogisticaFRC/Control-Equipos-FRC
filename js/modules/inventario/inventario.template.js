@@ -8,7 +8,7 @@ export default /* html */ `
       <div class="flex items-center gap-2">
         <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2"><i class="fa-solid fa-filter text-amber-500"></i> Filtros · Inventario {{ { GENERAL: 'General', EQUIPOS: 'Equipos', ACCESORIOS: 'Accesorios' }[vistaInv] }}</h2>
         <button v-if="puedeEditar" @click="abrirModalCrearEquipo" class="bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-extrabold px-3 py-1.5 rounded-lg transition shadow flex items-center gap-1.5 ml-3">
-          <i class="fa-solid fa-plus-circle"></i> + Agregar Equipo
+          <i class="fa-solid fa-plus-circle"></i> {{ vistaInv === 'ACCESORIOS' ? '+ Agregar Accesorio' : '+ Agregar Equipo' }}
         </button>
       </div>
       <div class="flex flex-wrap items-center gap-2">

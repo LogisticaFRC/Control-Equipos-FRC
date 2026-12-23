@@ -5,13 +5,16 @@
 //    hidráulico, tabla de carga radio → kg, giro, presión, caudal, estabilizadores…) — lo que se pide para
 //    planificar un izaje y para certificar.
 //  · RAMPLA / CAMA BAJA: capacidad de carga, tara, PBV, ejes, plataforma, suspensión, neumáticos.
+//  · 2026-12-23: TABLERO DE TRANSFERENCIA, ESTANQUE, TRANSFORMADOR, BALDE, MARTILLO HIDRÁULICO y BOMBA PERISTÁLTICA,
+//    cada uno con los datos de placa / catálogo que importan para arrendarlo, conectarlo y mantenerlo.
 //  · Todos: certificación / inspección (organismo, N°, fecha y vencimiento, normalmente anual).
 // Requiere sql/inventario_accesorios_ficha.sql.
 // =====================================================================
 import { supabaseClient, sb, errMsg } from '../../core/supabase.js';
 import { dbEquipos, puedeEditar } from '../../core/store.js';
 import { TABLA_INVENTARIO } from './inventario.mapper.js';
-import { EnlaceAccesorios, MantAccesorio, mantencionesAcc, FREC_MESES_DEFECTO } from './accesorios.js';
+import { EnlaceAccesorios, MantAccesorio, mantencionesAcc, mantAccesorio, claseAccesorio } from './accesorios.js';
+export { claseAccesorio };
 import { abrirFormularioNuevaMantencion, formMant } from '../historial/historial.service.js';
 
 const { ref, computed, watch } = Vue;
@@ -29,12 +32,60 @@ const CAMPOS = {
     { t: 'Capacidad', c: [['cap_carga_kg', 'Capacidad de carga (kg)'], ['tara_kg', 'Tara / peso propio (kg)'], ['pbv_kg', 'Peso bruto vehicular (kg)'], ['carga_eje', 'Carga por eje (kg)']] },
     { t: 'Dimensiones y estructura', c: [['largo', 'Largo plataforma (m)'], ['ancho', 'Ancho plataforma (m)'], ['alto_piso', 'Altura del piso (m)'], ['ejes', 'N° de ejes'], ['suspension', 'Suspensión (neumática / mecánica)'], ['neumaticos', 'Neumáticos (medida)'], ['rampas', 'Rampas de carga (tipo)'], ['quinta_rueda', 'King pin / enganche']] }
   ],
+  TABLERO: [
+    { t: 'Identificación', c: [['fabricante', 'Fabricante'], ['modelo_acc', 'Modelo'], ['serie', 'N° de serie'], ['anio_fab', 'Año de fabricación']] },
+    { t: 'Datos eléctricos', c: [['tipo_transf', 'Transferencia (automática ATS / manual)'], ['corriente_a', 'Corriente nominal (A)'], ['tension_v', 'Tensión nominal (V)'], ['fases', 'Fases (ej. 3F + N)'], ['frecuencia', 'Frecuencia (Hz)'], ['polos', 'N° de polos (3P / 4P)'], ['potencia_kva', 'Potencia equivalente (kVA)'], ['icc_ka', 'Capacidad de ruptura (kA)']] },
+    { t: 'Conmutación y control', c: [['conmutacion', 'Conmutación (contactores / interruptores motorizados / conmutador)'], ['controlador', 'Controlador (ej. DSE, ComAp)'], ['tiempo_transf', 'Tiempo de transferencia (s)'], ['arranque', 'Señal de arranque remoto al generador'], ['protecciones', 'Protecciones / interruptores']] },
+    { t: 'Gabinete y conexión', c: [['ip', 'Grado de protección (IP)'], ['montaje', 'Montaje (muro / piso / móvil)'], ['conexion', 'Conexión (barras / terminales / Camlock)'], ['seccion_cable', 'Sección de cable recomendada (mm²)'], ['dimensiones', 'Dimensiones (alto × ancho × fondo)'], ['peso', 'Peso (kg)']] }
+  ],
+  ESTANQUE: [
+    { t: 'Identificación', c: [['fabricante', 'Fabricante'], ['modelo_acc', 'Modelo'], ['serie', 'N° de serie'], ['anio_fab', 'Año de fabricación']] },
+    { t: 'Capacidad', c: [['capacidad_l', 'Capacidad nominal (L)'], ['capacidad_util_l', 'Capacidad útil (L)'], ['producto', 'Producto (diésel / agua / aceite)'], ['material', 'Material (acero / polietileno)'], ['pared', 'Pared (simple / doble)'], ['contencion', 'Contención de derrames (bandeja / % del volumen)']] },
+    { t: 'Dimensiones y traslado', c: [['largo', 'Largo (m)'], ['ancho', 'Ancho (m)'], ['alto', 'Alto (m)'], ['peso_vacio', 'Peso vacío (kg)'], ['peso_lleno', 'Peso lleno (kg)'], ['traslado', 'Traslado (bolsillos de horquilla / orejas de izaje / skid)']] },
+    { t: 'Equipamiento', c: [['bomba', 'Bomba / dispensador (manual / 12 V / 24 V / 220 V)'], ['caudal_bomba', 'Caudal de la bomba (L/min)'], ['medidor', 'Medidor de flujo'], ['nivel', 'Indicador de nivel'], ['filtro', 'Filtro'], ['manguera', 'Manguera y pistola (largo)'], ['venteo', 'Venteo / respiradero'], ['candado', 'Cierre con candado']] }
+  ],
+  TRANSFORMADOR: [
+    { t: 'Identificación', c: [['fabricante', 'Fabricante'], ['modelo_acc', 'Modelo'], ['serie', 'N° de serie'], ['anio_fab', 'Año de fabricación']] },
+    { t: 'Datos eléctricos', c: [['potencia_kva', 'Potencia (kVA)'], ['tension_prim', 'Tensión primaria (V)'], ['tension_sec', 'Tensión secundaria (V)'], ['corriente_prim', 'Corriente primaria (A)'], ['corriente_sec', 'Corriente secundaria (A)'], ['fases', 'Fases'], ['frecuencia', 'Frecuencia (Hz)'], ['grupo_conexion', 'Grupo de conexión (ej. Dyn11)'], ['impedancia', 'Impedancia de cortocircuito (%)'], ['taps', 'Derivaciones / taps (ej. ±2 × 2,5 %)']] },
+    { t: 'Construcción', c: [['tipo_trafo', 'Tipo (seco / en aceite)'], ['refrigeracion', 'Refrigeración (ONAN / AN / AF)'], ['aceite_l', 'Volumen de aceite (L)'], ['peso', 'Peso total (kg)'], ['dimensiones', 'Dimensiones'], ['ip', 'Grado de protección (IP)'], ['montaje', 'Montaje (skid / patio / poste / móvil)'], ['norma', 'Norma (ej. IEC 60076)']] }
+  ],
+  BALDE: [
+    { t: 'Identificación', c: [['fabricante', 'Fabricante'], ['modelo_acc', 'Modelo'], ['serie', 'N° de serie'], ['anio_fab', 'Año de fabricación']] },
+    { t: 'Balde', c: [['tipo_balde', 'Tipo (uso general / roca / zanjero / limpieza / 4 en 1)'], ['capacidad_m3', 'Capacidad colmada SAE (m³)'], ['ancho_mm', 'Ancho de corte (mm)'], ['peso', 'Peso (kg)'], ['dientes', 'N° de dientes / sistema de dientes'], ['cuchilla', 'Cuchilla (atornillada / soldada / sin cuchilla)']] },
+    { t: 'Acople a la máquina', c: [['maquina', 'Máquina compatible (marca / modelo)'], ['clase_maquina', 'Clase de máquina (t)'], ['acople', 'Acople (pasadores / acople rápido / skid steer)'], ['pasador_mm', 'Diámetro de pasador (mm)'], ['dist_pasadores', 'Distancia entre pasadores (mm)'], ['ancho_orejas', 'Ancho entre orejas (mm)']] }
+  ],
+  MARTILLO: [
+    { t: 'Identificación', c: [['fabricante', 'Fabricante'], ['modelo_acc', 'Modelo'], ['serie', 'N° de serie'], ['anio_fab', 'Año de fabricación']] },
+    { t: 'Desempeño', c: [['clase_portador', 'Máquina portadora (t)'], ['peso_operativo', 'Peso operativo (kg)'], ['energia_j', 'Energía de impacto (J)'], ['frecuencia_bpm', 'Frecuencia de golpes (golpes/min)'], ['diam_herr', 'Diámetro de la herramienta (mm)'], ['largo_herr', 'Largo útil de la herramienta (mm)'], ['tipo_herr', 'Herramienta (cincel / puntero / cónica / plana)']] },
+    { t: 'Hidráulica y montaje', c: [['caudal', 'Caudal de aceite (L/min)'], ['presion_trabajo', 'Presión de trabajo (bar)'], ['presion_alivio', 'Presión de alivio (bar)'], ['contrapresion', 'Contrapresión máx. (bar)'], ['mangueras', 'Mangueras (diámetro)'], ['carcasa', 'Carcasa (lateral / top / silenciada)'], ['engrase', 'Engrase (automático / manual)'], ['placa_montaje', 'Placa / acople de montaje']] }
+  ],
+  BOMBA: [
+    { t: 'Identificación', c: [['fabricante', 'Fabricante'], ['modelo_acc', 'Modelo'], ['serie', 'N° de serie'], ['anio_fab', 'Año de fabricación']] },
+    { t: 'Desempeño', c: [['caudal_max', 'Caudal máximo (m³/h o L/h)'], ['presion_max', 'Presión máxima (bar)'], ['rpm_max', 'Velocidad máx. del rotor (rpm)'], ['fluido', 'Fluido que bombea'], ['solidos', 'Sólidos máximos (mm / %)'], ['succion', 'Altura de succión (m)']] },
+    { t: 'Manguera (elemento de desgaste)', c: [['diam_manguera', 'Diámetro interno de la manguera (mm)'], ['material_manguera', 'Material (NR / NBR / EPDM / Hypalon)'], ['lubricante', 'Lubricante de la carcasa (glicerina / silicona)'], ['lubricante_l', 'Cantidad de lubricante (L)'], ['cambio_manguera', 'Cambio de manguera (cada cuántas horas o fecha)']] },
+    { t: 'Accionamiento y conexión', c: [['motor_kw', 'Motor (kW)'], ['tension_v', 'Tensión (V)'], ['fases', 'Fases'], ['reductor', 'Reductor'], ['variador', 'Variador de frecuencia'], ['conexion', 'Conexión (brida / Camlock / hilo · tamaño)'], ['montaje', 'Montaje (skid / carro)'], ['peso', 'Peso (kg)']] }
+  ],
   OTRO: [
     { t: 'Identificación', c: [['fabricante', 'Fabricante'], ['modelo_acc', 'Modelo'], ['serie', 'N° de serie'], ['anio_fab', 'Año de fabricación']] },
     { t: 'Datos técnicos', c: [['capacidad', 'Capacidad'], ['peso', 'Peso propio (kg)'], ['dimensiones', 'Dimensiones'], ['otros', 'Otros datos']] }
   ]
 };
-export const claseAccesorio = (e) => { const t = up(e && e.tipo); return /PLUMA|GRUA|BRAZO/.test(t) ? 'PLUMA' : /RAMPLA|CAMA ?BAJA|REMOLQUE|CARRO/.test(t) ? 'REMOLQUE' : 'OTRO'; };
+// claseAccesorio: ahora en accesorios.js (lista TIPOS_ACC)
+const TITULO = { PLUMA: 'Pluma / grúa articulada', REMOLQUE: 'Rampla / cama baja', TABLERO: 'Tablero de transferencia', ESTANQUE: 'Estanque', TRANSFORMADOR: 'Transformador', BALDE: 'Balde', MARTILLO: 'Martillo hidráulico', BOMBA: 'Bomba peristáltica', OTRO: 'Accesorio' };
+const u = (v, s) => (v ? `${v} ${s}` : '');
+const milesN = (v) => { const n = Number(String(v).replace(/\./g, '').replace(',', '.')); return isNaN(n) ? v : n.toLocaleString('es-CL'); };
+/** 3 datos clave arriba de cada ficha: [título, (ficha) => texto] */
+const RESUMEN = {
+  REMOLQUE: [['Capacidad carga', f => (f.cap_carga_kg ? milesN(f.cap_carga_kg) + ' kg' : '')], ['Plataforma', f => (f.largo ? f.largo + ' × ' + (f.ancho || '?') + ' m' : '')], ['Ejes', f => f.ejes]],
+  TABLERO: [['Corriente', f => u(f.corriente_a, 'A')], ['Tensión', f => [u(f.tension_v, 'V'), f.fases].filter(Boolean).join(' · ')], ['Transferencia', f => f.tipo_transf]],
+  ESTANQUE: [['Capacidad', f => (f.capacidad_l ? milesN(f.capacidad_l) + ' L' : '')], ['Producto', f => f.producto], ['Pared', f => f.pared]],
+  TRANSFORMADOR: [['Potencia', f => u(f.potencia_kva, 'kVA')], ['Tensiones', f => (f.tension_prim || f.tension_sec ? `${f.tension_prim || '?'} / ${f.tension_sec || '?'} V` : '')], ['Conexión', f => f.grupo_conexion]],
+  BALDE: [['Capacidad', f => u(f.capacidad_m3, 'm³')], ['Ancho', f => u(f.ancho_mm, 'mm')], ['Compatible', f => f.maquina || u(f.clase_maquina, 't')]],
+  MARTILLO: [['Peso operativo', f => (f.peso_operativo ? milesN(f.peso_operativo) + ' kg' : '')], ['Energía', f => u(f.energia_j, 'J')], ['Caudal aceite', f => u(f.caudal, 'L/min')]],
+  BOMBA: [['Caudal máx.', f => f.caudal_max], ['Presión máx.', f => u(f.presion_max, 'bar')], ['Manguera', f => [u(f.diam_manguera, 'mm'), f.material_manguera].filter(Boolean).join(' · ')]],
+  OTRO: [['Capacidad', f => f.capacidad], ['Peso', f => u(f.peso, 'kg')], ['Modelo', f => f.modelo_acc]]
+};
+const CERT_T = { TABLERO: 'Inspección / certificación eléctrica', ESTANQUE: 'Certificación / inscripción (combustibles)', TRANSFORMADOR: 'Pruebas eléctricas / análisis de aceite', BALDE: 'Inspección (soldaduras, dientes, pasadores)', MARTILLO: 'Inspección (bujes, herramienta, nitrógeno)', BOMBA: 'Inspección / prueba de funcionamiento' };
 const diasA = (iso) => (iso ? Math.round((new Date(iso + 'T12:00:00') - new Date(new Date().toISOString().slice(0, 10) + 'T12:00:00')) / 864e5) : null);
 
 export default {
@@ -45,7 +96,7 @@ export default {
   template: /* html */ `
 <div class="space-y-4 text-xs">
   <div class="flex flex-wrap items-center gap-2">
-    <h3 class="font-black text-slate-800 uppercase text-sm flex-1"><i class="fa-solid fa-clipboard-list text-indigo-600 mr-1"></i>Ficha técnica · {{ clase === 'PLUMA' ? 'Pluma / grúa articulada' : clase === 'REMOLQUE' ? 'Rampla / cama baja' : 'Accesorio' }}</h3>
+    <h3 class="font-black text-slate-800 uppercase text-sm flex-1"><i class="fa-solid fa-clipboard-list text-indigo-600 mr-1"></i>Ficha técnica · {{ TITULO[clase] || 'Accesorio' }}</h3>
     <template v-if="puedeEditar">
       <button v-if="!editando" @click="editar" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white font-bold"><i class="fa-solid fa-pen mr-1"></i>Editar ficha</button>
       <template v-else><button @click="guardar" :disabled="guardando" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-bold"><i :class="['fa-solid mr-1', guardando ? 'fa-spinner fa-spin' : 'fa-floppy-disk']"></i>Guardar</button>
@@ -69,19 +120,22 @@ export default {
 
   <div class="grid lg:grid-cols-3 gap-3">
     <div class="bg-white rounded-xl border p-3"><enlace-accesorios :e="eq" :editar="puedeEditar" @abrir="$emit('abrir', $event)"></enlace-accesorios>
-      <p v-if="!eq.montadoEn" class="text-slate-400 mt-1">No está enlazado a ningún camión.</p></div>
+      <p v-if="!eq.montadoEn" class="text-slate-400 mt-1">No está enlazado a ningún equipo.</p></div>
     <div v-if="clase === 'PLUMA'" class="bg-slate-900 text-white rounded-xl p-3 grid grid-cols-3 gap-2 text-center">
       <div><div class="text-[9px] uppercase text-slate-400">Momento máx.</div><b class="text-lg text-amber-300">{{ f.momento_tm ? f.momento_tm + ' t·m' : '—' }}</b></div>
       <div><div class="text-[9px] uppercase text-slate-400">Capacidad máx.</div><b class="text-lg text-[#35ff69]">{{ f.cap_max_kg ? miles(f.cap_max_kg) + ' kg' : '—' }}</b><div v-if="f.cap_max_radio" class="text-[10px] text-slate-400">a {{ f.cap_max_radio }} m</div></div>
       <div><div class="text-[9px] uppercase text-slate-400">Alcance hidr.</div><b class="text-lg text-sky-300">{{ f.alcance_h ? f.alcance_h + ' m' : '—' }}</b><div v-if="f.cap_alcance_kg" class="text-[10px] text-slate-400">{{ miles(f.cap_alcance_kg) }} kg en punta</div></div>
     </div>
-    <div v-else-if="clase === 'REMOLQUE'" class="bg-slate-900 text-white rounded-xl p-3 grid grid-cols-3 gap-2 text-center">
+    <div v-else-if="RESUMEN[clase]" class="bg-slate-900 text-white rounded-xl p-3 grid grid-cols-3 gap-2 text-center">
+      <div v-for="(x, k) in RESUMEN[clase]" :key="k"><div class="text-[9px] uppercase text-slate-400">{{ x[0] }}</div><b :class="['text-lg', ['text-[#35ff69]', 'text-sky-300', 'text-amber-300'][k]]">{{ x[1](f) || '—' }}</b></div>
+    </div>
+    <div v-else-if="false" class="bg-slate-900 text-white rounded-xl p-3 grid grid-cols-3 gap-2 text-center">
       <div><div class="text-[9px] uppercase text-slate-400">Capacidad carga</div><b class="text-lg text-[#35ff69]">{{ f.cap_carga_kg ? miles(f.cap_carga_kg) + ' kg' : '—' }}</b></div>
       <div><div class="text-[9px] uppercase text-slate-400">Plataforma</div><b class="text-lg text-sky-300">{{ f.largo ? f.largo + ' × ' + (f.ancho || '?') + ' m' : '—' }}</b></div>
       <div><div class="text-[9px] uppercase text-slate-400">Ejes</div><b class="text-lg text-amber-300">{{ f.ejes || '—' }}</b></div>
     </div>
     <div :class="['rounded-xl border p-3', estCert.cls]">
-      <div class="font-black uppercase"><i class="fa-solid fa-certificate mr-1"></i>Certificación / inspección</div>
+      <div class="font-black uppercase"><i class="fa-solid fa-certificate mr-1"></i>{{ CERT_T[clase] || 'Certificación / inspección' }}</div>
       <div class="mt-1">{{ f.cert_organismo || 'Sin organismo' }}{{ f.cert_numero ? ' · N° ' + f.cert_numero : '' }}</div>
       <div class="font-bold">{{ estCert.t }}</div>
     </div>
@@ -114,7 +168,7 @@ export default {
   </div>
 
   <div class="bg-white rounded-xl border overflow-hidden">
-    <div class="px-3 py-2 bg-slate-100 font-black uppercase text-slate-600">Certificación / inspección del equipo</div>
+    <div class="px-3 py-2 bg-slate-100 font-black uppercase text-slate-600">{{ CERT_T[clase] || 'Certificación / inspección del equipo' }}</div>
     <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-px bg-slate-100">
       <label v-for="c in CERT" :key="c[0]" class="bg-white px-3 py-2 block"><span class="block text-[10px] font-bold text-slate-500">{{ c[1] }}</span>
         <input v-if="editando" v-model="form[c[0]]" :type="c[2] || 'text'" class="mt-0.5 w-full p-1.5 border rounded font-bold">
@@ -154,13 +208,13 @@ export default {
     });
     const miles = (v) => { const n = Number(String(v).replace(/\./g, '').replace(',', '.')); return isNaN(n) ? v : n.toLocaleString('es-CL'); };
     const mants = computed(() => mantencionesAcc(props.eq));
-    const frec = computed(() => Number(f.value.frec_meses) || FREC_MESES_DEFECTO);
+    const frec = computed(() => mantAccesorio(props.eq).frec);
     const registrarMant = () => { abrirFormularioNuevaMantencion(props.eq.afi); const fm = formMant.value; fm.causa = 'MANTENCION'; fm.tipoMant = 'PREVENTIVA'; fm.tipoHorasMant = ''; };
     const cambiarFrec = async (n) => {
       const ficha = { ...f.value, frec_meses: Number(n) };
       try { await sb(supabaseClient.from(TABLA_INVENTARIO).update({ ficha }).eq('id', props.eq.id)); props.eq.ficha = ficha; const i = dbEquipos.value.findIndex(x => x.id === props.eq.id); if (i >= 0) dbEquipos.value[i] = { ...dbEquipos.value[i], ficha }; }
       catch (e) { alert(/ficha|column|schema cache/i.test(errMsg(e)) ? 'Falta ejecutar sql/inventario_accesorios_ficha.sql en Supabase.' : 'No se pudo guardar: ' + errMsg(e)); }
     };
-    return { mants, frec, registrarMant, cambiarFrec, miles, clase, secciones, f, CERT, editando, guardando, form, editar, guardar, fecha, estCert, puedeEditar };
+    return { TITULO, RESUMEN, CERT_T, mants, frec, registrarMant, cambiarFrec, miles, clase, secciones, f, CERT, editando, guardando, form, editar, guardar, fecha, estCert, puedeEditar };
   }
 };

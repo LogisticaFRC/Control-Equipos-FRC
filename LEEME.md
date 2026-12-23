@@ -1777,3 +1777,9 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 - Pestaña KPI: reparto Programados vs No programados sobre el total de equipos y sobre los que entraron al taller (cantidad, %, no programados por cada programado).
 - Botón "Exportar KPI (Excel)" (todos con acceso al módulo): Resumen KPI con tarjetas, gráficos y tablas; Detalle equipos; Entradas taller; Reportes; Tareas OT. Azul = programado, violeta = no programado.
 - core/excel.js: tonos azul y violeta para tarjetas KPI.
+
+## 2026-12-23 · Accesorios: tipos, alta y fichas técnicas
+- Agregar (pestaña Accesorios): selector Equipo / Accesorio con lista de tipos: rampla, cama baja, pluma, tablero de transferencia, estanque, transformador, balde, martillo hidráulico, bomba peristáltica u otro. Pide mantención (meses) y equipo al que se enlaza.
+- Ficha técnica distinta por tipo (datos de placa / catálogo) con resumen de 3 datos clave y certificación propia de cada tipo.
+- Enlace a cualquier equipo (no solo camiones), con sugeridos según el tipo: generador para tablero/transformador/estanque, excavadora/minicargador para balde/martillo.
+- Mantención por defecto según el tipo (martillo y bomba 3 meses, estanque y transformador 12, resto 6).

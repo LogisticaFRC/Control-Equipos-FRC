@@ -6,7 +6,7 @@ import { dbEquipos, cargarDatosDesdeSupabase, soloEditor, soloAdmin } from '../.
 import { normalizarClave, parseNum, parseStr, compararAfi, exportarCSV, getVal, tieneColumna, parseFileAnyFormat, resetInputFile, formatDateForDisplay } from '../../core/utils.js';
 import { esEquipoCritico, VEH_FRECUENCIA_KM } from '../../core/horometros.js';
 import { TABLA_INVENTARIO, empresaDe, esVehiculo, esPatente, esEquipoOtros } from './inventario.mapper.js';
-import { enVistaInv } from './accesorios.js';   // pestañas del Inventario (2026-12-17)
+import { enVistaInv, vistaInv, TIPOS_ACC } from './accesorios.js';   // pestañas del Inventario (2026-12-17) · tipos de accesorio (2026-12-23)
 import { subirFotoEquipo } from './fotos-equipo.js';   // fotos en Storage (ahorro de datos)
 import { currentTab } from '../../core/store.js';
 import { listaEmpresas } from '../../core/store.js';
@@ -95,18 +95,25 @@ export const uploadFotoEquipo = (e, item) => {
 };
 
 // ---------- Alta de equipo ----------
-const NUEVO_EQUIPO_DEFAULT = () => ({ afi: "", tipo: "", marca: "", modelo: "", ubicacion: "", disponibilidad: "Operativo", horometroActual: 0, frecuenciaMantencion: 250, gps: "Sin GPS" });
+const NUEVO_EQUIPO_DEFAULT = () => ({ afi: "", tipo: "", marca: "", modelo: "", ubicacion: "", disponibilidad: "Operativo", horometroActual: 0, frecuenciaMantencion: 250, gps: "Sin GPS",
+  esAcc: false, tipoAcc: "", tipoOtro: "", frecMeses: 6, montadoEn: "" });   // 2026-12-23: alta de ACCESORIOS
 export const showModalNuevoEquipo = ref(false);
 export const formNuevoEquipo = ref(NUEVO_EQUIPO_DEFAULT());
 
 export const abrirModalCrearEquipo = () => {
-  formNuevoEquipo.value = NUEVO_EQUIPO_DEFAULT();
+  formNuevoEquipo.value = { ...NUEVO_EQUIPO_DEFAULT(), esAcc: vistaInv.value === 'ACCESORIOS', disponibilidad: vistaInv.value === 'ACCESORIOS' ? 'Disponible' : 'Operativo' };
   showModalNuevoEquipo.value = true;
+};
+/** 2026-12-23: al elegir el tipo de accesorio → tipo y mantención por defecto. */
+export const elegirTipoAcc = () => {
+  const f = formNuevoEquipo.value, d = TIPOS_ACC.find(x => x.k === f.tipoAcc);
+  if (d) { f.frecMeses = d.frec; f.tipo = d.k === 'OTRO' ? f.tipoOtro : d.k; f.montadoEn = ''; }
 };
 
 export const guardarNuevoEquipo = async () => {
   if (!soloEditor()) return;
   const f = formNuevoEquipo.value;
+  if (f.esAcc) f.tipo = f.tipoAcc === 'OTRO' ? String(f.tipoOtro || '').trim().toUpperCase() : f.tipoAcc;
   const afiClean = String(f.afi || '').trim();
   if (!afiClean || !f.tipo) return alert("Ingresa al menos el AFI y el Tipo de Equipo.");
   if (dbEquipos.value.some(e => String(e.afi).trim().toUpperCase() === afiClean.toUpperCase())) {
@@ -121,8 +128,16 @@ export const guardarNuevoEquipo = async () => {
     frecuencia_mantencion: esPatente(afiClean) && Number(f.frecuenciaMantencion) === 250 ? VEH_FRECUENCIA_KM : (Math.round(parseNum(f.frecuenciaMantencion)) || 250),
     gps: parseStr(f.gps)
   };
+  // 2026-12-23: accesorio → categoría, equipo donde va enlazado y mantención por tiempo (ficha.frec_meses)
+  const extra = f.esAcc ? { categoria: 'ACCESORIO', montado_en: String(f.montadoEn || '').trim().toUpperCase() || null, ficha: { frec_meses: Number(f.frecMeses) || 6 } } : {};
+  if (f.esAcc) { payload.horometroactual = 0; }
   try {
-    await sb(supabaseClient.from(TABLA_INVENTARIO).insert([payload]));
+    try { await sb(supabaseClient.from(TABLA_INVENTARIO).insert([{ ...payload, ...extra }])); }
+    catch (e1) {
+      if (!f.esAcc || !/categoria|montado_en|ficha|column|schema cache/i.test(errMsg(e1))) throw e1;
+      await sb(supabaseClient.from(TABLA_INVENTARIO).insert([payload]));
+      alert('Se guardó, pero sin enlace ni frecuencia: falta ejecutar sql/inventario_accesorios.sql y sql/inventario_accesorios_ficha.sql en Supabase.');
+    }
     await cargarDatosDesdeSupabase(['inventario']);
     showModalNuevoEquipo.value = false;
     alert("¡Equipo agregado con éxito!");
