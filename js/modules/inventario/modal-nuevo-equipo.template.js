@@ -77,6 +77,10 @@ export default /* html */ `
           </select>
         </div>
         <div v-if="!formNuevoEquipo.esAcc">
+          <label class="block font-bold text-slate-700 mb-1 uppercase text-[11px]">Uso</label>
+          <select v-model="formNuevoEquipo.uso" class="w-full p-2.5 border rounded-lg bg-white font-bold"><option value="ARRIENDO">Arriendo</option><option value="PROPIO">Uso propio</option></select>
+        </div>
+        <div v-if="!formNuevoEquipo.esAcc">
           <label class="block font-bold text-slate-700 mb-1 uppercase text-[11px]">Frecuencia Mantención (h)</label>
           <input type="number" v-model="formNuevoEquipo.frecuenciaMantencion" class="w-full p-2.5 border rounded-lg bg-white font-mono font-bold">
         </div>

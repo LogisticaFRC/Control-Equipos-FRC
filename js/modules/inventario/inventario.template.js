@@ -63,6 +63,11 @@ export default /* html */ `
     </div>
   </div>
 
+  <!-- 2026-12-23: mini dashboard (General) y secciones con ticket "contar en General" (Equipos / Accesorios) -->
+  <dashboard-inventario v-if="vistaInv === 'GENERAL'"></dashboard-inventario>
+  <conteo-secciones v-else-if="vistaInv === 'EQUIPOS'" :keys="['EQ_ARR', 'EQ_PROP']" v-model="seccionFiltro"></conteo-secciones>
+  <conteo-secciones v-else-if="vistaInv === 'ACCESORIOS'" :keys="['ACC', 'REM']" v-model="seccionFiltro"></conteo-secciones>
+
   <!-- 2026-12-17: ACCESORIOS (rampla, cama baja, plumas…): pasar un equipo existente a Accesorios -->
   <div v-if="vistaInv === 'ACCESORIOS'" class="bg-indigo-50 border border-indigo-200 rounded-xl p-3 text-xs flex flex-wrap items-center gap-2">
     <i class="fa-solid fa-trailer text-indigo-600"></i><b class="text-indigo-900">Accesorios:</b>
@@ -92,6 +97,7 @@ export default /* html */ `
             <span class="text-xs font-mono font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded">{{ esPatente(e.afi) ? 'Patente' : 'AFI' }}: {{ e.afi }}</span>
             <span v-if="esAccesorio(e)" class="ml-1 text-[10px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 rounded"><i class="fa-solid fa-trailer mr-0.5"></i>Accesorio</span>
             <span v-else-if="esPatente(e.afi)" class="ml-1 text-[10px] font-bold text-slate-700 bg-slate-100 border px-1.5 py-0.5 rounded"><i class="fa-solid fa-car-side mr-0.5"></i>Vehículo</span>
+            <button v-if="!esAccesorio(e)" type="button" @click="puedeEditar && AC.cambiarUso(e, AC.usoDe(e) === 'PROPIO' ? 'ARRIENDO' : 'PROPIO')" :class="['ml-1 text-[10px] font-bold px-1.5 py-0.5 rounded border', AC.usoDe(e) === 'PROPIO' ? 'bg-teal-50 text-teal-800 border-teal-300' : 'bg-blue-50 text-blue-800 border-blue-200', puedeEditar ? 'hover:ring-1 hover:ring-slate-400' : 'cursor-default']" :title="puedeEditar ? 'Clic para cambiar entre arriendo y uso propio' : ''"><i :class="['fa-solid mr-0.5', AC.usoDe(e) === 'PROPIO' ? 'fa-house-chimney' : 'fa-handshake']"></i>{{ AC.usoDe(e) === 'PROPIO' ? 'Uso propio' : 'Arriendo' }}</button>
             <h3 class="font-bold text-sm text-slate-800 mt-1">{{ e.tipo }}</h3>
           </div>
           <div class="text-xs space-y-1 text-slate-600">

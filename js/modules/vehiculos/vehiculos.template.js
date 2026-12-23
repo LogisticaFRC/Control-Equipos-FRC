@@ -46,6 +46,9 @@ export default /* html */ `
     </div>
   </div>
 
+  <!-- 2026-12-23: vehículos de ARRIENDO / USO PROPIO (clic para filtrar; ticket = sumar en Inventario General) -->
+  <conteo-secciones :keys="['VEH_ARR', 'VEH_PROP']" v-model="seccionVeh"></conteo-secciones>
+
   <!-- Filtros -->
   <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-3 flex flex-wrap gap-2 items-end">
     <div><label class="block text-[10px] font-bold text-slate-500">Buscar</label><input v-model="filtroVeh.texto" type="text" placeholder="Patente, N° AFI, tipo, marca..." class="p-2 border rounded-lg w-64"></div>
@@ -91,6 +94,7 @@ export default /* html */ `
             <div>
               <h3 class="font-bold text-sm text-slate-800">{{ v.eq.tipo || 'Vehículo' }}</h3>
               <p class="text-slate-500">{{ v.eq.marca }} {{ v.eq.modelo }}</p>
+              <button type="button" @click="puedeEditar && cambiarUso(v.eq, usoDe(v.eq) === 'PROPIO' ? 'ARRIENDO' : 'PROPIO')" :class="['mt-1 text-[10px] font-bold px-1.5 py-0.5 rounded border', usoDe(v.eq) === 'PROPIO' ? 'bg-orange-50 text-orange-800 border-orange-300' : 'bg-amber-50 text-amber-800 border-amber-300', puedeEditar ? 'hover:ring-1 hover:ring-slate-400' : 'cursor-default']" :title="puedeEditar ? 'Clic para pasar a ' + (usoDe(v.eq) === 'PROPIO' ? 'arriendo' : 'uso propio') : ''"><i :class="['fa-solid mr-0.5', usoDe(v.eq) === 'PROPIO' ? 'fa-house-chimney' : 'fa-handshake']"></i>{{ usoDe(v.eq) === 'PROPIO' ? 'Uso propio' : 'Arriendo' }}</button>
             </div>
             <span :class="['text-[10px] font-mono font-bold px-2 py-0.5 rounded border whitespace-nowrap', (v.conf.numeroAfi || v.eq.afiSigema) ? 'text-amber-700 bg-amber-50 border-amber-200' : 'text-slate-400 bg-slate-50 border-slate-200 italic']" title="N° AFI del vehículo (se puede buscar por patente o AFI)">AFI: {{ v.conf.numeroAfi || v.eq.afiSigema || 'sin N°' }}</span>
           </div>

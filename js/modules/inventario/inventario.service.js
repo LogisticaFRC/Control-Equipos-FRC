@@ -96,7 +96,7 @@ export const uploadFotoEquipo = (e, item) => {
 
 // ---------- Alta de equipo ----------
 const NUEVO_EQUIPO_DEFAULT = () => ({ afi: "", tipo: "", marca: "", modelo: "", ubicacion: "", disponibilidad: "Operativo", horometroActual: 0, frecuenciaMantencion: 250, gps: "Sin GPS",
-  esAcc: false, tipoAcc: "", tipoOtro: "", frecMeses: 6, montadoEn: "" });   // 2026-12-23: alta de ACCESORIOS
+  esAcc: false, tipoAcc: "", tipoOtro: "", frecMeses: 6, montadoEn: "", uso: "ARRIENDO" });   // 2026-12-23: alta de ACCESORIOS
 export const showModalNuevoEquipo = ref(false);
 export const formNuevoEquipo = ref(NUEVO_EQUIPO_DEFAULT());
 
@@ -131,12 +131,13 @@ export const guardarNuevoEquipo = async () => {
   // 2026-12-23: accesorio → categoría, equipo donde va enlazado y mantención por tiempo (ficha.frec_meses)
   const extra = f.esAcc ? { categoria: 'ACCESORIO', montado_en: String(f.montadoEn || '').trim().toUpperCase() || null, ficha: { frec_meses: Number(f.frecMeses) === 0 ? 0 : (Number(f.frecMeses) || 6) } } : {};
   if (f.esAcc) { payload.horometroactual = 0; }
+  else if (f.uso === 'PROPIO') extra.uso = 'PROPIO';   // 2026-12-23: arriendo / uso propio
   try {
     try { await sb(supabaseClient.from(TABLA_INVENTARIO).insert([{ ...payload, ...extra }])); }
     catch (e1) {
-      if (!f.esAcc || !/categoria|montado_en|ficha|column|schema cache/i.test(errMsg(e1))) throw e1;
+      if (!Object.keys(extra).length || !/categoria|montado_en|ficha|uso|column|schema cache/i.test(errMsg(e1))) throw e1;
       await sb(supabaseClient.from(TABLA_INVENTARIO).insert([payload]));
-      alert('Se guardó, pero sin enlace ni frecuencia: falta ejecutar sql/inventario_accesorios.sql y sql/inventario_accesorios_ficha.sql en Supabase.');
+      alert(f.esAcc ? 'Se guardó, pero sin enlace ni frecuencia: falta ejecutar sql/inventario_accesorios.sql y sql/inventario_accesorios_ficha.sql en Supabase.' : 'Se guardó como arriendo: falta ejecutar sql/inventario_uso.sql en Supabase para marcar uso propio.');
     }
     await cargarDatosDesdeSupabase(['inventario']);
     showModalNuevoEquipo.value = false;

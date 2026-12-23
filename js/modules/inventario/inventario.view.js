@@ -12,13 +12,13 @@ import { descargarDisponiblesPDF } from './disponibles-pdf.js';   // hoja comerc
 
 export default {
   name: 'InventarioView',
-  components: { HorometroLogModal, InventarioPestanas: AC.InventarioPestanas, EnlaceAccesorios: AC.EnlaceAccesorios, MantAccesorio: AC.MantAccesorio },
+  components: { HorometroLogModal, InventarioPestanas: AC.InventarioPestanas, EnlaceAccesorios: AC.EnlaceAccesorios, MantAccesorio: AC.MantAccesorio, ConteoSecciones: AC.ConteoSecciones, DashboardInventario: AC.DashboardInventario },
   template,
   setup() {
     const generandoDisp = Vue.ref(false);
     const pdfDisponibles = async () => { generandoDisp.value = true; try { await descargarDisponiblesPDF(); } catch (e) { alert('No se pudo generar el PDF: ' + (e.message || e)); } finally { generandoDisp.value = false; } };
     const accAgregar = Vue.ref('');
     const agregarAccesorio = async () => { const e = AC.candidatosAccesorio.value.find(x => String(x.id) === String(accAgregar.value)); if (e) { await AC.marcarCategoria(e, 'ACCESORIO'); accAgregar.value = ''; } };
-    return { generandoDisp, pdfDisponibles, ...comunes(), ...S, abrirRegistroEliminados, verLogGlobal, AC, vistaInv: AC.vistaInv, esAccesorio: AC.esAccesorio, accAgregar, agregarAccesorio };
+    return { generandoDisp, pdfDisponibles, ...comunes(), ...S, abrirRegistroEliminados, verLogGlobal, AC, vistaInv: AC.vistaInv, seccionFiltro: AC.seccionFiltro, esAccesorio: AC.esAccesorio, accAgregar, agregarAccesorio };
   }
 };

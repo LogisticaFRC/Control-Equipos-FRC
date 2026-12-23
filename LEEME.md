@@ -1786,3 +1786,14 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 
 ## 2026-12-23 · Accesorio sin mantención
 - Opción "Sin mantención" al agregar un accesorio y en su ficha técnica (ficha.frec_meses = 0): no calcula próxima ni da avisos.
+
+## 2026-12-23 · Manda el equipo
+- Los accesorios enlazados siguen el estado (disponibilidad) de su equipo: si el equipo cambia, ellos también. Al enlazar, el accesorio toma el estado del equipo.
+- SQL: sql/accesorio_sigue_equipo.sql (triggers en BD_INVENTARIO + alinea los ya enlazados).
+
+## 2026-12-23 · Uso propio / arriendo y dashboard del Inventario General
+- BD_INVENTARIO.uso (ARRIENDO / PROPIO): botón en cada tarjeta (inventario y vehículos) para pasar de uno a otro. Sin dato: camionetas = uso propio.
+- Secciones: Equipos arriendo / uso propio, Vehículos arriendo / uso propio, Accesorios, Ramplas y camas bajas. Cada una con ticket "General" para sumarla o no en el Inventario General (se recuerda en el navegador) y clic para filtrar.
+- Inventario General: mini dashboard con total contado y tabla por tipo (arriendo, uso propio, accesorio, disponibles, operativos, en reparación).
+- PDF disponibles: no incluye equipos de uso propio. Agregar equipo: campo Uso.
+- SQL: sql/inventario_uso.sql.

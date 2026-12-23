@@ -15,6 +15,7 @@ import { TABLA_INVENTARIO, esVehiculo, esEquipoOtros } from './inventario.mapper
 const { ref, computed } = Vue;
 const up = (s) => String(s || '').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 const SQL = 'Falta ejecutar sql/inventario_accesorios.sql en Supabase (columnas categoria y montado_en del inventario).';
+const SQL_USO = 'Falta ejecutar sql/inventario_uso.sql en Supabase (columna uso del inventario: arriendo / uso propio).';
 
 const RE_ACC = /RAMPLA|CAMA ?BAJA|SEMI ?-?RREMOLQUE|REMOLQUE|PLUMA|CARRO|ACCESORIO|BRAZO ARTICULADO|GRUA HIDRAULICA|TABLERO|ESTANQUE|TRANSFORMADOR|BALDE|MARTILLO|PERISTALTICA/;
 
@@ -40,6 +41,42 @@ export const claseAccesorio = (e) => {
     : /TABLERO/.test(t) ? 'TABLERO' : /ESTANQUE/.test(t) ? 'ESTANQUE' : /TRANSFORMADOR/.test(t) ? 'TRANSFORMADOR'
     : /BALDE/.test(t) ? 'BALDE' : /MARTILLO/.test(t) ? 'MARTILLO' : /PERISTALTICA|BOMBA/.test(t) ? 'BOMBA' : 'OTRO';
 };
+// ---------- 2026-12-23: USO (arriendo / uso propio) y SECCIONES que se suman en el Inventario General ----------
+// BD_INVENTARIO.uso = 'ARRIENDO' | 'PROPIO' (sql/inventario_uso.sql). Sin dato: camionetas = uso propio, el resto = arriendo.
+const RE_PROPIO_DEF = /CAMIONETA|PICK ?-?UP|AUTOMOVIL|STATION ?WAGON|FURGON/;
+export const usoDe = (e) => {
+  const u = up(e && e.uso);
+  if (u === 'PROPIO' || u === 'ARRIENDO') return u;
+  return esVehiculo(e) && RE_PROPIO_DEF.test(up(e && e.tipo)) ? 'PROPIO' : 'ARRIENDO';
+};
+export const SECCIONES = [
+  { k: 'EQ_ARR', l: 'Equipos · arriendo', i: 'fa-boxes-stacked', cls: 'border-blue-300 bg-blue-50 text-blue-900' },
+  { k: 'EQ_PROP', l: 'Equipos · uso propio', i: 'fa-house-chimney', cls: 'border-teal-300 bg-teal-50 text-teal-900' },
+  { k: 'VEH_ARR', l: 'Vehículos · arriendo', i: 'fa-truck', cls: 'border-amber-300 bg-amber-50 text-amber-900' },
+  { k: 'VEH_PROP', l: 'Vehículos · uso propio', i: 'fa-car-side', cls: 'border-orange-300 bg-orange-50 text-orange-900' },
+  { k: 'ACC', l: 'Accesorios', i: 'fa-plug', cls: 'border-indigo-300 bg-indigo-50 text-indigo-900' },
+  { k: 'REM', l: 'Ramplas / camas bajas', i: 'fa-trailer', cls: 'border-violet-300 bg-violet-50 text-violet-900' }
+];
+/** Sección de un equipo (para contar y filtrar). */
+export const seccionDe = (e) => (esAccesorio(e) ? (claseAccesorio(e) === 'REMOLQUE' ? 'REM' : 'ACC')
+  : esVehiculo(e) ? (usoDe(e) === 'PROPIO' ? 'VEH_PROP' : 'VEH_ARR') : (usoDe(e) === 'PROPIO' ? 'EQ_PROP' : 'EQ_ARR'));
+// Ticket "contar en Inventario General" de cada sección (se recuerda en este navegador)
+const LS_CUENTA = 'frc_inv_cuenta_secciones';
+const leerCuenta = () => { try { return JSON.parse(localStorage.getItem(LS_CUENTA) || 'null') || {}; } catch (_) { return {}; } };
+export const cuentaSeccion = ref(Object.fromEntries(SECCIONES.map(x => [x.k, leerCuenta()[x.k] !== false])));
+export const toggleSeccion = (k) => {
+  cuentaSeccion.value = { ...cuentaSeccion.value, [k]: !cuentaSeccion.value[k] };
+  try { localStorage.setItem(LS_CUENTA, JSON.stringify(cuentaSeccion.value)); } catch (_) { /* sin almacenamiento */ }
+};
+export const cuentaEnGeneral = (e) => Boolean(cuentaSeccion.value[seccionDe(e)]);
+/** Filtro por sección dentro de una pestaña ('' = todas). */
+export const seccionFiltro = ref('');
+/** Pasa un equipo / vehículo de arriendo a uso propio o al revés. */
+export const cambiarUso = async (e, uso) => {
+  if (!confirm(`¿Pasar ${textoEq(e)} a ${uso === 'PROPIO' ? 'USO PROPIO' : 'ARRIENDO'}?`)) return;
+  await guardarCampos(e, { uso }, { uso });
+};
+
 /** Definición del tipo (por la clase) → frecuencia por defecto, a qué se enlaza. */
 export const tipoAccDe = (e) => { const c = claseAccesorio(e); return TIPOS_ACC.find(x => x.clase === c) || TIPOS_ACC[TIPOS_ACC.length - 1]; };
 /** ¿Es accesorio? Manda lo marcado a mano; si no, el tipo (un CAMIÓN pluma NO es accesorio: su pluma sí). */
@@ -59,7 +96,7 @@ export const vistaInv = ref('EQUIPOS');   // GENERAL | EQUIPOS | ACCESORIOS  (VE
 export const conteosInv = computed(() => {
   const l = dbEquipos.value.filter(e => !esEquipoOtros(e));
   const acc = l.filter(esAccesorio);
-  return { GENERAL: l.length, EQUIPOS: l.filter(e => !esVehiculo(e) && !esAccesorio(e)).length, VEHICULOS: l.filter(e => esVehiculo(e) && !esAccesorio(e)).length, ACCESORIOS: acc.length };
+  return { GENERAL: l.filter(cuentaEnGeneral).length, EQUIPOS: l.filter(e => !esVehiculo(e) && !esAccesorio(e)).length, VEHICULOS: l.filter(e => esVehiculo(e) && !esAccesorio(e)).length, ACCESORIOS: acc.length };
 });
 export const PESTANAS_INV = [
   { k: 'GENERAL', l: 'General', i: 'fa-layer-group' },
@@ -69,12 +106,15 @@ export const PESTANAS_INV = [
 ];
 export const irPestanaInv = (k) => {
   if (k === 'VEHICULOS') { currentTab.value = 'vehiculos'; return; }
-  vistaInv.value = k; currentTab.value = 'inventario';
+  vistaInv.value = k; currentTab.value = 'inventario'; seccionFiltro.value = '';
 };
 /** ¿Entra en la pestaña actual del Inventario? */
-export const enVistaInv = (e) => (vistaInv.value === 'GENERAL' ? true
-  : vistaInv.value === 'ACCESORIOS' ? esAccesorio(e)
-  : !esVehiculo(e) && !esAccesorio(e));
+export const enVistaInv = (e) => {
+  const en = vistaInv.value === 'GENERAL' ? cuentaEnGeneral(e)   // 2026-12-23: General = solo las secciones con ticket
+    : vistaInv.value === 'ACCESORIOS' ? esAccesorio(e)
+    : !esVehiculo(e) && !esAccesorio(e);
+  return en && (!seccionFiltro.value || seccionDe(e) === seccionFiltro.value);
+};
 
 // ---------- Enlaces accesorio ↔ camión ----------
 export const camionDe = (acc) => (acc && acc.montadoEn ? dbEquipos.value.find(e => mismoAfi(e.afi, acc.montadoEn)) || { afi: acc.montadoEn, tipo: '', noExiste: true } : null);
@@ -98,16 +138,17 @@ const guardarCampos = async (e, cambios, localKeys) => {
     const i = dbEquipos.value.findIndex(x => x.id === e.id);
     if (i >= 0) dbEquipos.value[i] = { ...dbEquipos.value[i], ...localKeys };
     return true;
-  } catch (err) { alert(/categoria|montado_en|column|schema cache/i.test(errMsg(err)) ? SQL : 'No se pudo guardar: ' + errMsg(err)); return false; }
+  } catch (err) { alert(/\buso\b/i.test(errMsg(err)) ? SQL_USO : /categoria|montado_en|column|schema cache/i.test(errMsg(err)) ? SQL : 'No se pudo guardar: ' + errMsg(err)); return false; }
 };
 /** Enlaza (o desenlaza con '') un accesorio a un equipo (camión, generador, excavadora…). */
 export const enlazarAccesorio = async (acc, afiCamion) => {
   const v = String(afiCamion || '').trim().toUpperCase();
   if (v && mismoAfi(v, acc.afi)) return alert('Un accesorio no se puede enlazar a sí mismo.');
   const cam = v ? dbEquipos.value.find(e => mismoAfi(e.afi, v)) : null;
-  if (v && !confirm(`¿Enlazar ${textoEq(acc)} a ${cam ? textoEq(cam) : v}?`)) return;
+  if (v && !confirm(`¿Enlazar ${textoEq(acc)} a ${cam ? textoEq(cam) : v}?${cam && cam.disponibilidad ? `\n\nEl accesorio toma el estado del equipo (${cam.disponibilidad}) y lo seguirá cuando el equipo cambie.` : ''}`)) return;
   if (!v && !confirm(`¿Desenlazar ${textoEq(acc)} de ${acc.montadoEn}?`)) return;
-  await guardarCampos(acc, { montado_en: v || null }, { montadoEn: v });
+  // 2026-12-23: MANDA EL EQUIPO → al enlazar, el accesorio toma su estado (en la base lo hace el trigger de sql/accesorio_sigue_equipo.sql)
+  await guardarCampos(acc, { montado_en: v || null }, cam && cam.disponibilidad ? { montadoEn: v, disponibilidad: cam.disponibilidad } : { montadoEn: v });
 };
 /** Marca a mano un equipo como ACCESORIO o como EQUIPO (gana sobre lo que diga el tipo). */
 export const marcarCategoria = async (e, cat) => {
@@ -178,6 +219,80 @@ export const MantAccesorio = {
   <button v-if="grande && m.frec" @click="$emit('registrar')" class="w-full px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold"><i class="fa-solid fa-plus-circle mr-1"></i>Registrar mantención</button>
 </div>`,
   setup(props) { const m = computed(() => mantAccesorio(props.e)); return { m, fmtF, txtDias }; }
+};
+/** <conteo-secciones :keys="[...]" :lista="equipos" v-model="filtro">: tarjetas por sección con su cantidad,
+ *  el ticket "Contar en Inventario General" y clic para filtrar esa sección (2026-12-23). */
+export const ConteoSecciones = {
+  name: 'ConteoSecciones',
+  props: { keys: { type: Array, required: true }, modelValue: { type: String, default: '' } },
+  emits: ['update:modelValue'],
+  template: /* html */ `
+<div class="grid gap-2" :class="keys.length > 2 ? 'grid-cols-2 md:grid-cols-3 xl:grid-cols-6' : 'grid-cols-2'" data-conteo-secciones>
+  <div v-for="s in secs" :key="s.k" @click="$emit('update:modelValue', modelValue === s.k ? '' : s.k)"
+    :class="['rounded-xl border-2 p-2.5 cursor-pointer transition select-none', s.cls, modelValue === s.k ? 'ring-2 ring-slate-900' : '', cuenta[s.k] ? '' : 'opacity-50']">
+    <div class="flex items-center justify-between gap-1">
+      <span class="text-[10px] font-black uppercase truncate"><i :class="['fa-solid mr-1', s.i]"></i>{{ s.l }}</span>
+      <label @click.stop class="flex items-center gap-1 text-[9px] font-bold whitespace-nowrap cursor-pointer" title="Sumar esta sección en el Inventario General">
+        <input type="checkbox" :checked="cuenta[s.k]" @change="toggleSeccion(s.k)" class="w-3.5 h-3.5 accent-slate-900">General</label>
+    </div>
+    <div class="flex items-end gap-2 mt-1"><b class="text-2xl font-black leading-none">{{ s.n }}</b><span class="text-[10px] font-semibold opacity-80">{{ s.disp }} disponible(s)</span></div>
+  </div>
+</div>`,
+  setup(props) {
+    const secs = computed(() => props.keys.map(k => {
+      const d = SECCIONES.find(x => x.k === k), l = dbEquipos.value.filter(e => !esEquipoOtros(e) && seccionDe(e) === k);
+      return { ...d, n: l.length, disp: l.filter(e => up(e.disponibilidad) === 'DISPONIBLE').length };
+    }));
+    return { secs, cuenta: cuentaSeccion, toggleSeccion };
+  }
+};
+/** <dashboard-inventario>: mini dashboard del Inventario General (2026-12-23). Solo cuenta las secciones con ticket. */
+export const DashboardInventario = {
+  name: 'DashboardInventario',
+  components: { ConteoSecciones },
+  template: /* html */ `
+<div class="bg-white rounded-2xl border shadow-sm p-4 space-y-3 text-xs" data-dashboard-inv>
+  <div class="flex flex-wrap items-center gap-3">
+    <p class="font-black text-slate-800 text-sm"><i class="fa-solid fa-chart-pie text-amber-500 mr-1"></i>Inventario General</p>
+    <span class="px-3 py-1 rounded-full bg-slate-900 text-white font-bold">Total contado: <b class="text-[#35ff69] text-base">{{ total }}</b></span>
+    <span class="text-slate-500">Marca o desmarca <b>General</b> en cada sección para sumarla o quitarla. Clic en una tarjeta para ver solo esa sección.</span>
+  </div>
+  <conteo-secciones :keys="todas" v-model="filtro"></conteo-secciones>
+  <div class="overflow-x-auto border rounded-xl">
+    <table class="w-full text-center whitespace-nowrap">
+      <thead class="bg-slate-100 text-[10px] uppercase text-slate-600"><tr>
+        <th class="p-2 text-left">Tipo de equipo</th><th class="p-2 text-blue-800">Arriendo</th><th class="p-2 text-teal-800">Uso propio</th><th class="p-2 text-indigo-800">Accesorio</th>
+        <th class="p-2">Total</th><th class="p-2 text-emerald-700">Disponibles</th><th class="p-2 text-sky-700">Operativos</th><th class="p-2 text-rose-700">En reparación / fuera</th></tr></thead>
+      <tbody class="divide-y">
+        <tr v-for="t in porTipo" :key="t.tipo" class="hover:bg-slate-50">
+          <td class="p-2 text-left font-bold text-slate-800">{{ t.tipo }}</td>
+          <td class="p-2 font-bold text-blue-800">{{ t.ARRIENDO || '' }}</td><td class="p-2 font-bold text-teal-800">{{ t.PROPIO || '' }}</td><td class="p-2 font-bold text-indigo-800">{{ t.ACC || '' }}</td>
+          <td class="p-2 font-black">{{ t.total }}</td><td class="p-2 text-emerald-700 font-bold">{{ t.disp || '' }}</td><td class="p-2 text-sky-700 font-bold">{{ t.oper || '' }}</td><td class="p-2 text-rose-700 font-bold">{{ t.rep || '' }}</td>
+        </tr>
+        <tr v-if="!porTipo.length"><td colspan="8" class="p-4 text-slate-400">Ninguna sección marcada para el Inventario General.</td></tr>
+      </tbody>
+      <tfoot v-if="porTipo.length" class="bg-slate-900 text-white font-black"><tr>
+        <td class="p-2 text-left">TOTAL</td><td class="p-2">{{ tot.ARRIENDO }}</td><td class="p-2">{{ tot.PROPIO }}</td><td class="p-2">{{ tot.ACC }}</td><td class="p-2 text-[#35ff69]">{{ tot.total }}</td><td class="p-2">{{ tot.disp }}</td><td class="p-2">{{ tot.oper }}</td><td class="p-2">{{ tot.rep }}</td></tr></tfoot>
+    </table>
+  </div>
+</div>`,
+  setup() {
+    const lista = computed(() => dbEquipos.value.filter(e => !esEquipoOtros(e) && cuentaEnGeneral(e)));
+    const porTipo = computed(() => {
+      const m = new Map();
+      lista.value.forEach(e => {
+        const t = up(e.tipo).trim() || 'SIN TIPO', o = m.get(t) || { tipo: t, ARRIENDO: 0, PROPIO: 0, ACC: 0, total: 0, disp: 0, oper: 0, rep: 0 };
+        if (esAccesorio(e)) o.ACC++; else o[usoDe(e)]++;
+        o.total++;
+        const d = up(e.disponibilidad);
+        if (d === 'DISPONIBLE') o.disp++; else if (d === 'OPERATIVO') o.oper++; else if (/MANTENCION|REPARACION|FUERA/.test(d)) o.rep++;
+        m.set(t, o);
+      });
+      return [...m.values()].sort((a, b) => b.total - a.total || a.tipo.localeCompare(b.tipo));
+    });
+    const tot = computed(() => porTipo.value.reduce((a, t) => { ['ARRIENDO', 'PROPIO', 'ACC', 'total', 'disp', 'oper', 'rep'].forEach(k => { a[k] += t[k]; }); return a; }, { ARRIENDO: 0, PROPIO: 0, ACC: 0, total: 0, disp: 0, oper: 0, rep: 0 }));
+    return { todas: SECCIONES.map(x => x.k), filtro: seccionFiltro, total: computed(() => lista.value.length), porTipo, tot };
+  }
 };
 /** <inventario-pestanas>: barra General · Equipos · Vehículos · Accesorios (arriba de Inventario y Vehículos). */
 export const InventarioPestanas = {

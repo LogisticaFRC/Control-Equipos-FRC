@@ -7,6 +7,7 @@
 import { dbEquipos } from '../../core/store.js';
 import { normalizarClave } from '../../core/utils.js';
 import { esEquipoOtros } from './inventario.mapper.js';
+import { usoDe } from './accesorios.js';   // 2026-12-23: los de USO PROPIO no se ofrecen
 
 const POR_PAGINA = 15;
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -14,7 +15,7 @@ const cargarScript = (src, glob) => (window[glob] ? Promise.resolve() : new Prom
 
 /** Equipos DISPONIBLES (sin AFI OTROS), ordenados por descripción y AFI. */
 export const equiposDisponibles = () => dbEquipos.value
-  .filter(e => !esEquipoOtros(e) && normalizarClave(e.disponibilidad) === normalizarClave('Disponible'))
+  .filter(e => !esEquipoOtros(e) && normalizarClave(e.disponibilidad) === normalizarClave('Disponible') && usoDe(e) !== 'PROPIO')
   .filter(e => !/CAMIONETA|PICK ?-?UP/.test(String(e.tipo || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')))   // 2026-12-17: las camionetas no se ofrecen
   .sort((a, b) => String(a.tipo).localeCompare(String(b.tipo)) || String(a.afi).localeCompare(String(b.afi), undefined, { numeric: true }));
 

@@ -29,6 +29,7 @@ export const mapEquipo = (item) => ({
   foto: item.foto || '',
   categoria: String(item.categoria || '').toUpperCase(),   // 2026-12-17: ACCESORIO / EQUIPO (a mano; si no, por el tipo)
   montadoEn: String(item.montado_en || '').toUpperCase(),
+  uso: String(item.uso || '').toUpperCase(),   // 2026-12-23: ARRIENDO / PROPIO (sql/inventario_uso.sql; vacío = según el tipo)
   ficha: item.ficha && typeof item.ficha === 'object' ? item.ficha : {},   // 2026-12-17: ficha técnica del accesorio (pluma: capacidad, alcance…)  // 2026-12-17: accesorio montado en el camión (AFI / patente)
   horometros: null
 });

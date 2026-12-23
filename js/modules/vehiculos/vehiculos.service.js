@@ -14,7 +14,7 @@
 // · Los datos propios del módulo se cargan al abrirlo (como Control EPP).
 // =====================================================================
 import { supabaseClient, sb, errMsg, subirArchivoStorage, BUCKET_ARCHIVOS } from '../../core/supabase.js';
-import { esAccesorio } from '../inventario/accesorios.js';   // 2026-12-17
+import { esAccesorio, seccionDe } from '../inventario/accesorios.js';   // 2026-12-17
 import { dbEquipos, dbIntervenciones, usuarioActivo, soloAdmin, soloEditor, cargarDatosDesdeSupabase, currentTab } from '../../core/store.js';
 import { hoyISO, diasEntre, sumarDiasISO, normalizarFecha, normalizarClave, parseNum, formatDateForDisplay, compararAfi, mismoAfi } from '../../core/utils.js';
 import { abrirFormularioNuevaMantencion } from '../historial/historial.service.js';
@@ -247,12 +247,14 @@ export const avisosVeh = computed(() => {
 
 const FILTRO_DEFAULT = () => ({ texto: '', alerta: 'TODOS', estado: 'ALL', orden: 'asc' });
 export const filtroVeh = ref(FILTRO_DEFAULT());
+export const seccionVeh = ref('');   // 2026-12-23: '' | VEH_ARR | VEH_PROP (arriendo / uso propio)
 export const limpiarFiltroVeh = () => { filtroVeh.value = FILTRO_DEFAULT(); };
 
 export const listaVehiculos = computed(() => {
   const f = filtroVeh.value, t = f.texto.trim().toLowerCase();
   return vehiculos.value.filter(v => {
     if (esAccesorio(v.eq)) return false;   // 2026-12-17: ramplas / camas bajas con patente → Inventario Accesorios
+    if (seccionVeh.value && seccionDe(v.eq) !== seccionVeh.value) return false;   // 2026-12-23: arriendo / uso propio
     if (t && ![v.patente, v.conf.numeroAfi, v.eq.afiSigema, v.eq.tipo, v.eq.marca, v.eq.modelo, v.eq.ubicacion, empresaDe(v.eq)].join(' ').toLowerCase().includes(t)) return false;
     if (f.estado !== 'ALL' && normalizarClave(v.eq.disponibilidad) !== normalizarClave(f.estado)) return false;
     if (f.alerta === 'ALERTAS' && !(v.nivel === 'ROJO' || v.nivel === 'AMBAR')) return false;
