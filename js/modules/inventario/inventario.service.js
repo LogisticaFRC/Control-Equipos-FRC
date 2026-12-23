@@ -129,7 +129,7 @@ export const guardarNuevoEquipo = async () => {
     gps: parseStr(f.gps)
   };
   // 2026-12-23: accesorio → categoría, equipo donde va enlazado y mantención por tiempo (ficha.frec_meses)
-  const extra = f.esAcc ? { categoria: 'ACCESORIO', montado_en: String(f.montadoEn || '').trim().toUpperCase() || null, ficha: { frec_meses: Number(f.frecMeses) || 6 } } : {};
+  const extra = f.esAcc ? { categoria: 'ACCESORIO', montado_en: String(f.montadoEn || '').trim().toUpperCase() || null, ficha: { frec_meses: Number(f.frecMeses) === 0 ? 0 : (Number(f.frecMeses) || 6) } } : {};
   if (f.esAcc) { payload.horometroactual = 0; }
   try {
     try { await sb(supabaseClient.from(TABLA_INVENTARIO).insert([{ ...payload, ...extra }])); }

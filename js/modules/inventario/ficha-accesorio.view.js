@@ -110,7 +110,7 @@ export default {
     <div class="lg:col-span-2 bg-white rounded-xl border overflow-hidden">
       <div class="px-3 py-2 bg-slate-100 font-black uppercase text-slate-600 flex items-center gap-2"><span class="flex-1">Mantenciones registradas ({{ mants.length }})</span>
         <label class="normal-case font-bold text-slate-600 flex items-center gap-1">Frecuencia
-          <select :value="frec" @change="cambiarFrec($event.target.value)" :disabled="!puedeEditar" class="p-1 border rounded bg-white"><option v-for="n in [3, 4, 6, 12]" :key="n" :value="n">cada {{ n }} meses</option></select></label></div>
+          <select :value="frec" @change="cambiarFrec($event.target.value)" :disabled="!puedeEditar" class="p-1 border rounded bg-white"><option v-for="n in [0, 3, 4, 6, 12]" :key="n" :value="n">{{ n ? 'cada ' + n + ' meses' : 'Sin mantención' }}</option></select></label></div>
       <div class="max-h-44 overflow-y-auto divide-y">
         <div v-for="i in mants" :key="i.id" class="px-3 py-1.5 flex gap-3"><b class="font-mono w-24">{{ fecha(i.fecha) }}</b><span class="font-bold">{{ i.causa }}</span><span class="text-slate-500 truncate flex-1">{{ i.tipoMant }}{{ i.causaDetallada ? ' · ' + i.causaDetallada : '' }}</span></div>
         <p v-if="!mants.length" class="p-4 text-center text-slate-400">Sin mantenciones en el Historial. Usa "Registrar mantención" (causa MANTENCIÓN · PREVENTIVA).</p>

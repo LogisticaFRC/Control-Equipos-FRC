@@ -134,7 +134,9 @@ export const mantencionesAcc = (e) => dbIntervenciones.value
   .sort((a, b) => String(normalizarFecha(b.fecha)).localeCompare(String(normalizarFecha(a.fecha))));
 export const mantAccesorio = (e) => {
   const def0 = tipoAccDe(e).frec || FREC_MESES_DEFECTO;   // 2026-12-23: por defecto según el tipo (martillo 3, estanque 12…)
-  const frec = Number((e && e.ficha && e.ficha.frec_meses) || def0) || def0;
+  const fm = e && e.ficha ? e.ficha.frec_meses : undefined;
+  const frec = fm === 0 || fm === '0' ? 0 : (Number(fm) || def0);   // 2026-12-23: 0 = SIN MANTENCIÓN
+  if (!frec) return { frec: 0, ult: null, ultima: '', proxima: '', dias: null, estado: 'SIN MANTENCIÓN', cls: 'bg-slate-50 border-slate-200', badge: 'bg-slate-300 text-slate-700' };
   const ult = mantencionesAcc(e)[0] || null;
   const ultima = ult ? normalizarFecha(ult.fecha) : '';
   const proxima = ultima ? sumarMeses(ultima, frec) : '';
@@ -159,9 +161,11 @@ export const MantAccesorio = {
   template: /* html */ `
 <div :class="['rounded-xl p-3 space-y-2 text-xs border', m.cls]" data-mant-acc>
   <div class="flex justify-between items-center font-bold">
-    <span><i class="fa-solid fa-calendar-check text-indigo-600"></i> Mantención <span class="text-[10px] text-slate-500 font-semibold">· cada {{ m.frec }} meses</span></span>
+    <span><i class="fa-solid fa-calendar-check text-indigo-600"></i> Mantención <span class="text-[10px] text-slate-500 font-semibold">· {{ m.frec ? 'cada ' + m.frec + ' meses' : 'no aplica' }}</span></span>
     <span :class="['px-2 py-0.5 rounded text-[10px] font-bold uppercase', m.badge]">{{ m.estado }}</span>
   </div>
+  <p v-if="!m.frec" class="text-[11px] text-center text-slate-500 italic bg-white/60 p-1.5 rounded">Este accesorio no lleva mantención programada.</p>
+  <template v-else>
   <div class="grid grid-cols-2 gap-1.5 text-center text-[10px]">
     <div class="bg-white/80 p-1.5 rounded border"><span class="text-slate-500 font-bold block">ÚLTIMA</span><strong class="font-mono text-slate-800">{{ fmtF(m.ultima) || '—' }}</strong></div>
     <div class="bg-white/80 p-1.5 rounded border"><span class="text-slate-500 font-bold block">PRÓXIMA</span><strong :class="['font-mono', m.estado === 'VENCIDA' ? 'text-rose-700' : 'text-emerald-700']">{{ fmtF(m.proxima) || '—' }}</strong></div>
@@ -170,7 +174,8 @@ export const MantAccesorio = {
     <template v-if="m.ultima"><b>{{ txtDias(m.dias) }}</b><span v-if="grande && m.ult" class="block text-[10px] text-slate-500">Última: {{ m.ult.causa }}{{ m.ult.tipoMant ? ' · ' + m.ult.tipoMant : '' }}</span></template>
     <span v-else class="text-slate-500 italic">Registra la mantención en el Historial para calcular la próxima</span>
   </div>
-  <button v-if="grande" @click="$emit('registrar')" class="w-full px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold"><i class="fa-solid fa-plus-circle mr-1"></i>Registrar mantención</button>
+  </template>
+  <button v-if="grande && m.frec" @click="$emit('registrar')" class="w-full px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold"><i class="fa-solid fa-plus-circle mr-1"></i>Registrar mantención</button>
 </div>`,
   setup(props) { const m = computed(() => mantAccesorio(props.e)); return { m, fmtF, txtDias }; }
 };

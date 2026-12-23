@@ -1783,3 +1783,6 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 - Ficha técnica distinta por tipo (datos de placa / catálogo) con resumen de 3 datos clave y certificación propia de cada tipo.
 - Enlace a cualquier equipo (no solo camiones), con sugeridos según el tipo: generador para tablero/transformador/estanque, excavadora/minicargador para balde/martillo.
 - Mantención por defecto según el tipo (martillo y bomba 3 meses, estanque y transformador 12, resto 6).
+
+## 2026-12-23 · Accesorio sin mantención
+- Opción "Sin mantención" al agregar un accesorio y en su ficha técnica (ficha.frec_meses = 0): no calcula próxima ni da avisos.

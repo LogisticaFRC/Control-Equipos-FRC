@@ -27,7 +27,7 @@ export default /* html */ `
         <div class="grid grid-cols-2 gap-3">
           <div>
             <label class="block font-bold text-indigo-900 mb-1 uppercase text-[11px]">Mantención cada</label>
-            <select v-model.number="formNuevoEquipo.frecMeses" class="w-full p-2.5 border rounded-lg bg-white font-bold"><option v-for="n in [3, 4, 6, 12]" :key="n" :value="n">{{ n }} meses</option></select>
+            <select v-model.number="formNuevoEquipo.frecMeses" class="w-full p-2.5 border rounded-lg bg-white font-bold"><option v-for="n in [0, 3, 4, 6, 12]" :key="n" :value="n">{{ n ? n + ' meses' : 'Sin mantención' }}</option></select>
           </div>
           <div>
             <label class="block font-bold text-indigo-900 mb-1 uppercase text-[11px]">Enlazar a {{ opcEnlace.def.a }}</label>
