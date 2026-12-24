@@ -88,7 +88,7 @@ const guardarConRespaldo = async (payload, op) => {
 // ---------- Formulario de mantención ----------
 const FORM_MANT_DEFAULT = (afiInicial = "") => ({
   id: null, afi: afiInicial || (dbEquipos.value.length > 0 ? dbEquipos.value[0].afi : ""),
-  fecha: hoyISO(), lugar: "", causa: "MANTENCION", tipoMant: "PREVENTIVA 250 HRS", tipoHorasMant: "250 hrs", horometro: "",
+  fecha: hoyISO(), lugar: "", causa: "MANTENCION", tipoMant: "PREVENTIVA", tipoHorasMant: "250 hrs", horometro: "",
   programaCorrespondiente: "", horaInicio: "", horaTermino: "", linkDrive: "", linkArt: "", linkBloqueo: "",
   mec1: "", mec2: "", mec3: "", mec4: "", causaDetallada: "", descripcion: "", interferencia: "", empresaArriendo: "", contrato: "", costo: 0, numeroOC: "", numeroOT: "",
   usoArt: "", bloqueo: "", horaFalla: "", numeroFolio: "", causaFalla: "", reparacionTerminada: false,
@@ -143,7 +143,7 @@ export const abrirFormularioNuevaMantencion = (afiInicial = "") => {
 
 export const editarMantencion = (item) => {
   isEditingMantencion.value = true;
-  formMant.value = JSON.parse(JSON.stringify(item));
+  formMant.value = separarTipoMant(JSON.parse(JSON.stringify(item)));   // 2026-12-24: tipo y horas separados
   if (!formMant.value.filtrosLista) formMant.value.filtrosLista = [];
   { // 2026-12-17: equipo externo "TIPO · AFI X · EMPRESA" → campos
     const f = formMant.value, p = String(f.equipo || '').split('·').map(t => t.trim()), m = String(f.equipo || '').match(/·\s*AFI\s+(.+?)\s*·/);
@@ -183,10 +183,25 @@ export const cargarFiltrosDelModelo = () => {
 /** Al escribir un código conocido, completa marca / tipo / precio. */
 export const autocompletarFilaFiltro = (f, campo = 'codigo') => autocompletarFiltro(f, equipoFormMant.value, campo);
 
-/** "PREVENTIVA 500 HRS" -> "500 hrs". Antes este campo quedaba siempre en "250 hrs". */
-const derivarTipoHoras = (tipoMant, actual) => {
-  const m = String(tipoMant || '').match(/(\d+)\s*HRS/i);
-  return m ? `${m[1]} hrs` : (isEditingMantencion.value ? parseStr(actual) : "");
+/** 2026-12-24: TIPO y HORAS separados.
+ *  tipo_mantencion = PREVENTIVA | PREDICTIVA | CORRECTIVA (tipo de trabajo)
+ *  tipo_horas_mantencion = "250 hrs" | "500 hrs" | "1000 hrs" | "INTERMEDIA" (solo si la causa es MANTENCIÓN)
+ *  Los valores antiguos juntos ("PREVENTIVA 250 HRS", "MANTENCION INTERMEDIA") se separan solos. */
+export const TIPOS_TRABAJO = [['PREVENTIVA', 'Preventiva'], ['PREDICTIVA', 'Predictiva'], ['CORRECTIVA', 'Correctiva']];
+export const HORAS_MANT = [['250 hrs', '250 hrs'], ['500 hrs', '500 hrs'], ['1000 hrs', '1000 hrs'], ['INTERMEDIA', 'Intermedia']];
+export const separarTipoMant = (f) => {
+  if (!f) return f;
+  const t = String(f.tipoMant || '').toUpperCase(), h = String(f.tipoHorasMant || '').toUpperCase();
+  const n = (t.match(/\b(250|500|1000)\b/) || h.match(/\b(250|500|1000)\b/) || [])[1];
+  if (/INTERMEDIA/.test(t) || /INTERMEDIA/.test(h)) f.tipoHorasMant = 'INTERMEDIA';
+  else if (n) f.tipoHorasMant = `${n} hrs`;
+  if (/INTERMEDIA|MANTENCION/.test(t) || /^PREVENTIVA\s*\d/.test(t)) f.tipoMant = 'PREVENTIVA';
+  return f;
+};
+/** Horas que se guardan: solo en MANTENCIÓN (antes quedaba "250 hrs" en cualquier registro). */
+const derivarTipoHoras = (f) => {
+  separarTipoMant(f);
+  return /MANTENCION|MANTENIMIENTO/.test(up(f.causa)) ? (parseStr(f.tipoHorasMant) || null) : null;
 };
 
 // ---------- Adjuntar documento (y leerlo) ----------
@@ -211,7 +226,7 @@ const aplicarLecturaAlForm = (r, file) => {
   });
   const varias = avisoVariasHojas(r); if (varias) avisos.push(varias);
   if (r.tipo === 'INTERVENCION') {
-    if (nuevo && f.causa === 'MANTENCION' && f.tipoMant === 'PREVENTIVA 250 HRS') {
+    if (nuevo && f.causa === 'MANTENCION' && /^PREVENTIVA( 250 HRS)?$/.test(f.tipoMant) && /^250/.test(f.tipoHorasMant)) {
       f.causa = ''; f.tipoMant = ''; f.tipoHorasMant = ''; cambios.push('es INTERVENCIÓN → elige la causa');
     } else if (/MANTENCION/.test(up(f.causa))) avisos.push('La hoja es una INTERVENCIÓN, pero la causa dice MANTENCIÓN. Revísalo.');
   }
@@ -359,7 +374,7 @@ export const guardarMantencionForm = async () => {
     equipo: esOtros ? equipoExt : parseStr(equipoObj?.tipo),
     lugar: parseStr(f.lugar),
     tipo_documento: "MANTENCION",
-    tipo_horas_mantencion: derivarTipoHoras(f.tipoMant, f.tipoHorasMant),
+    tipo_horas_mantencion: derivarTipoHoras(f),
     horometro: parseNum(f.horometro),
     mecanico_1: parseStr(f.mec1), mecanico_2: parseStr(f.mec2), mecanico_3: parseStr(f.mec3), mecanico_4: parseStr(f.mec4),
     uso_de_art: parseStr(f.programaCorrespondiente),

@@ -1808,3 +1808,9 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 - core/analisis-fallas.js: evaluarRegistro clasifica cada registro en Falla, Hallazgo en inspección, Inspección OK, Actividad o Mantención leyendo causa, causa detallada y descripción (frases positivas como "todo en orden", "sin fugas", "funcionando a la perfección"; pruebas en vacío / con carga; los ítems revisados de una lista no son fallas).
 - Inspecciones OK y actividades ya no cuentan como fallas (perfil y módulo Análisis de Fallas).
 - Perfil: "Hallazgos del equipo" muestra también lo bueno (última inspección, inspecciones OK, días sin fallas, mantenciones) y cada registro lleva su tipo.
+
+## 2026-12-24 · Tipo de trabajo y horas de mantención separados
+- Formulario del Historial: "Tipo de trabajo" (Preventiva / Predictiva / Correctiva) y "Mantención (horas)" (250 / 500 / 1000 hrs / Intermedia, solo si la causa es MANTENCIÓN).
+- Los valores antiguos ("PREVENTIVA 250 HRS", "MANTENCION INTERMEDIA") se separan solos al editar o al venir de una OT; los registros que no son mantención ya no guardan "250 hrs".
+- Tiempo promedio por actividad: un solo nombre por pauta ("Mantención 250 h", "Mantención intermedia", "Mantención").
+- SQL opcional: sql/historial_tipo_horas.sql (ordena los registros antiguos).

@@ -7,7 +7,8 @@ import {
   showFormMantencionModal, isEditingMantencion, formMant, guardarMantencionForm,
   agregarFilaFiltro, eliminarFilaFiltro, subirArchivoHistorial, leerAlAdjuntar, lecturaForm, CAUSAS_FALLA_HOJA,
   equipoFormMant, filtrosRequeridosFormMant, cargarFiltrosDelModelo, autocompletarFilaFiltro,
-  separandoDocs, subirDocAparte, quitarDocAparte, separarDelAdjunto, pagsManual, separarManual
+  separandoDocs, subirDocAparte, quitarDocAparte, separarDelAdjunto, pagsManual, separarManual,
+  TIPOS_TRABAJO, HORAS_MANT, separarTipoMant
 } from './historial.service.js';
 import { listaTiposFiltro, listaProveedoresFiltro, listaMarcasFiltro, fmtPrecio } from '../filtros/filtros.service.js';
 import { programasDelAfi, programaEsReparacion } from '../programas/programas.service.js';
@@ -57,6 +58,8 @@ export default {
     // 2026-12-16: AFI OTROS → equipo externo (lista: bd_equipos_externos + los que ya están en el Historial)
     const esOtrosForm = Vue.computed(() => String(formMant.value && formMant.value.afi || '').trim().toUpperCase() === 'OTROS');
     const externosTabla = Vue.ref([]); let externosCargados = false;
+    // 2026-12-24: si llega un tipo antiguo junto ("PREVENTIVA 250 HRS", desde una OT), se separa en tipo + horas
+    Vue.watch(() => formMant.value && formMant.value.tipoMant, () => { if (/\d|INTERMEDIA|MANTENCION/i.test(String(formMant.value.tipoMant || ''))) separarTipoMant(formMant.value); });
     Vue.watch(esOtrosForm, async (v) => {
       if (!v || externosCargados) return; externosCargados = true;
       try { const { supabaseClient: c, sb: q } = await import('../../core/supabase.js'); externosTabla.value = (await q(c.from('bd_equipos_externos').select('afi,descripcion,empresa'))) || []; } catch (_) { externosCargados = false; }
@@ -75,7 +78,7 @@ export default {
       const x = externosForm.value.find(e => e.afi === k);
       if (x) { if (!f.extEmpresa) f.extEmpresa = x.empresa; if (!f.extDesc) f.extDesc = x.descripcion; }
     };
-    return {
+    return { TIPOS_TRABAJO, HORAS_MANT,
       esOtrosForm, externosForm, elegirExterno,
       listaContratos, contratoSugerido,
       tallerSinPrograma,

@@ -125,19 +125,20 @@ export default /* html */ `
             <!-- CLASIFICACIÓN Y HORAS -->
             <div class="bg-slate-50 p-4 rounded-xl border space-y-3">
               <h4 class="font-bold text-slate-800 uppercase">Clasificación & Horarios de Trabajo</h4>
-              <div class="grid grid-cols-1 sm:grid-cols-3 md:grid-cols-6 gap-3">
+              <div class="grid grid-cols-1 sm:grid-cols-3 md:grid-cols-7 gap-3">
                 <div class="md:col-span-2"><label class="block font-bold mb-1">Causa</label><select v-model="formMant.causa" class="w-full p-2 border rounded-lg bg-white font-bold"><option value="">-- Seleccionar --</option><option v-for="c in listaCausas" :key="c" :value="c">{{ c }}</option></select></div>
                 <div>
-                  <label class="block font-bold mb-1">Tipo / Horas</label>
+                  <label class="block font-bold mb-1">Tipo de trabajo</label>
                   <select v-model="formMant.tipoMant" class="w-full p-2 border rounded-lg bg-white font-bold text-amber-900">
                     <option value="">-- Seleccionar --</option>
-                    <option value="PREVENTIVA 250 HRS">PREVENTIVA 250 hrs</option>
-                    <option value="PREVENTIVA 500 HRS">PREVENTIVA 500 hrs</option>
-                    <option value="PREVENTIVA 1000 HRS">PREVENTIVA 1000 hrs</option>
-                    <option value="MANTENCION INTERMEDIA">Mantención Intermedia</option>
-                    <option value="PREVENTIVA">Preventiva (General)</option>
-                    <option value="PREDICTIVA">Predictiva</option>
-                    <option value="CORRECTIVA">Correctiva</option>
+                    <option v-for="t in TIPOS_TRABAJO" :key="t[0]" :value="t[0]">{{ t[1] }}</option>
+                  </select>
+                </div>
+                <div v-if="/MANTENCION|MANTENIMIENTO/i.test(formMant.causa || '')">
+                  <label class="block font-bold mb-1">Mantención (horas)</label>
+                  <select v-model="formMant.tipoHorasMant" class="w-full p-2 border rounded-lg bg-white font-bold text-emerald-800">
+                    <option value="">-- Seleccionar --</option>
+                    <option v-for="h in HORAS_MANT" :key="h[0]" :value="h[0]">{{ h[1] }}</option>
                   </select>
                 </div>
                 <div><label class="block font-bold mb-1">Hora Inicio</label><input type="time" v-model="formMant.horaInicio" class="w-full p-2 border rounded-lg bg-white font-mono font-bold text-sky-700"></div>

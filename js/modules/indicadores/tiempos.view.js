@@ -18,7 +18,11 @@ const cap = (s) => { const t = String(s || '').trim().toLowerCase(); return t.ch
 export const actividadDe = (r, modo = 'AUTO') => {
   if (modo === 'TEXTO') return cap(r.causaDetallada || r.causa || 'Sin detalle').replace(/\s+/g, ' ').slice(0, 80);
   const c = claseMantencion(r);
-  if (c || /MANTENCION/.test(up(r.causa))) return 'Mantención' + (c === 'INTERMEDIA' ? ' intermedia' : r.tipoHorasMant ? ' ' + String(r.tipoHorasMant).toUpperCase() : '');
+  if (c || /MANTENCION/.test(up(r.causa))) {   // 2026-12-24: un solo nombre por pauta ("Mantención 250 h", no "250 HRS" / "250" / "")
+    if (c === 'INTERMEDIA') return 'Mantención intermedia';
+    const n = (up(`${r.tipoHorasMant} ${r.tipoMant}`).match(/\b(250|500|1000)\b/) || [])[1];
+    return n ? `Mantención ${n} h` : 'Mantención';
+  }
   if (/INSPECCION/.test(up(r.causa))) return 'Inspección';
   if (/LEVANTAMIENTO|OT DE FALLAS|OT TERRENO/.test(up(r.causaDetallada))) return 'OT Terreno (levantamiento)';
   if (detectarPiezas(r).length) {
