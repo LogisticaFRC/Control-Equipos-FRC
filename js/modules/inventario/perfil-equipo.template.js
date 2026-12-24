@@ -122,7 +122,7 @@ export default /* html */ `
       <!-- 2026-11-27: historial de cambios del horómetro (solo Admin general) -->
       <horometro-log v-if="$adminGeneral && perfilEquipo.afi" :afi="String(perfilEquipo.afi)"></horometro-log>
         <div class="bg-white p-4 rounded-xl border shadow-sm space-y-2">
-          <div class="flex items-center justify-between"><h4 class="font-bold text-slate-800 uppercase"><i class="fa-solid fa-wand-magic-sparkles text-violet-500 mr-1"></i> Hallazgos de fallas</h4><button @click="perfilTab = 'fallas'" class="text-blue-700 underline font-bold">Ver análisis →</button></div>
+          <div class="flex items-center justify-between"><h4 class="font-bold text-slate-800 uppercase"><i class="fa-solid fa-wand-magic-sparkles text-violet-500 mr-1"></i> Hallazgos del equipo</h4><button @click="perfilTab = 'fallas'" class="text-blue-700 underline font-bold">Ver análisis →</button></div>
           <div class="grid md:grid-cols-2 gap-2">
             <div v-for="(h, k) in fallasEquipo.hallazgos.slice(0, 4)" :key="k" :class="['rounded-lg border p-2.5 flex gap-2 items-start', claseNivel(h.nivel)]"><i :class="['fa-solid mt-0.5', h.icon || 'fa-circle-info']"></i><span v-html="htmlHallazgo(h.texto)"></span></div>
           </div>
@@ -255,6 +255,7 @@ export default /* html */ `
           <div class="space-y-1 max-h-96 overflow-y-auto">
             <div v-for="x in regsFallasFiltrados" :key="x.r.id" class="border rounded-lg px-2 py-1.5 flex flex-wrap gap-x-3 gap-y-0.5 hover:bg-slate-50">
               <span class="font-mono font-bold">{{ formatDateForDisplay(x.fecha) }}</span>
+              <span v-if="x.ev" :class="['px-1.5 rounded text-[10px] font-bold', TIPO_REGISTRO[x.ev.tipo].cls]" :title="[...x.ev.positivos, ...x.ev.pruebas.map(p => 'probado ' + p), ...x.ev.negativos].join(' · ')"><i :class="['fa-solid mr-0.5', TIPO_REGISTRO[x.ev.tipo].icon]"></i>{{ TIPO_REGISTRO[x.ev.tipo].l }}</span>
               <span class="font-bold" :style="{ color: x.cat.color === '#facc15' || x.cat.color === '#eab308' ? '#a16207' : x.cat.color }"><i :class="['fa-solid mr-0.5', x.cat.icon]"></i>{{ x.cat.label }}</span>
               <span class="text-slate-500">{{ x.r.causa }}</span>
               <span class="flex-1 min-w-[200px]">{{ x.r.causaDetallada }}<span v-if="x.r.descripcion" class="text-slate-400"> — {{ x.r.descripcion }}</span>

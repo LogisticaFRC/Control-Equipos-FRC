@@ -1803,3 +1803,8 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 
 ## 2026-12-23 · Cambio rápido de estado
 - Inventario y Vehículos: clic en el estado de la tarjeta (Disponible, Operativo…) para cambiarlo al tiro. Los accesorios enlazados lo siguen.
+
+## 2026-12-24 · Análisis: lee el título y el texto (no todo es falla)
+- core/analisis-fallas.js: evaluarRegistro clasifica cada registro en Falla, Hallazgo en inspección, Inspección OK, Actividad o Mantención leyendo causa, causa detallada y descripción (frases positivas como "todo en orden", "sin fugas", "funcionando a la perfección"; pruebas en vacío / con carga; los ítems revisados de una lista no son fallas).
+- Inspecciones OK y actividades ya no cuentan como fallas (perfil y módulo Análisis de Fallas).
+- Perfil: "Hallazgos del equipo" muestra también lo bueno (última inspección, inspecciones OK, días sin fallas, mantenciones) y cada registro lleva su tipo.

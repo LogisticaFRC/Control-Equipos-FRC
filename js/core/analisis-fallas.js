@@ -217,8 +217,79 @@ const textoDe = (r) => limpio(`${sinTildes(r.causa)} ${sinTildes(r.causaDetallad
 /** Registro que NO es una falla: mantención (completa o intermedia) o trabajo PREVENTIVO / PREDICTIVO. */
 // Causas administrativas / de rutina que no son fallas (estandarización, implementación, check list…)
 const CAUSAS_NO_FALLA = /^(ESTANDARIZACION|IMPLEMENTACION|CHECK ?LIST|ACTIVIDAD|PUESTA EN MARCHA)/;
-export const esNoFalla = (r) => Boolean(claseMantencion(r)) || /PREVENTIV|PREDICTIV/.test(sinTildes(`${r.tipoMant} ${r.causa} ${r.causaDetallada}`))
+const esMantOAdmin = (r) => Boolean(claseMantencion(r)) || /PREVENTIV|PREDICTIV/.test(sinTildes(`${r.tipoMant} ${r.causa} ${r.causaDetallada}`))
   || CAUSAS_NO_FALLA.test(sinTildes(r.causa).trim());
+
+// ---------------------------------------------------------------------
+// 2026-12-24: LECTURA DEL TÍTULO + TEXTO → ¿qué tipo de registro es? (no todo es una falla)
+//  · FALLA          causa de falla / reparación, o el texto describe un daño o un cambio de pieza
+//  · HALLAZGO       inspección / prueba que SÍ encontró un problema (cuenta como falla)
+//  · INSPECCION_OK  inspección, revisión, prueba, puesta en marcha… con todo normal (lo BUENO)
+//  · ACTIVIDAD      retiro, compra, conexión, extracción, implementación… (no es falla)
+//  · MANTENCION     mantención / preventivo / predictivo
+// Las frases "sin fugas", "todo en orden", "funcionando a la perfección"… se leen como positivas;
+// los ítems revisados en una lista ("revisión de niveles, fugas, estado estructural") NO son fallas.
+// ---------------------------------------------------------------------
+const CAUSA_FALLA = /^(FALLA|REPARACION|DANO|AVERIA|EMERGENCIA|CORRECTIV)/;
+const CAUSA_INSPECCION = /^(INSPECCION|PUESTA EN MARCHA|PRUEBA|CHECK ?LIST|REVISION|DIAGNOSTICO|VISITA)/;
+const CAUSA_ACTIVIDAD = /^(SERVICIO|CONEXION|RETIRO|COMPRA|EXTRACCION|IMPLEMENTACION|ESTANDARIZACION|ACTIVIDAD|TRASLADO|INSTALACION)/;
+const RE_ACT_TXT = /\b(INSPECC|REVISION|REVISA|CHEQUEO|CHEQUEA|PRUEBA|PUESTA EN MARCHA|VERIFICA|DIAGNOSTICO|CONTROL DE)/;
+/** Frases positivas: [regex, texto que se muestra] */
+const POSITIVAS = [
+  [/(ESTANDO )?TODO (EN ORDEN|CORRECTO|OK|BIEN|NORMAL)|ESTANDO TODO|SIN NOVEDAD(ES)?|NADA QUE INFORMAR/, 'todo en orden'],
+  [/SIN (OBSERVACION(ES)?|PROBLEMAS?|FALLAS?|ANOMALIAS?|HALLAZGOS?|FUGAS?|FILTRACION(ES)?|DANOS?|DETALLES?)|NO (PRESENTA|SE (OBSERVAN?|DETECTAN?|ENCUENTRAN?|EVIDENCIAN?)|HAY|EXISTEN?) (FALLAS?|FUGAS?|PROBLEMAS?|NOVEDAD(ES)?|ANOMALIAS?|OBSERVACION(ES)?|DANOS?|FILTRACION(ES)?)/, 'sin observaciones'],
+  [/A LA PERFECCION|FUNCIONA(NDO|MIENTO)? (CORRECTO|CORRECTAMENTE|NORMAL(MENTE)?|BIEN|OK|OPTIMO|SIN PROBLEMAS?)|OPERA(NDO)? (NORMAL(MENTE)?|CORRECTAMENTE|BIEN)|FUNCIONAMIENTO (NORMAL|OPTIMO|CORRECTO)/, 'funciona correctamente'],
+  [/(EN )?BUEN(AS|OS)? (ESTADO|CONDICION(ES)?)|EN ORDEN|CONFORME|NIVELES? (OK|CORRECTOS?|NORMALES?|EN ORDEN)|DENTRO DE (RANGO|PARAMETROS)/, 'en buen estado'],
+  [/PRUEBAS? (OK|SATISFACTORIAS?|EXITOSAS?|CORRECTAS?|CONFORMES?)|APROBAD/, 'pruebas OK'],
+  [/QUEDA(NDO)? (OPERATIVO|FUNCIONANDO|DISPONIBLE|EN SERVICIO)/, 'queda operativo']
+];
+/** Pruebas hechas (se muestran como "probado …") */
+const PRUEBAS_TXT = [[/EN VACIO/, 'en vacío'], [/CON CARGA|BAJO CARGA|BANCO DE CARGA|BANCO DE PRUEBA/, 'con carga'], [/PUESTA EN MARCHA/, 'puesta en marcha'], [/PRUEBA DE (FUNCIONAMIENTO|OPERACION)/, 'funcionamiento']];
+/** Señales de problema fuertes (por sí solas indican falla) */
+const RE_NEG_FUERTE = /\b(FALLA|FALLO|FALLANDO|ROT[OA]S?|ROTURA|QUEBRAD|CORTAD|QUEMAD|FUNDID|DANAD|DESGASTAD|TRIZAD|PICAD|OXIDAD|SULFATAD|AGRIPAD|TRABAD|DESCARGAD|NO (PARTE|ENCIENDE|FUNCIONA|GENERA|CARGA|ARRANCA|ENTREGA|LEVANTA|DA PARTIDA)|BAJO NIVEL|NIVEL BAJO|FALTA DE|SE (CAMBIA|CAMBIAN|REEMPLAZA|REEMPLAZAN|REPARA|REPARAN|SUELDA)|CAMBIO DE|REEMPLAZO DE|REPARACION DE|DEFICIEN|ANOMALIA|SOBRECALENT|RECALENT|APAGA SOLO|SE APAGA)/;
+/** Señales débiles: solo cuentan si el texto dice que se ENCONTRÓ ("presenta fuga", "se detecta ruido", "con filtración") */
+const RE_NEG_DEBIL = /(PRESENTA|SE DETECTA|SE DETECTAN|SE OBSERVA|SE OBSERVAN|SE ENCUENTRA|SE ENCUENTRAN|SE EVIDENCIA|EXISTE|HAY|CON) (UNA |UN |LEVE |LEVES |PEQUENA |MUCHO |MUCHA )?(FUGA|FILTRACION|PERDIDA|RUIDO|VIBRACION|HUMO|GOLPE|JUEGO|HOLGURA|DESGASTE|SUCIEDAD|CORROSION|DANO|GRIETA|TRIZADURA|ALARMA|FALLA)/;
+/** Evalúa un registro leyendo la CAUSA (título), la causa detallada y la descripción. */
+export const evaluarRegistro = (r) => {
+  const causa = sinTildes(r && r.causa).trim(), det = sinTildes(r && r.causaDetallada), desc = sinTildes(r && r.descripcion);
+  let todo = ` ${causa} . ${det} . ${desc} `.replace(/[^A-Z0-9 .,;:]+/g, ' ').replace(/\s+/g, ' ');
+  const positivos = [];
+  POSITIVAS.forEach(([re, t]) => { const g = new RegExp(re.source, 'g'); if (g.test(todo)) { if (!positivos.includes(t)) positivos.push(t); todo = todo.replace(new RegExp(re.source, 'g'), ' '); } });
+  const pruebas = PRUEBAS_TXT.filter(([re]) => re.test(desc + ' ' + det + ' ' + causa)).map(([, t]) => t);
+  const negativos = [];
+  const mF = todo.match(RE_NEG_FUERTE); if (mF) negativos.push(mF[0].trim().toLowerCase());
+  todo.split(/[.;:]/).forEach(cl => { const m = cl.match(RE_NEG_DEBIL); if (m) negativos.push(m[0].trim().toLowerCase()); });
+  const hayNeg = negativos.length > 0;
+  let tipo;
+  if (esMantOAdmin(r) && !CAUSA_INSPECCION.test(causa) && !/^PUESTA EN MARCHA/.test(causa)) tipo = 'MANTENCION';
+  else if (CAUSA_FALLA.test(causa)) tipo = 'FALLA';
+  else if (CAUSA_INSPECCION.test(causa)) tipo = hayNeg ? 'HALLAZGO' : 'INSPECCION_OK';
+  else if (CAUSA_ACTIVIDAD.test(causa)) tipo = hayNeg ? 'FALLA' : 'ACTIVIDAD';
+  else if (hayNeg) tipo = RE_ACT_TXT.test(det + ' ' + desc) ? 'HALLAZGO' : 'FALLA';
+  else if (positivos.length || RE_ACT_TXT.test(det + ' ' + desc)) tipo = 'INSPECCION_OK';
+  else tipo = 'FALLA';   // sin señales: se mantiene como antes (se cuenta como intervención)
+  return { tipo, positivos, negativos: [...new Set(negativos)], pruebas };
+};
+export const TIPO_REGISTRO = {
+  FALLA: { l: 'Falla', cls: 'bg-rose-100 text-rose-800', icon: 'fa-triangle-exclamation' },
+  HALLAZGO: { l: 'Hallazgo en inspección', cls: 'bg-amber-100 text-amber-800', icon: 'fa-magnifying-glass' },
+  INSPECCION_OK: { l: 'Inspección OK', cls: 'bg-emerald-100 text-emerald-800', icon: 'fa-circle-check' },
+  ACTIVIDAD: { l: 'Actividad', cls: 'bg-slate-100 text-slate-700', icon: 'fa-clipboard-list' },
+  MANTENCION: { l: 'Mantención', cls: 'bg-sky-100 text-sky-800', icon: 'fa-oil-can' }
+};
+export const esNoFalla = (r) => { const t = evaluarRegistro(r).tipo; return t === 'MANTENCION' || t === 'INSPECCION_OK' || t === 'ACTIVIDAD'; };
+
+/** 2026-12-24: lo BUENO del equipo (todos sus registros): inspecciones y pruebas OK, días sin fallas, mantenciones. */
+export const saludEquipo = (regs) => {
+  const ev = regs.filter(r => normalizarFecha(r.fecha)).map(r => ({ r, fecha: normalizarFecha(r.fecha), e: evaluarRegistro(r) }))
+    .sort((a, b) => a.fecha.localeCompare(b.fecha));
+  const ok = ev.filter(x => x.e.tipo === 'INSPECCION_OK'), hall = ev.filter(x => x.e.tipo === 'HALLAZGO');
+  const fallas = ev.filter(x => x.e.tipo === 'FALLA' || x.e.tipo === 'HALLAZGO'), mants = ev.filter(x => x.e.tipo === 'MANTENCION');
+  const ultFalla = fallas[fallas.length - 1] || null, ultOk = ok[ok.length - 1] || null, ultMant = mants[mants.length - 1] || null;
+  const insps = ev.filter(x => x.e.tipo === 'INSPECCION_OK' || x.e.tipo === 'HALLAZGO');
+  return { total: ev.length, ok, hall, fallas, mants, ultFalla, ultOk, ultMant, insps,
+    diasSinFalla: ultFalla ? diasEntre(hoyISO(), ultFalla.fecha) : null, pctInspOk: insps.length ? pct(ok.length, insps.length) : null };
+};
 
 export const categorizar = (r) => {
   // La CAUSA DETALLADA (qué falló) pesa x3; la descripción (qué se hizo, sin revisiones de rutina) x1
@@ -297,7 +368,7 @@ export const analizarFallas = (regs, equipos = [], { incluirMantenciones = false
       const cat = categorizar(r);
       const eq = eqPorAfi.get(String(r.afi).trim().toUpperCase());
       return { r, afi: String(r.afi).trim(), fecha: normalizarFecha(r.fecha), cat, min: minutosTrabajo(r),
-        problema: problemaDe(r), piezas: detectarPiezas(r), motivo: detectarMotivo(r), tipoEquipo: String(eq?.tipo || r.equipo || 'SIN TIPO').trim().toUpperCase() || 'SIN TIPO', costo: Number(r.costo) || 0 };
+        problema: problemaDe(r), piezas: detectarPiezas(r), motivo: detectarMotivo(r), ev: evaluarRegistro(r), tipoEquipo: String(eq?.tipo || r.equipo || 'SIN TIPO').trim().toUpperCase() || 'SIN TIPO', costo: Number(r.costo) || 0 };
     })
     .sort((a, b) => a.fecha.localeCompare(b.fecha));
 
@@ -401,7 +472,7 @@ export const resumenEquipo = (afi, xs, eq = null) => {
   const mtbf = xs.length > 1 ? Math.round(diasEntre(ultima, primera) / (xs.length - 1)) : null;
   return {
     afi, tipo: String(eq?.tipo || xs[0]?.tipoEquipo || ''), marca: eq?.marca || '', modelo: eq?.modelo || '',
-    n: xs.length, min, costo, cats, catTop: cats[0] || null, probs, probTop: probs[0] || null, piezas, piezaTop: piezas[0] || null, motivos: motivosEq,
+    n: xs.length, min, costo, cats, catTop: cats.find(c => c.key !== 'SERVICIO' && c.key !== 'OTROS') || null, probs, probTop: probs[0] || null, piezas, piezaTop: piezas[0] || null, motivos: motivosEq,
     repetidas, ejemplosRep, primera, ultima, mtbf, diasDesdeUltima: ultima ? diasEntre(hoyISO(), ultima) : null
   };
 };
@@ -447,10 +518,32 @@ const hallazgosGenerales = ({ total, categorias, problemas, equiposRank, tipos, 
 };
 
 /** Hallazgos de un equipo (Perfil), comparando con el promedio de su tipo. */
-export const hallazgosEquipo = (res, analisisGeneral = null) => {
+const fmtF = (iso) => { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[3]}-${m[2]}-${m[1]}` : ''; };
+/** Lo bueno en palabras (2026-12-24). */
+export const hallazgosPositivos = (salud) => {
+  const h = []; if (!salud || !salud.total) return h;
+  const u = salud.ultOk;
+  if (u && (!salud.ultFalla || u.fecha >= salud.ultFalla.fecha)) {
+    const que = [...u.e.positivos, ...u.e.pruebas.map(p => 'probado ' + p)].slice(0, 3).join(' · ');
+    h.push({ nivel: 'ok', icon: 'fa-clipboard-check', texto: `Última inspección (${fmtF(u.fecha)}${u.r.causa ? ' · ' + String(u.r.causa).toLowerCase() : ''}): **${que || 'sin observaciones'}**.` });
+  }
+  if (salud.ok.length > 1 || (salud.ok.length === 1 && !(u && h.length))) h.push({ nivel: 'ok', icon: 'fa-circle-check', texto: `**${salud.ok.length}** inspección(es) / prueba(s) con todo normal` + (salud.pctInspOk !== null && salud.hall.length ? ` (${salud.pctInspOk}% de las inspecciones; ${salud.hall.length} encontraron algo).` : '.') });
+  if (salud.diasSinFalla !== null && salud.diasSinFalla >= 30) h.push({ nivel: 'ok', icon: 'fa-shield-heart', texto: `Lleva **${salud.diasSinFalla} días sin fallas** (la última: ${fmtF(salud.ultFalla.fecha)}).` });
+  else if (salud.diasSinFalla === null && salud.total) h.push({ nivel: 'ok', icon: 'fa-shield-heart', texto: '**Sin fallas registradas**: solo inspecciones, pruebas, mantenciones u otras actividades.' });
+  if (salud.mants.length) h.push({ nivel: 'info', icon: 'fa-oil-can', texto: `${salud.mants.length} mantención(es) registrada(s); la última el ${fmtF(salud.ultMant.fecha)}.` });
+  return h;
+};
+export const hallazgosEquipo = (res, analisisGeneral = null, salud = null) => {
+  const pos = hallazgosPositivos(salud);
+  const neg = hallazgosEquipoFallas(res, analisisGeneral, salud);
+  // lo más importante primero: la última inspección (si está bien), luego las fallas y después el resto de lo bueno
+  return pos.length ? [pos[0], ...neg, ...pos.slice(1)] : neg;
+};
+const hallazgosEquipoFallas = (res, analisisGeneral = null, salud = null) => {
   const h = [];
-  if (!res || !res.n) return [{ nivel: 'ok', icon: 'fa-circle-check', texto: 'Este equipo no tiene fallas registradas (fuera de mantenciones) en el período.' }];
-  if (res.catTop) h.push({ nivel: 'alto', icon: res.catTop.icon, texto: `Lo que más le falla es **${res.catTop.label}**: ${res.catTop.n} de ${res.n} intervenciones (${res.catTop.pct}%).` });
+  if (!res || !res.n) return salud && salud.total ? [] : [{ nivel: 'ok', icon: 'fa-circle-check', texto: 'Este equipo no tiene fallas registradas (fuera de mantenciones) en el período.' }];
+  if (salud && salud.hall.length) { const x = salud.hall[salud.hall.length - 1]; h.push({ nivel: 'medio', icon: 'fa-magnifying-glass', texto: `**${salud.hall.length}** inspección(es) encontraron algo; la última (${fmtF(x.fecha)}): **${x.e.negativos.slice(0, 2).join(', ')}**.` }); }
+  if (res.catTop) h.push({ nivel: res.catTop.n > 1 ? 'alto' : 'medio', icon: res.catTop.icon, texto: `Lo que más le falla es **${res.catTop.label}**: ${res.catTop.n} de ${res.n} ${res.n === 1 ? 'falla' : 'fallas'} (${res.catTop.pct}%).` });
   if (res.piezaTop) h.push({ nivel: res.piezaTop.n > 1 ? 'alto' : 'medio', icon: 'fa-gear', texto: `Pieza que más le falla: **${res.piezaTop.label}** (${res.piezaTop.n} ${res.piezaTop.n === 1 ? 'vez' : 'veces'})` + (res.piezaTop.motivoTop ? `, sobre todo por **${res.piezaTop.motivoTop.label.toLowerCase()}**.` : '.') });
   if (res.probTop && res.probTop.n > 1) h.push({ nivel: 'alto', icon: 'fa-repeat', texto: `Problema repetido: "**${res.probTop.problema.toLowerCase()}**" (${res.probTop.n} veces).` });
   if (res.repetidas) {

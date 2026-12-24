@@ -9,7 +9,7 @@ import { abrirBajaEquipo } from './baja.service.js';
 import { dbEquipos } from '../../core/store.js';
 import { esVehiculo } from './inventario.mapper.js';
 import { dbIntervenciones } from '../../core/store.js';
-import { analizarFallas, hallazgosEquipo, htmlHallazgo, claseNivel, fmtMin, piezaPorKey, motivoPorKey, sinTildes } from '../../core/analisis-fallas.js';
+import { analizarFallas, hallazgosEquipo, htmlHallazgo, claseNivel, fmtMin, piezaPorKey, motivoPorKey, sinTildes, saludEquipo, TIPO_REGISTRO } from '../../core/analisis-fallas.js';
 import { mismoAfi, formatDateForDisplay as fmtF } from '../../core/utils.js';
 import { exportarHistorialEquipoExcel, exportandoHistorial } from '../historial/historial.export.js';
 import { tieneConocimiento } from '../../core/conocimiento-fallas.js';
@@ -84,7 +84,8 @@ export default {
       const regs = dbIntervenciones.value.filter(i => mismoAfi(i.afi, afi));
       const a = analizarFallas(regs, dbEquipos.value, { incluirMantenciones: fallasIncluirMant.value });
       const res = a.equiposRank[0] || null;
-      return { res, lista: a.lista.slice().reverse(), hallazgos: hallazgosEquipo(res, fallasIncluirMant.value ? null : analisisGeneral.value) };
+      const salud = saludEquipo(regs);   // 2026-12-24: lo bueno (inspecciones / pruebas OK, días sin fallas)
+      return { res, salud, lista: a.lista.slice().reverse(), hallazgos: hallazgosEquipo(res, fallasIncluirMant.value ? null : analisisGeneral.value, salud) };
     });
     // Filtros de "Registros clasificados" (pestaña Fallas)
     const F0 = () => ({ texto: '', sistema: '', pieza: '', motivo: '', causa: '' });
@@ -146,7 +147,7 @@ export default {
     return {
       ...comunes(), ...P, resetFiltrosPerfil, renderPerfilCharts, esVehPerfil, uH,
       piezaCausas, tieneConocimiento,
-      fallasIncluirMant, fallasEquipo, totalRegistrosEquipo, fRegs, limpiarFRegs, opcionesRegs, regsFallasFiltrados, piezaPorKey, motivoPorKey, getBadgeEstadoPerfil, htmlHallazgo, claseNivel, fmtMin,
+      TIPO_REGISTRO, fallasIncluirMant, fallasEquipo, totalRegistrosEquipo, fRegs, limpiarFRegs, opcionesRegs, regsFallasFiltrados, piezaPorKey, motivoPorKey, getBadgeEstadoPerfil, htmlHallazgo, claseNivel, fmtMin,
       getHistorialMovimientosAFI, editarMantencion, eliminarMantencion,
       filtrosRequeridosPerfil, verFiltrosDelPerfil, fmtPrecio, vaEnMant, unidadesMant,
       exportarHojaVida, exportandoHistorial,
