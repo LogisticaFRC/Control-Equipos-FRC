@@ -1814,3 +1814,9 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 - Los valores antiguos ("PREVENTIVA 250 HRS", "MANTENCION INTERMEDIA") se separan solos al editar o al venir de una OT; los registros que no son mantención ya no guardan "250 hrs".
 - Tiempo promedio por actividad: un solo nombre por pauta ("Mantención 250 h", "Mantención intermedia", "Mantención").
 - SQL opcional: sql/historial_tipo_horas.sql (ordena los registros antiguos).
+
+## 2026-12-24 · Causa ENTREGA con adicionales
+- Nueva causa ENTREGA en el Historial: al elegirla aparece "Adicionales entregados con el equipo" (ítem, cantidad, detalle / N° serie) con botones de sugeridos.
+- La tabla del Historial muestra "+N adicional(es)" y, al abrir el registro, los adicionales abajo a la derecha.
+- ENTREGA cuenta como actividad (no falla) en el análisis.
+- SQL: sql/historial_adicionales.sql (columna adicionales jsonb). Sin el SQL, se guardan en la descripción.

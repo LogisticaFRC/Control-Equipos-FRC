@@ -8,7 +8,7 @@ import {
   agregarFilaFiltro, eliminarFilaFiltro, subirArchivoHistorial, leerAlAdjuntar, lecturaForm, CAUSAS_FALLA_HOJA,
   equipoFormMant, filtrosRequeridosFormMant, cargarFiltrosDelModelo, autocompletarFilaFiltro,
   separandoDocs, subirDocAparte, quitarDocAparte, separarDelAdjunto, pagsManual, separarManual,
-  TIPOS_TRABAJO, HORAS_MANT, separarTipoMant
+  TIPOS_TRABAJO, HORAS_MANT, separarTipoMant, ADICIONALES_SUGERIDOS, agregarAdicional, quitarAdicional
 } from './historial.service.js';
 import { listaTiposFiltro, listaProveedoresFiltro, listaMarcasFiltro, fmtPrecio } from '../filtros/filtros.service.js';
 import { programasDelAfi, programaEsReparacion } from '../programas/programas.service.js';
@@ -78,7 +78,7 @@ export default {
       const x = externosForm.value.find(e => e.afi === k);
       if (x) { if (!f.extEmpresa) f.extEmpresa = x.empresa; if (!f.extDesc) f.extDesc = x.descripcion; }
     };
-    return { TIPOS_TRABAJO, HORAS_MANT,
+    return { TIPOS_TRABAJO, HORAS_MANT, ADICIONALES_SUGERIDOS, agregarAdicional, quitarAdicional,
       esOtrosForm, externosForm, elegirExterno,
       listaContratos, contratoSugerido,
       tallerSinPrograma,

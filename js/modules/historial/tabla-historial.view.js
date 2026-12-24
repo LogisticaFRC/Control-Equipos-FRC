@@ -53,6 +53,7 @@ const template = /* html */ `
           <td class="p-2">
             <span :class="['font-bold block truncate', claseMantencion(i) === 'COMPLETA' ? 'text-emerald-700' : claseMantencion(i) === 'INTERMEDIA' ? 'text-sky-700' : 'text-slate-800']" :title="i.causa">{{ i.causa || '-' }}</span>
             <span class="text-[9px] text-blue-600 font-semibold block truncate">{{ i.tipoMant || '' }}{{ i.tipoHorasMant ? ' · ' + i.tipoHorasMant : '' }}</span>
+            <span v-if="i.adicionales && i.adicionales.length" class="inline-block mt-0.5 text-[9px] font-bold px-1.5 rounded bg-teal-50 text-teal-800 border border-teal-200" :title="i.adicionales.map(a => (a.cant > 1 ? a.cant + ' × ' : '') + a.item).join(', ')"><i class="fa-solid fa-boxes-packing mr-0.5"></i>+{{ i.adicionales.length }} adicional(es)</span>
             <button v-if="tipoNumeroOT(i.numeroOT)" @click.stop="irAOT(i.numeroOT)" :class="['mt-0.5 inline-flex items-center gap-1 text-[9px] font-black font-mono px-1.5 py-0.5 rounded border', tipoNumeroOT(i.numeroOT).tipo === 'OTT' ? 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100' : 'bg-slate-100 text-slate-700 border-slate-300 hover:bg-slate-200']" :title="tipoNumeroOT(i.numeroOT).tipo === 'OTT' ? 'OT Terreno · abrir' : 'OT de Reparación · abrir'" data-hist-ot><i :class="['fa-solid', tipoNumeroOT(i.numeroOT).tipo === 'OTT' ? 'fa-list-ol' : 'fa-file-signature']"></i>{{ tipoNumeroOT(i.numeroOT).texto }}</button>
           </td>
           <td class="p-2"><span class="line-clamp-2 break-words" :title="i.causaDetallada">{{ i.causaDetallada || i.descripcion || '-' }}</span></td>
@@ -92,6 +93,11 @@ const template = /* html */ `
               <div>
                 <span class="block text-[9px] font-bold uppercase text-slate-500">N° OT</span>
                 <button v-if="tipoNumeroOT(i.numeroOT)" @click="irAOT(i.numeroOT)" class="font-mono font-bold text-blue-700 underline">{{ tipoNumeroOT(i.numeroOT).texto }}</button><span v-else>{{ i.numeroOT || '-' }}</span>
+              </div>
+              <!-- 2026-12-24: ENTREGA → adicionales entregados con el equipo -->
+              <div v-if="i.adicionales && i.adicionales.length" class="col-span-2 rounded-lg border border-teal-200 bg-teal-50 p-2">
+                <span class="block text-[9px] font-bold uppercase text-teal-700"><i class="fa-solid fa-boxes-packing mr-0.5"></i>Adicionales entregados ({{ i.adicionales.length }})</span>
+                <div class="flex flex-wrap gap-1 mt-1"><span v-for="(a, k) in i.adicionales" :key="k" class="px-2 py-0.5 rounded-full bg-white border border-teal-300 text-teal-900 font-semibold text-[11px]"><b v-if="a.cant > 1">{{ a.cant }} × </b>{{ a.item }}<span v-if="a.obs" class="text-teal-600 font-normal"> · {{ a.obs }}</span></span></div>
               </div>
             </div>
           </td>

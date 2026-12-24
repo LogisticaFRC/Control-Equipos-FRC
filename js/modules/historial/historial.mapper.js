@@ -103,7 +103,8 @@ export const mapIntervencion = (item) => {
     numeroFolio: String(item.numero_folio || ''),
     faltaFirma: item.falta_firma === true,   // report de la app en el Historial sin firma del supervisor (sql/firma_pendiente.sql)
     causaFalla: String(item.causa_falla || ''),
-    reparacionTerminada: item.reparacion_terminada === true,   // programa de REPARACIÓN: este reporte cierra la reparación
+    reparacionTerminada: item.reparacion_terminada === true,
+    adicionales: Array.isArray(item.adicionales) ? item.adicionales : [],   // 2026-12-24: ENTREGA → lo que se entregó junto al equipo   // programa de REPARACIÓN: este reporte cierra la reparación
     filtrosLista,
     filtrosTexto,
     ...aceitesObj,

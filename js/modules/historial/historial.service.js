@@ -19,7 +19,8 @@ export const listaCausas = [
   "DAÑO OPERACIÓN", "PUESTA EN MARCHA", "IMPLEMENTACION", "PRUEBAS MEDICIONES", "CHECK LIST",
   "FALLA CONDICION", "MANTENCION", "MANTENCION INTERMEDIA", "SERVICIO", "COMPRA",
   "RETIRO", "CONEXIÓN/DESCONEXION", "FALLA OPERACIONAL", "INSPECCION (ELECTRICA)",
-  "EXTRACCION DE COMPONENTES"   // 2026-12-16: retiro de repuestos de un equipo para usarlos en otro
+  "EXTRACCION DE COMPONENTES",   // 2026-12-16: retiro de repuestos de un equipo para usarlos en otro
+  "ENTREGA"   // 2026-12-24: entrega del equipo (con sus ADICIONALES: lo que se fue junto al equipo)
 ];
 
 // ---------- Filtros ----------
@@ -71,6 +72,13 @@ const guardarConRespaldo = async (payload, op) => {
       if (payload.link_art || payload.link_bloqueo) alert('Guardado SIN el ART / bloqueo por separado. Falta ejecutar sql/historial_art_bloqueo.sql en Supabase.');
       return;
     }
+    if (/'adicionales' column|column \S*adicionales\b/i.test(m) && 'adicionales' in payload) {   // 2026-12-24: sin sql/historial_adicionales.sql → van en la descripción
+      const p = { ...payload }; delete p.adicionales;
+      const t = textoAdicionales(payload.adicionales); if (t) p.descripcion = `${p.descripcion || ''}\nADICIONALES: ${t}`.trim();
+      const r = await guardarConRespaldo(p, op);
+      alert('Guardado con los adicionales en la descripción. Falta ejecutar sql/historial_adicionales.sql en Supabase para guardarlos como lista.');
+      return r;
+    }
     if (/'contrato' column|column \S*contrato\b/i.test(m) && 'contrato' in payload) {   // 2026-12-03: sin sql/contratos.sql → guarda igual sin el contrato
       const p = { ...payload }; delete p.contrato;
       const r = await guardarConRespaldo(p, op);
@@ -94,6 +102,7 @@ const FORM_MANT_DEFAULT = (afiInicial = "") => ({
   usoArt: "", bloqueo: "", horaFalla: "", numeroFolio: "", causaFalla: "", reparacionTerminada: false,
   extAfi: "", extEmpresa: "", extDesc: "",   // 2026-12-17: AFI OTROS = equipo externo
   filtrosLista: [],
+  adicionales: [],   // 2026-12-24: ENTREGA → [{ item, cant, obs }]
   ...aceitesVacios()
 });
 
@@ -145,6 +154,7 @@ export const editarMantencion = (item) => {
   isEditingMantencion.value = true;
   formMant.value = separarTipoMant(JSON.parse(JSON.stringify(item)));   // 2026-12-24: tipo y horas separados
   if (!formMant.value.filtrosLista) formMant.value.filtrosLista = [];
+  if (!Array.isArray(formMant.value.adicionales)) formMant.value.adicionales = [];
   { // 2026-12-17: equipo externo "TIPO · AFI X · EMPRESA" → campos
     const f = formMant.value, p = String(f.equipo || '').split('·').map(t => t.trim()), m = String(f.equipo || '').match(/·\s*AFI\s+(.+?)\s*·/);
     Object.assign(f, m ? { extAfi: m[1].trim().toUpperCase(), extDesc: p[0] || '', extEmpresa: p[2] || '' } : { extAfi: '', extDesc: String(f.equipo || '').toUpperCase() === 'OTROS' ? '' : String(f.equipo || ''), extEmpresa: '' });
@@ -154,6 +164,13 @@ export const editarMantencion = (item) => {
   showFormMantencionModal.value = true;
 };
 
+// ---------- 2026-12-24: ENTREGA → ADICIONALES (lo que se entregó junto con el equipo) ----------
+export const ADICIONALES_SUGERIDOS = ['Tablero de transferencia', 'Estanque de combustible', 'Combustible (litros)', 'Extensión eléctrica', 'Cable de poder', 'Manguera', 'Extintor',
+  'Kit antiderrame', 'Bandeja antiderrame', 'Conos', 'Cuñas', 'Llaves', 'Manual / documentos', 'Barra de tierra', 'Candado', 'Batería de respaldo'];
+export const agregarAdicional = (item = '') => { const f = formMant.value; if (!Array.isArray(f.adicionales)) f.adicionales = []; f.adicionales.push({ item, cant: 1, obs: '' }); };
+export const quitarAdicional = (k) => { formMant.value.adicionales.splice(k, 1); };
+const adicionalesLimpios = (f) => (Array.isArray(f.adicionales) ? f.adicionales : []).map(a => ({ item: String(a.item || '').trim(), cant: Number(a.cant) || 1, obs: String(a.obs || '').trim() })).filter(a => a.item);
+export const textoAdicionales = (l) => (Array.isArray(l) ? l : []).map(a => `${a.cant > 1 ? a.cant + ' × ' : ''}${a.item}${a.obs ? ' (' + a.obs + ')' : ''}`).join(', ');
 export const agregarFilaFiltro = () => { formMant.value.filtrosLista.push({ tipo: "", marca: "", codigo: "", proveedor: "", precio: "", cantidad: 1 }); };
 export const eliminarFilaFiltro = (index) => { formMant.value.filtrosLista.splice(index, 1); };
 
@@ -398,6 +415,7 @@ export const guardarMantencionForm = async () => {
     tipo_mantencion: parseStr(f.tipoMant),
     ...COLS_DOCUMENTO(f)
   };
+  if (up(f.causa) === 'ENTREGA' || (Array.isArray(f.adicionales) && f.adicionales.length)) payload.adicionales = up(f.causa) === 'ENTREGA' ? adicionalesLimpios(f) : [];   // 2026-12-24
   ACEITES.forEach(a => { payload[a.col] = parseNum(f[a.key]); });
 
   // 0) N° OT: una OT CERRADA (o ya realizada) solo la puede usar el Admin para agregar documentos pasados

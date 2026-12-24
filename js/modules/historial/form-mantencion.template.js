@@ -150,6 +150,25 @@ export default /* html */ `
               </div>
             </div>
 
+            <!-- 2026-12-24: ENTREGA → ADICIONALES (lo que se fue junto con el equipo) -->
+            <div v-if="formMant.causa === 'ENTREGA'" class="bg-teal-50 p-4 rounded-xl border border-teal-200 space-y-3">
+              <div class="flex flex-wrap items-center gap-2">
+                <h4 class="font-bold text-teal-900 uppercase flex-1"><i class="fa-solid fa-boxes-packing mr-1"></i>Adicionales entregados con el equipo ({{ (formMant.adicionales || []).length }})</h4>
+                <button type="button" @click="agregarAdicional()" class="px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-bold"><i class="fa-solid fa-plus mr-1"></i>Agregar adicional</button>
+              </div>
+              <div class="flex flex-wrap gap-1">
+                <button v-for="s in ADICIONALES_SUGERIDOS" :key="s" type="button" @click="agregarAdicional(s)" class="px-2 py-0.5 rounded-full border border-teal-300 bg-white text-teal-800 text-[10px] font-bold hover:bg-teal-100">+ {{ s }}</button>
+              </div>
+              <datalist id="dl-adicionales"><option v-for="s in ADICIONALES_SUGERIDOS" :key="s" :value="s"></option></datalist>
+              <div v-for="(a, k) in formMant.adicionales" :key="k" class="grid grid-cols-12 gap-2 items-center">
+                <input v-model="a.item" list="dl-adicionales" placeholder="Qué se entregó (ej. tablero, extensión 30 m…)" class="col-span-6 p-2 border rounded-lg bg-white font-semibold">
+                <input v-model.number="a.cant" type="number" min="1" class="col-span-2 p-2 border rounded-lg bg-white font-mono text-center" title="Cantidad">
+                <input v-model="a.obs" placeholder="Detalle / N° serie / estado" class="col-span-3 p-2 border rounded-lg bg-white">
+                <button type="button" @click="quitarAdicional(k)" class="col-span-1 text-rose-600 hover:text-rose-800" title="Quitar"><i class="fa-solid fa-trash"></i></button>
+              </div>
+              <p v-if="!(formMant.adicionales || []).length" class="text-teal-700 text-[11px]">Sin adicionales: agrega lo que se fue junto con el equipo (botones de arriba o "Agregar adicional").</p>
+            </div>
+
             <!-- DATOS DE LA HOJA (ART, BLOQUEO, FOLIO, CAUSA DE LA FALLA) -->
             <div class="bg-slate-50 p-4 rounded-xl border space-y-3">
               <h4 class="font-bold text-slate-800 uppercase">Datos de la hoja</h4>
