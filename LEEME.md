@@ -1823,3 +1823,7 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 
 ## 2026-12-28 · CONTEXTO_CLAUDE.md
 - Nuevo archivo CONTEXTO_CLAUDE.md en la raíz: rutas, estructura, reglas de trabajo, permisos, tablas principales y pendientes, para retomar el proyecto en una conversación nueva.
+
+## 2026-12-28 · Historial: programa visible en la fila
+- Cada registro que pertenece a un programa muestra una etiqueta chica con su nombre bajo Causa / Tipo, sin desplegar (módulo Historial y Perfil del equipo).
+- Índigo = programa de reparación, verde = programa de mantención, gris = tipo no identificado. Al pasar el mouse dice el tipo y el nombre completo. Sin programa no aparece nada.
