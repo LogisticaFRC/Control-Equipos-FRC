@@ -7,7 +7,7 @@ import { parseNum, parseStr, formatExcelDate, formatIsoDateForSupabase, parseIso
 import { TABLA_HISTORIAL, ACEITES, aceitesVacios, COL_FILTROS_ESCRITURA } from './historial.mapper.js';
 import { TABLA_INVENTARIO } from '../inventario/inventario.mapper.js';
 import { registrarFiltrosDesdeMantencion, requeridosPorModelo, autocompletarFiltro } from '../filtros/filtros.service.js';
-import { sincronizarProgramaConHistorial, programaEsReparacion } from '../programas/programas.service.js';
+import { sincronizarProgramaConHistorial, programaEsReparacion, itemsEnlazadosDeRegistro, liberarItemsSinReporte } from '../programas/programas.service.js';
 import { leerDocumento, resumenLectura, avisoVariasHojas, pdfConPaginas, paginasPorTipo } from '../../core/ocr-documentos.js';
 import { leerNombre } from './carga-documentos.service.js';
 import { ocsDeTexto } from '../oc/oc.mapper.js';
@@ -431,6 +431,9 @@ export const guardarMantencionForm = async () => {
     } catch (e) { /* sin módulo OT: sigue normal */ }
   }
 
+  // 2026-12-28: ítems del programa de mantención que tenía este reporte (por si se le quita o cambia el programa)
+  const enlazadosAntes = isEditingMantencion.value && f.id ? itemsEnlazadosDeRegistro(dbIntervenciones.value.find(i => i.id === f.id)) : [];
+
   // 1) Guardar el registro del historial
   let creado = null;
   try {
@@ -460,6 +463,12 @@ export const guardarMantencionForm = async () => {
 
   await cargarDatosDesdeSupabase(['historial', 'filtros']);
 
+  // 3b) Si se quitó (o cambió) el programa y el ítem quedó sin reporte → vuelve a PENDIENTE (pide confirmación)
+  if (enlazadosAntes.length) {
+    try { aviso += await liberarItemsSinReporte(enlazadosAntes); }
+    catch (err) { aviso += "\n(Atención: no se pudo revisar el programa anterior: " + errMsg(err) + ")"; }
+  }
+
   // 4) Enlace con el Programa declarado: marca REALIZADO el ítem del equipo
   //    (si el equipo está varias veces en el programa: la 1ª mantención → fecha más baja, la 2ª → la siguiente…)
   if (payload.uso_de_art) {
@@ -487,6 +496,7 @@ export const eliminarMantencion = async (id) => {
   const reg = dbIntervenciones.value.find(i => i.id === id);
   const motivo = prompt(`¿Eliminar el registro${reg ? ' del AFI ' + reg.afi + ' (' + reg.fecha + ')' : ''}?\nQueda guardado en "Registros borrados" y se puede restaurar.\n\nMotivo (ej. duplicado por error):`, 'Duplicado por error');
   if (motivo === null) return;
+  const enlazadosAntes = itemsEnlazadosDeRegistro(reg);   // 2026-12-28
   try {
     // 2026-12-17: HISTORIAL DE BORRADO (sql/historial_borrados.sql): se guarda la copia, quién, cuándo y el motivo
     const r = await supabaseClient.rpc('frc_historial_borrar', { p_id: id, p_motivo: String(motivo || '').trim() || null });
@@ -498,7 +508,12 @@ export const eliminarMantencion = async (id) => {
     dbIntervenciones.value = dbIntervenciones.value.filter(i => i.id !== id);
     recalcularHorometros();
   } catch (err) {
-    alert("Error al eliminar: " + errMsg(err));
+    return alert("Error al eliminar: " + errMsg(err));
+  }
+  // 2026-12-28: si el programa de mantención quedó sin reporte → vuelve a PENDIENTE (pide confirmación)
+  if (enlazadosAntes.length) {
+    try { const aviso = await liberarItemsSinReporte(enlazadosAntes); if (aviso.trim()) alert(aviso.trim()); }
+    catch (err) { alert("El registro se eliminó, pero no se pudo revisar el programa: " + errMsg(err)); }
   }
 };
 

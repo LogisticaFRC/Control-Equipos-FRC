@@ -1827,3 +1827,9 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 ## 2026-12-28 · Historial: programa visible en la fila
 - Cada registro que pertenece a un programa muestra una etiqueta chica con su nombre bajo Causa / Tipo, sin desplegar (módulo Historial y Perfil del equipo).
 - Índigo = programa de reparación, verde = programa de mantención, gris = tipo no identificado. Al pasar el mouse dice el tipo y el nombre completo. Sin programa no aparece nada.
+
+## 2026-12-28 · Quitar el programa de un reporte devuelve el equipo a PENDIENTE
+- Programas de MANTENCIÓN: al editar un reporte del Historial y quitarle (o cambiarle) el programa, o al borrar el reporte, si el equipo queda REALIZADO sin ningún reporte enlazado se pregunta si vuelve a PENDIENTE.
+- Aceptar: se borran la fecha realizada y el horómetro del programa y se devuelve el KIT a bodega (si se había descontado). Cancelar: sigue REALIZADO.
+- Equipo varias veces en el programa: los reportes que quedan se reordenan en las fechas más bajas. Los marcados a mano, que nunca tuvieron reporte, no se tocan. Los programas de reparación no cambian.
+- programas.service: itemsEnlazadosDeRegistro, liberarItemsSinReporte.

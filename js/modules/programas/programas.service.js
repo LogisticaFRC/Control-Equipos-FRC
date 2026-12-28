@@ -1241,6 +1241,41 @@ export const sincronizarProgramaConHistorial = async ({ nombrePrograma = '', pro
   return { marcados, agregados, avisos, faltaEn, enProceso };
 };
 
+// ---------- 2026-12-28: MANTENCIÓN → al quitar el programa de un reporte (o borrarlo), el ítem vuelve a PENDIENTE ----------
+/** Foto ANTES de guardar / borrar: ítems REALIZADOS del programa de mantención de ese registro que tienen un reporte enlazado. */
+export const itemsEnlazadosDeRegistro = (reg) => {
+  if (!reg || !upP(reg.programaCorrespondiente)) return [];
+  return dbProgramasCalendarios.value
+    .filter(p => esProgramaMantencion(p) && nombreDePrograma(p) === upP(reg.programaCorrespondiente))
+    .flatMap(p => { const enl = enlacesDePrograma(p.id); return obtenerItemsPrograma(p.id).filter(i => i.realizado && mismoEquipo(i.afi, reg.afi) && enl.has(i.id)); });
+};
+/** DESPUÉS (con el Historial ya actualizado): los que quedaron sin ningún reporte enlazado se pasan a PENDIENTE, previa confirmación.
+ *  Los marcados a mano (que nunca tuvieron reporte) no se tocan. Devuelve el texto para el aviso final. */
+export const liberarItemsSinReporte = async (antes) => {
+  const sueltos = (antes || []).filter(i => i.realizado && !mantencionDeItem(i));
+  let aviso = '';
+  for (const item of sueltos) {
+    const prog = obtenerProgObj(item.programa_id), nombre = prog?.nombre_programa || prog?.mes || '';
+    if (!confirm(`El AFI ${item.afi} está REALIZADO en el programa de mantención "${nombre}" (programado ${formatDateForDisplay(fechaItem(item))}), pero ya no tiene ningún reporte enlazado.\n\n¿Volver a dejarlo PENDIENTE?\nSe borran la fecha realizada y el horómetro del programa${kitConsumidoItem(item) ? ' y se devuelve el KIT a bodega' : ''}.\n\nAceptar = PENDIENTE · Cancelar = sigue REALIZADO`)) {
+      aviso += `\n(Programa "${nombre}": AFI ${item.afi} sigue REALIZADO, sin reporte enlazado.)`;
+      continue;
+    }
+    const base = { realizado: false, fecha_fin: null };
+    try {
+      try { await sb(supabaseClient.from(TABLA_PROGRAMAS_ITEMS).update({ ...base, horometro: null }).eq('id', item.id)); }
+      catch (err) { if (!/horometro/i.test(errMsg(err))) throw err; await sb(supabaseClient.from(TABLA_PROGRAMAS_ITEMS).update(base).eq('id', item.id)); }
+      Object.assign(item, base, { horometro: null });
+      aviso += `\n✔ Programa "${nombre}": AFI ${item.afi} volvió a PENDIENTE.`;
+    } catch (err) { aviso += `\n(Atención: no se pudo dejar PENDIENTE el AFI ${item.afi} en "${nombre}": ${errMsg(err)})`; continue; }
+    try { await devolverKitDeItem(item); }
+    catch (err) { aviso += `\n(Atención: no se pudo devolver el KIT a bodega: ${errMsg(err)})`; }
+    // Equipo varias veces en el programa: los reportes que quedan se corren de fecha → se actualizan sus filas
+    const r = await sincronizarProgramaConHistorial({ programaId: item.programa_id, afi: item.afi });
+    if (r.avisos.length) aviso += '\n' + r.avisos.join('\n');
+  }
+  return aviso;
+};
+
 // ---------- REPARACIÓN: unir filas repetidas del mismo equipo ----------
 // Antes, cada reporte del Historial creaba otra fila del mismo equipo. Esto deja UNA por equipo:
 // fecha inicio = la más antigua · fecha fin = la más reciente · estado = el de la fila más reciente ·
