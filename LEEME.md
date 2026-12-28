@@ -1833,3 +1833,6 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 - Aceptar: se borran la fecha realizada y el horómetro del programa y se devuelve el KIT a bodega (si se había descontado). Cancelar: sigue REALIZADO.
 - Equipo varias veces en el programa: los reportes que quedan se reordenan en las fechas más bajas. Los marcados a mano, que nunca tuvieron reporte, no se tocan. Los programas de reparación no cambian.
 - programas.service: itemsEnlazadosDeRegistro, liberarItemsSinReporte.
+
+## 2026-12-28 · Historial: tipo de programa en la etiqueta
+- La etiqueta del programa en la fila dice también si es "Prog. reparación" o "Prog. mantención" (arriba del nombre, con ícono propio). Si el tipo no se identifica, dice solo "Programa".

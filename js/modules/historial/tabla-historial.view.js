@@ -54,7 +54,7 @@ const template = /* html */ `
             <span :class="['font-bold block truncate', claseMantencion(i) === 'COMPLETA' ? 'text-emerald-700' : claseMantencion(i) === 'INTERMEDIA' ? 'text-sky-700' : 'text-slate-800']" :title="i.causa">{{ i.causa || '-' }}</span>
             <span class="text-[9px] text-blue-600 font-semibold block truncate">{{ i.tipoMant || '' }}{{ i.tipoHorasMant ? ' · ' + i.tipoHorasMant : '' }}</span>
             <!-- 2026-12-28: marca discreta del programa (se ve sin desplegar) -->
-            <span v-if="programaDe(i)" :class="['mt-0.5 flex w-fit max-w-full items-center gap-1 text-[9px] font-semibold px-1.5 py-0.5 rounded border', programaDe(i).cls]" :title="programaDe(i).titulo" data-hist-programa><i class="fa-solid fa-calendar-check shrink-0"></i><span class="truncate">{{ programaDe(i).nombre }}</span></span>
+            <span v-if="programaDe(i)" :class="['mt-0.5 flex w-fit max-w-full items-center gap-1 text-[9px] font-semibold px-1.5 py-0.5 rounded border', programaDe(i).cls]" :title="programaDe(i).titulo" data-hist-programa><i :class="['fa-solid shrink-0', programaDe(i).icono]"></i><span class="min-w-0 leading-tight"><span class="block text-[8px] font-black uppercase tracking-wide">{{ programaDe(i).tipo }}</span><span class="block truncate">{{ programaDe(i).nombre }}</span></span></span>
             <span v-if="i.adicionales && i.adicionales.length" class="inline-block mt-0.5 text-[9px] font-bold px-1.5 rounded bg-teal-50 text-teal-800 border border-teal-200" :title="i.adicionales.map(a => (a.cant > 1 ? a.cant + ' × ' : '') + a.item).join(', ')"><i class="fa-solid fa-boxes-packing mr-0.5"></i>+{{ i.adicionales.length }} adicional(es)</span>
             <button v-if="tipoNumeroOT(i.numeroOT)" @click.stop="irAOT(i.numeroOT)" :class="['mt-0.5 inline-flex items-center gap-1 text-[9px] font-black font-mono px-1.5 py-0.5 rounded border', tipoNumeroOT(i.numeroOT).tipo === 'OTT' ? 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100' : 'bg-slate-100 text-slate-700 border-slate-300 hover:bg-slate-200']" :title="tipoNumeroOT(i.numeroOT).tipo === 'OTT' ? 'OT Terreno · abrir' : 'OT de Reparación · abrir'" data-hist-ot><i :class="['fa-solid', tipoNumeroOT(i.numeroOT).tipo === 'OTT' ? 'fa-list-ol' : 'fa-file-signature']"></i>{{ tipoNumeroOT(i.numeroOT).texto }}</button>
           </td>
@@ -149,9 +149,9 @@ export default {
       const nombre = String(i.programaCorrespondiente || '').trim();
       if (!nombre || /^(-+|no|si|sí|n\/?a|sin programa)$/i.test(nombre)) return null;
       const t = tiposPrograma.value.get(norm(nombre));
-      if (t === 'REPARACION') return { nombre, titulo: 'Programa de reparación: ' + nombre, cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' };
-      if (t === 'MANTENCION') return { nombre, titulo: 'Programa de mantención: ' + nombre, cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
-      return { nombre, titulo: 'Programa: ' + nombre, cls: 'bg-slate-50 text-slate-600 border-slate-200' };
+      if (t === 'REPARACION') return { nombre, tipo: 'Prog. reparación', icono: 'fa-screwdriver-wrench', titulo: 'Programa de reparación: ' + nombre, cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' };
+      if (t === 'MANTENCION') return { nombre, tipo: 'Prog. mantención', icono: 'fa-oil-can', titulo: 'Programa de mantención: ' + nombre, cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
+      return { nombre, tipo: 'Programa', icono: 'fa-calendar-check', titulo: 'Programa: ' + nombre, cls: 'bg-slate-50 text-slate-600 border-slate-200' };
     };
     const detalle = (i) => [
       { l: 'Programa', v: i.programaCorrespondiente || '-', cls: 'text-indigo-700 font-bold' },
