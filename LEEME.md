@@ -1820,3 +1820,6 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 - La tabla del Historial muestra "+N adicional(es)" y, al abrir el registro, los adicionales abajo a la derecha.
 - ENTREGA cuenta como actividad (no falla) en el análisis.
 - SQL: sql/historial_adicionales.sql (columna adicionales jsonb). Sin el SQL, se guardan en la descripción.
+
+## 2026-12-28 · CONTEXTO_CLAUDE.md
+- Nuevo archivo CONTEXTO_CLAUDE.md en la raíz: rutas, estructura, reglas de trabajo, permisos, tablas principales y pendientes, para retomar el proyecto en una conversación nueva.
