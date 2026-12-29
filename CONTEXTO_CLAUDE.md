@@ -81,6 +81,7 @@ Módulos clave:
 - **Mantención por horómetro**: `core/horometros.js` → `claseMantencion(i)` (COMPLETA / INTERMEDIA según causa, tipo y horas). Accesorios: mantención por tiempo (`mantAccesorio`, meses).
 - **Análisis de fallas** (`core/analisis-fallas.js`): `evaluarRegistro(r)` lee causa + causa detallada + descripción → FALLA / HALLAZGO / INSPECCION_OK / ACTIVIDAD / MANTENCION. Solo FALLA y HALLAZGO cuentan como fallas. `saludEquipo` + `hallazgosPositivos` muestran lo bueno.
 - **Programa de reparación**: la nave real de cada equipo sale del taller (`naveRealItemPrograma`), "no programados" = reparaciones sin programa en la vigencia, `estadiaTaller` / `indicadoresReparacion` calculan días en taller e indicadores.
+- **Minutas**: `resumenItems` → % Cumplimiento (solo tareas exigibles a la fecha de corte `corteMinuta`; null si no hay) y % Avance (realizadas / total). El Excel repite el cálculo con fórmulas. Lo borrado o reemplazado queda en `bd_minutas_respaldos` (trigger) y se restaura con `frc_minuta_restaurar`. `reprogramadaDe` = tareas con el plazo corrido.
 - **Accesorios**: tipos en `TIPOS_ACC` (rampla, cama baja, pluma, tablero transferencia, estanque, transformador, balde, martillo hidráulico, bomba peristáltica, otro) con su ficha en `ficha-accesorio.view.js`.
 
 ## 8. Pendientes conocidos
@@ -88,7 +89,7 @@ Módulos clave:
 - **Pluma Tadano PM 50.5** (serie G16202102413, cert. 16-12-2026, vence 16-06-2027): falta confirmar el modelo exacto (PM 50522/50523/50524 PX C) y el AFI para llenar su ficha.
 - **Importador Softland** (compras de equipos): en espera de un Excel de muestra. Ojo: en Softland el AFI puede venir como "GEN400" → normalizar (quitar prefijo, validar tipo, lista "por revisar" y tabla de equivalencias).
 - Fichas técnicas de los accesorios nuevos: llenar con marca/modelo cuando se tengan.
-- SQL que el dueño debe confirmar si ejecutó: `inventario_uso.sql`, `accesorio_sigue_equipo.sql`, `historial_tipo_horas.sql`, `historial_adicionales.sql`, `inventario_accesorios*.sql`, `pedida_fecha_recibido.sql`, `historial_borrados.sql`, `falla_reparada_manual.sql`, `contratos_grupos.sql`.
+- SQL que el dueño debe confirmar si ejecutó: `inventario_uso.sql`, `accesorio_sigue_equipo.sql`, `historial_tipo_horas.sql`, `historial_adicionales.sql`, `inventario_accesorios*.sql`, `pedida_fecha_recibido.sql`, `historial_borrados.sql`, `falla_reparada_manual.sql`, `contratos_grupos.sql`, `minutas_respaldos.sql`.
 
 ## 9. Mensaje para empezar una conversación nueva
 

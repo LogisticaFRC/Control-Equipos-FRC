@@ -9,7 +9,7 @@
 import { config, LOGO_DEFAULT } from '../../core/store.js';
 import { hoyISO, formatDateForDisplay } from '../../core/utils.js';
 import {
-  ESTADOS_MINUTA, ESTADO_ESTILO, dbMinutas, minutaSel, itemsDeMinuta, resumenItems, esVencida
+  ESTADOS_MINUTA, ESTADO_ESTILO, dbMinutas, minutaSel, itemsDeMinuta, resumenItems, esVencida, corteMinuta, txtPct, reprogramadaDe, textoReprogramada
 } from './minutas.service.js';
 
 const EXCELJS_URL = 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';
@@ -28,7 +28,7 @@ export const evolucionDe = (minutas) => minutas.map(m => ({ minuta: m, ...resume
 export const cfgEstados = (r) => ({
   type: 'doughnut',
   data: { labels: ESTADOS_MINUTA.map(e => `${e} (${r[e]})`), datasets: [{ data: ESTADOS_MINUTA.map(e => r[e]), backgroundColor: ESTADOS_MINUTA.map(e => ESTADO_ESTILO[e].color), borderWidth: 2, borderColor: '#fff' }] },
-  options: { plugins: { legend: { position: 'right' }, title: { display: true, text: `Cumplimiento ${r.cumplimiento}%` } } }
+  options: { plugins: { legend: { position: 'right' }, title: { display: true, text: `Cumplimiento ${txtPct(r.cumplimiento)}  ·  Avance ${r.avance}%` } } }
 });
 export const cfgPersonal = (porPersonal) => ({
   type: 'bar',
@@ -43,7 +43,8 @@ export const cfgEvolucion = (evo) => ({
   data: {
     labels: evo.map(e => formatDateForDisplay(e.minuta.fecha)),
     datasets: [
-      { type: 'line', label: '% Cumplimiento', data: evo.map(e => e.cumplimiento), borderColor: '#10b981', backgroundColor: '#10b981', yAxisID: 'pct', tension: 0.25, pointRadius: 4 },
+      { type: 'line', label: '% Cumplimiento', data: evo.map(e => e.cumplimiento), borderColor: '#10b981', backgroundColor: '#10b981', yAxisID: 'pct', tension: 0.25, pointRadius: 4, spanGaps: true },
+      { type: 'line', label: '% Avance', data: evo.map(e => e.avance), borderColor: '#0284c7', backgroundColor: '#0284c7', borderDash: [5, 4], yAxisID: 'pct', tension: 0.25, pointRadius: 3 },
       { label: 'Abiertas (Pendiente + Proceso)', data: evo.map(e => e.Pendiente + e.Proceso), backgroundColor: '#f59e0b', yAxisID: 'n' },
       { label: 'Vencidas', data: evo.map(e => e.vencidas), backgroundColor: '#e11d48', yAxisID: 'n' }
     ]
@@ -108,6 +109,8 @@ const FONT_ESTADO = { 'Pendiente': 'FF92400E', 'Proceso': 'FF075985', 'Realizado
 const fill = (argb) => ({ type: 'pattern', pattern: 'solid', fgColor: { argb } });
 const bordeFino = { top: { style: 'thin', color: { argb: C.borde } }, left: { style: 'thin', color: { argb: C.borde } }, bottom: { style: 'thin', color: { argb: C.borde } }, right: { style: 'thin', color: { argb: C.borde } } };
 const pct = (n, t) => t ? n / t : 0;
+const vPct = (v) => (v === null || v === undefined ? '-' : v / 100);   // % para una celda ("-" = nada que medir todavía)
+const colorPctXL = (v) => (v === null || v === undefined ? 'FF94A3B8' : v >= 80 ? 'FF047857' : v >= 50 ? 'FFB45309' : 'FFBE123C');
 
 const nombresUsados = new Set();
 const nombreHoja = (s) => {
@@ -167,19 +170,21 @@ const bloqueResumen = (ws, fila, r) => {
     b.fill = fill(C.gris); c.fill = fill(C.gris);
   });
   ws.getRow(fila).height = 24; ws.getRow(fila + 1).height = 26;
-  // Barra de cumplimiento
-  const f = fila + 3;
-  ws.mergeCells(f, 1, f, 2); ws.getCell(f, 1).value = '% CUMPLIMIENTO';
+  // Barras: cumplimiento (solo lo que ya debía estar listo) y avance (sobre el total)
+  [['% CUMPLIMIENTO', r.cumplimiento, colorPctXL(r.cumplimiento), 'FF10B981'], ['% AVANCE', r.avance, 'FF0369A1', 'FF0EA5E9']].forEach(([etq, val, color, colorBarra], k) => {
+  const f = fila + 3 + k;
+  ws.mergeCells(f, 1, f, 2); ws.getCell(f, 1).value = etq;
   ws.getCell(f, 1).font = { bold: true, color: { argb: C.oscuro } }; ws.getCell(f, 1).alignment = { vertical: 'middle' };
-  ws.getCell(f, 3).value = r.cumplimiento / 100; ws.getCell(f, 3).numFmt = '0%';
-  ws.getCell(f, 3).font = { bold: true, size: 14, color: { argb: r.cumplimiento >= 80 ? 'FF047857' : r.cumplimiento >= 50 ? 'FFB45309' : 'FFBE123C' } };
+  ws.getCell(f, 3).value = vPct(val); ws.getCell(f, 3).numFmt = '0%';
+  ws.getCell(f, 3).font = { bold: true, size: 14, color: { argb: color } };
   ws.getCell(f, 3).alignment = { horizontal: 'center' };
   ws.mergeCells(f, 4, f, 7);
-  const barra = Math.round(r.cumplimiento / 5);
+  const barra = Math.round((val || 0) / 5);
   ws.getCell(f, 4).value = '█'.repeat(barra) + '░'.repeat(20 - barra);
-  ws.getCell(f, 4).font = { color: { argb: 'FF10B981' }, size: 12 };
+  ws.getCell(f, 4).font = { color: { argb: colorBarra }, size: 12 };
   ws.getRow(f).height = 22;
-  return f + 2;
+  });
+  return fila + 6;
 };
 
 // Columnas de la tabla de tareas (orden del Excel)
@@ -247,7 +252,7 @@ const resumenPorSeccionDe = (items) => {
 const setTimeout0 = [];   // fórmulas de tablaPersonal (se aplican después de escribir los valores)
 /** Tabla de cumplimiento por encargado. */
 const tablaPersonal = (ws, fila, porPersonal, col0 = 1, titulo = 'ENCARGADO', vinculo = null) => {
-  const cab = [titulo, 'TOTAL', 'REALIZADO', 'ABIERTAS', 'VENCIDAS', 'NO REALIZADO', '% CUMPL.'];
+  const cab = [titulo, 'TOTAL', 'REALIZADO', 'ABIERTAS', 'VENCIDAS', 'NO REALIZADO', '% CUMPL.', '% AVANCE'];
   // vinculo = { hoja, a, b, col } → las cifras se calculan con fórmulas desde la hoja Minuta (se actualizan solas)
   if (vinculo) {
     const H = `'${String(vinculo.hoja).replace(/'/g, "''")}'!`;
@@ -261,18 +266,20 @@ const tablaPersonal = (ws, fila, porPersonal, col0 = 1, titulo = 'ENCARGADO', vi
         ws.getCell(L(3)).value = { formula: `COUNTIFS(${k2},${R('AC')},"PENDIENTE")+COUNTIFS(${k2},${R('AC')},"PROCESO")`, result: p.Pendiente + p.Proceso };
         ws.getCell(L(4)).value = { formula: `SUMIFS(${R('AP')},${k2})`, result: p.vencidas };
         ws.getCell(L(5)).value = { formula: `COUNTIFS(${k2},${R('AC')},"NO REALIZADO")`, result: p['No Realizado'] };
-        ws.getCell(L(6)).value = { formula: `IFERROR(${L(2)}/${L(1)},0)`, result: p.cumplimiento / 100 };
+        ws.getCell(L(6)).value = { formula: `IFERROR(${L(2)}/(${L(2)}+${L(5)}+SUMIFS(${R(COL.pasado)},${k2})),"-")`, result: vPct(p.cumplimiento) };
+        ws.getCell(L(7)).value = { formula: `IFERROR(${L(2)}/${L(1)},0)`, result: p.avance / 100 };
         cfCumplimiento(ws, L(6), L(6));
       });
     });
   }
   cab.forEach((t, i) => { const c = ws.getCell(fila, col0 + i); c.value = t; c.font = { bold: true, size: 9, color: { argb: C.blanco } }; c.fill = fill(C.oscuro); c.alignment = { horizontal: 'center' }; c.border = bordeFino; });
   porPersonal.forEach((p, k) => {
-    const vals = [p.personal, p.total, p.Realizado, p.Pendiente + p.Proceso, p.vencidas, p['No Realizado'], p.cumplimiento / 100];
+    const vals = [p.personal, p.total, p.Realizado, p.Pendiente + p.Proceso, p.vencidas, p['No Realizado'], vPct(p.cumplimiento), p.avance / 100];
     vals.forEach((v, i) => {
       const c = ws.getCell(fila + 1 + k, col0 + i); c.value = v; c.border = bordeFino; c.font = { size: 9, bold: i === 0 || i === 6 };
       c.alignment = { horizontal: i ? 'center' : 'left' };
-      if (i === 6) { c.numFmt = '0%'; c.font = { size: 9, bold: true, color: { argb: p.cumplimiento >= 80 ? 'FF047857' : p.cumplimiento >= 50 ? 'FFB45309' : 'FFBE123C' } }; }
+      if (i === 6) { c.numFmt = '0%'; c.font = { size: 9, bold: true, color: { argb: colorPctXL(p.cumplimiento) } }; }
+      if (i === 7) c.numFmt = '0%';
       if (i === 4 && v) c.font = { size: 9, bold: true, color: { argb: 'FFBE123C' } };
     });
   });
@@ -381,18 +388,18 @@ const bandaTitulo = (ws, r, texto, color = C.teal) => {
 // FÓRMULAS: el resumen de arriba se calcula desde la tabla de tareas, así al cambiar el ESTADO
 // (lista desplegable) o la FECHA REALIZADO en Excel, se actualizan los indicadores, los % y la situación.
 // Columnas ocultas de apoyo (a la derecha de la grilla): AO = responsable, AP = vencida (1/0),
-// AQ = realizada a tiempo (1) / atrasada (-1), AR = sección.
+// AQ = realizada a tiempo (1) / atrasada (-1), AR = sección, AS = abierta con el plazo pasado (1/0, para el % de cumplimiento).
 // ---------------------------------------------------------------------
-const COL = { estimada: 'Z', compromiso: 'W', estado: 'AC', realizado: 'AF', situacion: 'AI', resp: 'AO', venc: 'AP', tiempo: 'AQ', sec: 'AR' };
+const COL = { estimada: 'Z', compromiso: 'W', estado: 'AC', realizado: 'AF', situacion: 'AI', resp: 'AO', venc: 'AP', tiempo: 'AQ', sec: 'AR', pasado: 'AS' };
 const ESTADOS_XL = ['PENDIENTE', 'PROCESO', 'REALIZADO', 'NO REALIZADO'];
 const fx = (formula, result) => ({ formula, result });
 const cfColor = (argb) => ({ font: { color: { argb }, bold: true } });
 const cfFill = (argb) => ({ fill: { type: 'pattern', pattern: 'solid', bgColor: { argb } } });
 /** Reglas de color por % de cumplimiento (verde ≥ 80 %, ámbar ≥ 50 %, rojo). */
 const cfCumplimiento = (ws, ref, celda) => ws.addConditionalFormatting({ ref, rules: [
-  { type: 'expression', priority: 1, formulae: [`${celda}>=0.8`], style: cfColor('FF047857') },
+  { type: 'expression', priority: 1, formulae: [`AND(ISNUMBER(${celda}),${celda}>=0.8)`], style: cfColor('FF047857') },
   { type: 'expression', priority: 2, formulae: [`AND(${celda}>=0.5,${celda}<0.8)`], style: cfColor('FFB45309') },
-  { type: 'expression', priority: 3, formulae: [`${celda}<0.5`], style: cfColor('FFBE123C') }
+  { type: 'expression', priority: 3, formulae: [`AND(ISNUMBER(${celda}),${celda}<0.5)`], style: cfColor('FFBE123C') }
 ] });
 const fSituacion = (r) => {
   const E = `${COL.estado}${r}`, Z0 = `${COL.estimada}${r}`, F0 = `${COL.realizado}${r}`, V = `${COL.venc}${r}`;
@@ -417,38 +424,39 @@ const hojaMinuta = (wb, logo, m, nombre = 'Minuta') => {
 
   let f = encabezado(wb, ws, logo, 'MINUTA DE MEJORA CONTINUA', `${m.nombre}`, GRILLA);
 
-  // --- Datos de la minuta (4 bloques iguales) ---
+  // --- Datos de la minuta (5 bloques iguales) ---
   const responsables = new Set(items.map(it => String(it.personal || '').trim().toUpperCase()).filter(Boolean)).size;
   const secciones = new Set(items.map(it => String(it.seccion || '').trim().toUpperCase()).filter(Boolean)).size;
-  const datos = [['FECHA DE REUNIÓN', formatDateForDisplay(m.fecha)], ['TOTAL DE TAREAS', r.total], ['RESPONSABLES', responsables], ['SECCIONES', secciones || '-']];
+  const datos = [['FECHA DE REUNIÓN', formatDateForDisplay(m.fecha)], ['TOTAL DE TAREAS', r.total], ['RESPONSABLES', responsables], ['SECCIONES', secciones || '-'], ['REPROGRAMADAS', r.reprogramadas]];
   const pend = [];   // fórmulas que se escriben cuando ya se conoce el rango de la tabla
   datos.forEach(([etq, val], i) => {
-    const c1 = i * 10 + 1;
-    celdaGrilla(ws, f, c1 + 1, 8, etq, { font: { bold: true, size: 8, color: { argb: 'FF64748B' } }, fill: C.gris });
-    const cel = celdaGrilla(ws, f + 1, c1 + 1, 8, val, { font: { bold: true, size: 13, color: { argb: C.oscuro } } });
+    const c1 = i * 8 + 1;
+    celdaGrilla(ws, f, c1 + 1, 6, etq, { font: { bold: true, size: 8, color: { argb: 'FF64748B' } }, fill: C.gris });
+    const cel = celdaGrilla(ws, f + 1, c1 + 1, 6, val, { font: { bold: true, size: 13, color: { argb: C.oscuro } } });
     if (etq === 'TOTAL DE TAREAS') pend.push((R) => { cel.value = fx(`COUNTA(${R(COL.estado)})`, r.total); });
   });
   ws.getRow(f).height = 16; ws.getRow(f + 1).height = 24;
   f += 3;
 
-  // --- Indicadores (8 tarjetas iguales) ---
+  // --- Indicadores (10 tarjetas iguales) ---
   f = bandaTitulo(ws, f, 'RESUMEN DE CUMPLIMIENTO');
   f++;
-  const colorCumpl = r.cumplimiento >= 80 ? 'FF047857' : r.cumplimiento >= 50 ? 'FFB45309' : 'FFBE123C';
+  const colorCumpl = colorPctXL(r.cumplimiento);
   const tarjetas = [
     ['TOTAL', r.total, 1, C.oscuro], ['REALIZADO', r.Realizado, pct(r.Realizado, r.total), 'FF047857'],
     ['EN PROCESO', r.Proceso, pct(r.Proceso, r.total), 'FF0369A1'], ['PENDIENTE', r.Pendiente, pct(r.Pendiente, r.total), 'FFB45309'],
     ['NO REALIZADO', r['No Realizado'], pct(r['No Realizado'], r.total), 'FFBE123C'], ['VENCIDAS', r.vencidas, pct(r.vencidas, r.total), 'FFE11D48'],
-    ['A TIEMPO', r.aTiempo, r.pctATiempo / 100, C.teal], ['CUMPLIMIENTO', r.cumplimiento / 100, null, colorCumpl]
+    ['EN PLAZO', r.enPlazo, pct(r.enPlazo, r.total), 'FF475569'], ['A TIEMPO', r.aTiempo, r.pctATiempo / 100, C.teal],
+    ['AVANCE', r.avance / 100, 'del total', 'FF0369A1'], ['CUMPLIMIENTO', vPct(r.cumplimiento), 'de lo exigible', colorCumpl]
   ];
   const celdas = {};
   tarjetas.forEach(([etq, n, p, color], i) => {
-    const c1 = i * 5 + 1;
+    const c1 = i * 4 + 1, esPct = etq === 'CUMPLIMIENTO' || etq === 'AVANCE';
     if (etq === 'CUMPLIMIENTO') color = C.oscuro;   // su color lo da la regla según el %
     const marco = { top: { style: 'thin', color: { argb: color } }, bottom: { style: 'thin', color: { argb: color } }, left: { style: 'thin', color: { argb: color } }, right: { style: 'thin', color: { argb: color } } };
-    celdaGrilla(ws, f, c1, 5, etq, { font: { bold: true, size: 8, color: { argb: C.blanco } }, fill: color, border: marco });
-    const cn = celdaGrilla(ws, f + 1, c1, 5, n, { font: { bold: true, size: 18, color: { argb: color } }, fill: C.blanco, border: marco, numFmt: etq === 'CUMPLIMIENTO' ? '0%' : undefined });
-    const cp = celdaGrilla(ws, f + 2, c1, 5, p === null ? 'tareas realizadas' : p, { font: { size: 9, bold: true, color: { argb: 'FF64748B' } }, fill: C.gris, border: marco, numFmt: p === null ? undefined : '0%' });
+    celdaGrilla(ws, f, c1, 4, etq, { font: { bold: true, size: 8, color: { argb: C.blanco } }, fill: color, border: marco });
+    const cn = celdaGrilla(ws, f + 1, c1, 4, n, { font: { bold: true, size: 18, color: { argb: color } }, fill: C.blanco, border: marco, numFmt: esPct ? '0%' : undefined });
+    const cp = celdaGrilla(ws, f + 2, c1, 4, p, { font: { size: esPct ? 8 : 9, bold: true, color: { argb: 'FF64748B' } }, fill: C.gris, border: marco, numFmt: esPct ? undefined : '0%' });
     celdas[etq] = { n: cn, p: cp };
   });
   const A = (c) => c.address.replace(/([A-Z]+)(\d+)/, '$$$1$$$2');   // referencia absoluta
@@ -465,18 +473,30 @@ const hojaMinuta = (wb, logo, m, nombre = 'Minuta') => {
     celdas.VENCIDAS.p.value = fx(`IFERROR(${A(celdas.VENCIDAS.n)}/${T},0)`, pct(r.vencidas, r.total));
     celdas['A TIEMPO'].n.value = fx(tiempo, r.aTiempo);
     celdas['A TIEMPO'].p.value = fx(`IFERROR(${tiempo}/(${tiempo}+${atraso}),0)`, r.pctATiempo / 100);
-    celdas.CUMPLIMIENTO.n.value = fx(`IFERROR(${A(celdas.REALIZADO.n)}/${T},0)`, r.cumplimiento / 100);
+    const pasado = `SUM(${R(COL.pasado)})`, eR = R(COL.estado);
+    celdas['EN PLAZO'].n.value = fx(`SUMPRODUCT(((${eR}="PENDIENTE")+(${eR}="PROCESO"))*ISNUMBER(${R(COL.estimada)}))-${pasado}`, r.enPlazo);
+    celdas['EN PLAZO'].p.value = fx(`IFERROR(${A(celdas['EN PLAZO'].n)}/${T},0)`, pct(r.enPlazo, r.total));
+    celdas.AVANCE.n.value = fx(`IFERROR(${A(celdas.REALIZADO.n)}/${T},0)`, r.avance / 100);
+    celdas.CUMPLIMIENTO.n.value = fx(`IFERROR(${A(celdas.REALIZADO.n)}/(${A(celdas.REALIZADO.n)}+${A(celdas['NO REALIZADO'].n)}+${pasado}),"-")`, vPct(r.cumplimiento));
     cfCumplimiento(ws, celdas.CUMPLIMIENTO.n.address, A(celdas.CUMPLIMIENTO.n));
   });
   ws.getRow(f).height = 18; ws.getRow(f + 1).height = 32; ws.getRow(f + 2).height = 16;
   f += 4;
-  // Barra de avance centrada
-  const barra = Math.round(r.cumplimiento / 2.5);
-  const cBarra = celdaGrilla(ws, f, 6, 30, `${'█'.repeat(barra)}${'░'.repeat(40 - barra)}   ${r.cumplimiento}% cumplido`, { font: { size: 11, color: { argb: colorCumpl }, bold: true }, border: false });
+  // Barras centradas: cumplimiento y avance
+  const barra = Math.round((r.cumplimiento || 0) / 2.5);
+  const cBarra = celdaGrilla(ws, f, 6, 30, `${'█'.repeat(barra)}${'░'.repeat(40 - barra)}   ${txtPct(r.cumplimiento)} cumplimiento`, { font: { size: 11, color: { argb: colorCumpl }, bold: true }, border: false });
   pend.push(() => {
     const X = A(celdas.CUMPLIMIENTO.n);
-    cBarra.value = fx(`REPT("█",ROUND(${X}*40,0))&REPT("░",40-ROUND(${X}*40,0))&"   "&TEXT(${X},"0%")&" cumplido"`, cBarra.value);
+    cBarra.value = fx(`REPT("█",ROUND(N(${X})*40,0))&REPT("░",40-ROUND(N(${X})*40,0))&"   "&IF(ISNUMBER(${X}),TEXT(${X},"0%"),"—")&" cumplimiento"`, cBarra.value);
     cfCumplimiento(ws, cBarra.address, X);
+  });
+  ws.getRow(f).height = 20;
+  f++;
+  const barraAv = Math.round(r.avance / 2.5);
+  const cAvance = celdaGrilla(ws, f, 6, 30, `${'█'.repeat(barraAv)}${'░'.repeat(40 - barraAv)}   ${r.avance}% avance`, { font: { size: 11, color: { argb: 'FF0369A1' }, bold: true }, border: false });
+  pend.push(() => {
+    const X = A(celdas.AVANCE.n);
+    cAvance.value = fx(`REPT("█",ROUND(${X}*40,0))&REPT("░",40-ROUND(${X}*40,0))&"   "&TEXT(${X},"0%")&" avance"`, cAvance.value);
   });
   ws.getRow(f).height = 20;
   f += 2;
@@ -486,20 +506,20 @@ const hojaMinuta = (wb, logo, m, nombre = 'Minuta') => {
   if (porPersonal.length) {
     f = bandaTitulo(ws, f, 'RESUMEN POR RESPONSABLE');
     f++;
-    const cab = [['RESPONSABLE', 10], ['TOTAL', 4], ['REALIZADO', 4], ['EN PROCESO', 4], ['PENDIENTE', 4], ['NO REALIZADO', 4], ['VENCIDAS', 4], ['% CUMPLIMIENTO', 6]];
+    const cab = [['RESPONSABLE', 8], ['TOTAL', 4], ['REALIZADO', 4], ['EN PROCESO', 4], ['PENDIENTE', 4], ['NO REALIZADO', 4], ['VENCIDAS', 4], ['% CUMPL.', 4], ['% AVANCE', 4]];
     let c = 1;
     cab.forEach(([t, span]) => { celdaGrilla(ws, f, c, span, t, { font: { bold: true, size: 8, color: { argb: C.blanco } }, fill: C.oscuro }); c += span; });
     ws.getRow(f).height = 22;
     porPersonal.forEach((p, k) => {
       const rr = f + 1 + k;
-      const vals = [p.personal, p.total, p.Realizado, p.Proceso, p.Pendiente, p['No Realizado'], p.vencidas, p.cumplimiento / 100];
+      const vals = [p.personal, p.total, p.Realizado, p.Proceso, p.Pendiente, p['No Realizado'], p.vencidas, vPct(p.cumplimiento), p.avance / 100];
       let cc = 1;
       const fila = [];
       vals.forEach((v, i) => {
         const [, span] = cab[i];
         fila.push(celdaGrilla(ws, rr, cc, span, v, {
           font: { size: 9, bold: i === 0 || i === 7, color: { argb: i === 6 ? 'FFBE123C' : C.oscuro } },
-          fill: k % 2 ? 'FFF8FAFC' : C.blanco, al: i === 0 ? 'left' : 'center', indent: i === 0 ? 1 : 0, numFmt: i === 7 ? '0%' : (i > 0 ? '0;-0;"-"' : undefined)
+          fill: k % 2 ? 'FFF8FAFC' : C.blanco, al: i === 0 ? 'left' : 'center', indent: i === 0 ? 1 : 0, numFmt: i >= 7 ? '0%' : (i > 0 ? '0;-0;"-"' : undefined)
         }));
         cc += span;
       });
@@ -511,10 +531,11 @@ const hojaMinuta = (wb, logo, m, nombre = 'Minuta') => {
           fila[idx].value = fx(`COUNTIFS(${cR},${R(COL.estado)},"${est}")`, fila[idx].value);
         });
         fila[6].value = fx(`SUMIFS(${R(COL.venc)},${cR})`, p.vencidas);
-        fila[7].value = fx(`IFERROR(${A(fila[2])}/${A(fila[1])},0)`, p.cumplimiento / 100);
+        fila[7].value = fx(`IFERROR(${A(fila[2])}/(${A(fila[2])}+${A(fila[5])}+SUMIFS(${R(COL.pasado)},${cR})),"-")`, vPct(p.cumplimiento));
+        fila[8].value = fx(`IFERROR(${A(fila[2])}/${A(fila[1])},0)`, p.avance / 100);
         cfCumplimiento(ws, fila[7].address, A(fila[7]));
       });
-      ws.getRow(rr).height = altoPorTexto([[p.personal, 10]], 18);
+      ws.getRow(rr).height = altoPorTexto([[p.personal, 8]], 18);
     });
     f += porPersonal.length + 2;
   }
@@ -532,11 +553,12 @@ const hojaMinuta = (wb, logo, m, nombre = 'Minuta') => {
     if (sec && sec !== seccionAnt) {
       const n = items.filter(x => String(x.seccion || '').trim().replace(/\s+/g, ' ').toUpperCase() === sec);
       const rs = resumenItems(n);
-      const cs = celdaGrilla(ws, rr, 1, GRILLA, `${sec}   ·   ${plural(n.length, 'tarea', 'tareas')}   ·   ${rs.cumplimiento}% cumplido`, { font: { bold: true, size: 10, color: { argb: C.oscuro } }, fill: 'FFFDE68A' });
+      const cs = celdaGrilla(ws, rr, 1, GRILLA, `${sec}   ·   ${plural(n.length, 'tarea', 'tareas')}   ·   ${txtPct(rs.cumplimiento)} cumplimiento   ·   ${rs.avance}% avance`, { font: { bold: true, size: 10, color: { argb: C.oscuro } }, fill: 'FFFDE68A' });
       const txtSec = sec.replace(/"/g, '""');
       pend.push((R) => {
         const nT = `COUNTIF(${R(COL.sec)},"${txtSec}")`;
-        cs.value = fx(`"${txtSec}   ·   "&${nT}&IF(${nT}=1," tarea"," tareas")&"   ·   "&TEXT(IFERROR(COUNTIFS(${R(COL.sec)},"${txtSec}",${R(COL.estado)},"REALIZADO")/${nT},0),"0%")&" cumplido"`, cs.value);
+        const nE = (est) => `COUNTIFS(${R(COL.sec)},"${txtSec}",${R(COL.estado)},"${est}")`;
+        cs.value = fx(`"${txtSec}   ·   "&${nT}&IF(${nT}=1," tarea"," tareas")&"   ·   "&IFERROR(TEXT(${nE('REALIZADO')}/(${nE('REALIZADO')}+${nE('NO REALIZADO')}+SUMIFS(${R(COL.pasado)},${R(COL.sec)},"${txtSec}")),"0%"),"—")&" cumplimiento   ·   "&TEXT(IFERROR(${nE('REALIZADO')}/${nT},0),"0%")&" avance"`, cs.value);
       });
       ws.getRow(rr).height = 20; rr++; par = 0;
     }
@@ -556,6 +578,7 @@ const hojaMinuta = (wb, logo, m, nombre = 'Minuta') => {
       if (col.clave === 'realizado') estilo.numFmt = 'dd-mm-yyyy';
       const cel = celdaGrilla(ws, rr, cc, col.span, v, estilo);
       if (col.clave === 'estado') cel.dataValidation = { type: 'list', allowBlank: false, showErrorMessage: true, errorTitle: 'Estado', error: 'Elige: PENDIENTE, PROCESO, REALIZADO o NO REALIZADO', formulae: [`"${ESTADOS_XL.join(',')}"`] };
+      if (col.clave === 'estimada' && reprogramadaDe(it)) cel.note = textoReprogramada(it);
       if (col.clave === 'situacion') cel.value = fx(fSituacion(rr), v);
       if (!(v instanceof Date)) textos.push([v, col.span]);
       cc += col.span;
@@ -566,6 +589,10 @@ const hojaMinuta = (wb, logo, m, nombre = 'Minuta') => {
     ws.getCell(`${COL.resp}${rr}`).value = String(it.personal || '').trim().toUpperCase() || 'SIN ASIGNAR';
     ws.getCell(`${COL.sec}${rr}`).value = sec;
     ws.getCell(`${COL.venc}${rr}`).value = fx(`IF(AND(OR(${E}="PENDIENTE",${E}="PROCESO"),ISNUMBER(${W}),ISNUMBER(${Z}),${Z}<TODAY()),1,0)`, vencida ? 1 : 0);
+    // Plazo pasado a la fecha de corte: hoy en la minuta actual, la reunión siguiente en las anteriores
+    const corte = corteMinuta(m.id), abierta = it.estado === 'Pendiente' || it.estado === 'Proceso';
+    const fCorte = corte ? `DATE(${corte.split('-').map(Number).join(',')})` : 'TODAY()';
+    ws.getCell(`${COL.pasado}${rr}`).value = fx(`IF(AND(OR(${E}="PENDIENTE",${E}="PROCESO"),ISNUMBER(${Z})),IF(INT(${Z})<${fCorte},1,0),0)`, abierta && it.fecha_estimada && it.fecha_estimada < (corte || hoyISO()) ? 1 : 0);
     const tA = it.estado === 'Realizado' && it.fecha_realizado && it.fecha_estimada ? (it.fecha_realizado <= it.fecha_estimada ? 1 : -1) : 0;
     ws.getCell(`${COL.tiempo}${rr}`).value = fx(`IF(AND(${E}="REALIZADO",ISNUMBER(${F}),ISNUMBER(${Z})),IF(INT(${F})<=INT(${Z}),1,-1),0)`, tA);
     ultimaFila = rr;
@@ -592,13 +619,14 @@ const hojaMinuta = (wb, logo, m, nombre = 'Minuta') => {
     ws.addConditionalFormatting({ ref: `${COL.estimada}${a}:${COL.estimada}${b}`, rules: [{ type: 'expression', priority: 8, formulae: [`$${COL.venc}${a}=1`], style: cfColor('FFBE123C') }] });
     ws.addConditionalFormatting({ ref: `A${a}:AN${b}`, rules: [{ type: 'expression', priority: 20, formulae: [`$${COL.venc}${a}=1`], style: cfFill(C.rojoClaro) }] });
   }
-  ['AO', 'AP', 'AQ', 'AR'].forEach(c => { ws.getColumn(c).hidden = true; });
+  ['AO', 'AP', 'AQ', 'AR', 'AS'].forEach(c => { ws.getColumn(c).hidden = true; });
   ws.pageSetup.printArea = `A1:AN${rr + 3}`;
   wb.calcProperties = { ...(wb.calcProperties || {}), fullCalcOnLoad: true };
 
   // Leyenda
   rr++;
-  celdaGrilla(ws, rr, 1, GRILLA, 'Cambia el ESTADO (lista desplegable) y la FECHA REALIZADO: el resumen, los %, la situación y los colores se actualizan solos.   ·   Filas en rojo = VENCIDAS (Pendiente o En proceso con la fecha estimada pasada).   ·   Cumplimiento = Realizadas / total.', { font: { italic: true, size: 8, color: { argb: 'FF64748B' } }, border: false });
+  ws.getRow(rr).height = 26;
+  celdaGrilla(ws, rr, 1, GRILLA, 'Cambia el ESTADO (lista desplegable) y la FECHA REALIZADO: el resumen, los %, la situación y los colores se actualizan solos.   ·   Filas en rojo = VENCIDAS (Pendiente o En proceso con la fecha estimada pasada).   ·   Cumplimiento = Realizadas / (Realizadas + No realizadas + las que ya pasaron su plazo).   ·   Avance = Realizadas / total.', { font: { italic: true, size: 8, color: { argb: 'FF64748B' } }, border: false });
 
   // Al imprimir, el encabezado de la tabla se repite en cada página
   ws.pageSetup.printTitlesRow = `${filaCab}:${filaCab}`;
@@ -611,8 +639,8 @@ const hojaDashboardMinuta = (wb, logo, m, evo, wsMinuta = null) => {
   const r = resumenItems(items);
   const porPersonal = resumenPorPersonalDe(items);
   const ws = wb.addWorksheet(nombreHoja('Dashboard'), { pageSetup: { orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 }, properties: { tabColor: { argb: 'FF10B981' } } });
-  ws.columns = [24, 10, 12, 12, 12, 14, 12, 4, 12, 12, 12, 12].map(w => ({ width: w }));
-  let f = encabezado(wb, ws, logo, 'DASHBOARD MINUTA', `${m.nombre}  ·  Cumplimiento ${r.cumplimiento}%`, 12);
+  ws.columns = [24, 10, 12, 12, 12, 14, 12, 12, 10, 10, 10, 10].map(w => ({ width: w }));
+  let f = encabezado(wb, ws, logo, 'DASHBOARD MINUTA', `${m.nombre}  ·  Cumplimiento ${txtPct(r.cumplimiento)}  ·  Avance ${r.avance}%`, 12);
   f = tituloSeccion(ws, f, 'ESTADO DE LAS TAREAS', 12);
   insertarImagen(wb, ws, graficoPNG(cfgEstados(r), 700, 340), f, 0, 520, 252);
   f += 14;
@@ -631,30 +659,34 @@ const hojaDashboardMinuta = (wb, logo, m, evo, wsMinuta = null) => {
 
 const hojaResumenGeneral = (wb, logo, minutas, evo) => {
   const ws = wb.addWorksheet(nombreHoja('Resumen General'), { pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 }, properties: { tabColor: { argb: C.oscuro } } });
-  ws.columns = [34, 13, 10, 11, 11, 12, 13, 11, 13].map(w => ({ width: w }));
+  ws.columns = [34, 13, 10, 11, 11, 12, 13, 11, 13, 13].map(w => ({ width: w }));
   const ult = minutas[minutas.length - 1];
-  let f = encabezado(wb, ws, logo, 'RESUMEN GENERAL DE MINUTAS', `${minutas.length} minuta(s) · del ${formatDateForDisplay(minutas[0].fecha)} al ${formatDateForDisplay(ult.fecha)}`, 9);
-  f = tituloSeccion(ws, f, `SITUACIÓN ACTUAL (última minuta: ${ult.nombre})`, 9);
+  let f = encabezado(wb, ws, logo, 'RESUMEN GENERAL DE MINUTAS', `${minutas.length} minuta(s) · del ${formatDateForDisplay(minutas[0].fecha)} al ${formatDateForDisplay(ult.fecha)}`, 10);
+  f = tituloSeccion(ws, f, `SITUACIÓN ACTUAL (última minuta: ${ult.nombre})`, 10);
   f = bloqueResumen(ws, f, resumenItems(itemsDeMinuta(ult.id)));
-  f = tituloSeccion(ws, f, 'EVOLUCIÓN POR MINUTA', 9);
-  const cab = ['MINUTA', 'FECHA', 'TOTAL', 'PENDIENTE', 'PROCESO', 'REALIZADO', 'NO REALIZADO', 'VENCIDAS', '% CUMPL.'];
+  f = tituloSeccion(ws, f, 'EVOLUCIÓN POR MINUTA', 10);
+  const cab = ['MINUTA', 'FECHA', 'TOTAL', 'PENDIENTE', 'PROCESO', 'REALIZADO', 'NO REALIZADO', 'VENCIDAS', '% CUMPL.', '% AVANCE'];
   cab.forEach((t, i) => { const c = ws.getCell(f, i + 1); c.value = t; c.font = { bold: true, size: 9, color: { argb: C.blanco } }; c.fill = fill(C.oscuro); c.alignment = { horizontal: 'center' }; c.border = bordeFino; });
   evo.forEach((e, k) => {
-    const vals = [e.minuta.nombre, fechaExcel(e.minuta.fecha), e.total, e.Pendiente, e.Proceso, e.Realizado, e['No Realizado'], e.vencidas, e.cumplimiento / 100];
+    const vals = [e.minuta.nombre, fechaExcel(e.minuta.fecha), e.total, e.Pendiente, e.Proceso, e.Realizado, e['No Realizado'], e.vencidas, vPct(e.cumplimiento), e.avance / 100];
     vals.forEach((v, i) => {
       const c = ws.getCell(f + 1 + k, i + 1); c.value = v; c.border = bordeFino; c.font = { size: 9 };
       c.alignment = { horizontal: i ? 'center' : 'left' };
       if (k % 2) c.fill = fill('FFF8FAFC');
       if (v instanceof Date) c.numFmt = 'dd-mm-yyyy';
       if (i >= 3 && i <= 6) c.fill = fill(FILL_ESTADO[cab[i] === 'NO REALIZADO' ? 'No Realizado' : cab[i][0] + cab[i].slice(1).toLowerCase()]);
-      if (i === 8) { c.numFmt = '0%'; c.font = { size: 9, bold: true, color: { argb: e.cumplimiento >= 80 ? 'FF047857' : e.cumplimiento >= 50 ? 'FFB45309' : 'FFBE123C' } }; }
+      if (i === 8) { c.numFmt = '0%'; c.font = { size: 9, bold: true, color: { argb: colorPctXL(e.cumplimiento) } }; }
+      if (i === 9) c.numFmt = '0%';
     });
   });
   f += evo.length + 2;
   // Promedio
-  const prom = evo.length ? Math.round(evo.reduce((s, e) => s + e.cumplimiento, 0) / evo.length) : 0;
-  ws.getCell(f, 1).value = 'PROMEDIO DE CUMPLIMIENTO'; ws.getCell(f, 1).font = { bold: true };
-  ws.getCell(f, 9).value = prom / 100; ws.getCell(f, 9).numFmt = '0%'; ws.getCell(f, 9).font = { bold: true, size: 12 }; ws.getCell(f, 9).alignment = { horizontal: 'center' };
+  const promedio = (campo) => { const l = evo.map(e => e[campo]).filter(v => v !== null); return l.length ? Math.round(l.reduce((s, v) => s + v, 0) / l.length) : null; };
+  ws.getCell(f, 1).value = 'PROMEDIO (cumplimiento y avance)'; ws.getCell(f, 1).font = { bold: true };
+  [[9, 'cumplimiento'], [10, 'avance']].forEach(([col, campo]) => {
+    const c = ws.getCell(f, col);
+    c.value = vPct(promedio(campo)); c.numFmt = '0%'; c.font = { bold: true, size: 12 }; c.alignment = { horizontal: 'center' };
+  });
   return ws;
 };
 
@@ -664,7 +696,7 @@ const hojaDashboardGeneral = (wb, logo, minutas, evo) => {
   const r = resumenItems(itemsUlt);
   const porPersonal = resumenPorPersonalDe(itemsUlt);
   const ws = wb.addWorksheet(nombreHoja('Dashboard'), { pageSetup: { orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 }, properties: { tabColor: { argb: 'FF10B981' } } });
-  ws.columns = [24, 10, 12, 12, 12, 14, 12, 4, 12, 12, 12, 12].map(w => ({ width: w }));
+  ws.columns = [24, 10, 12, 12, 12, 14, 12, 12, 10, 10, 10, 10].map(w => ({ width: w }));
   let f = encabezado(wb, ws, logo, 'DASHBOARD GENERAL', `Evolución de ${minutas.length} minuta(s) · Actual: ${ult.nombre}`, 12);
   f = tituloSeccion(ws, f, 'EVOLUCIÓN SEMANA A SEMANA', 12);
   insertarImagen(wb, ws, graficoPNG(cfgEvolucion(evo), 1000, 420), f, 0, 860, 360);
@@ -761,6 +793,7 @@ const COLS_GENERAL = [
   { t: 'ESTADO', w: 14, v: t => t.estado, al: 'center', clave: 'estado' },
   { t: 'FECHA COMPROMISO', w: 14, v: t => fechaExcel(t.fecha_compromiso), al: 'center' },
   { t: 'FECHA ESTIMADA', w: 14, v: t => fechaExcel(t.fecha_estimada) || t.fecha_texto || '', al: 'center', clave: 'estimada' },
+  { t: 'REPROGRAMADA', w: 18, v: t => textoReprogramada(t).replace('Reprogramada ', ''), al: 'center' },
   { t: 'FECHA REALIZADO', w: 14, v: t => (t.estado === 'Realizado' ? fechaExcel(t.fecha_realizado) : ''), al: 'center', clave: 'realizado' },
   { t: 'DÍAS', w: 8, v: t => (t.dias ?? ''), al: 'center' },
   { t: 'N° MINUTAS', w: 10, v: t => t.semanas, al: 'center' },
@@ -808,11 +841,11 @@ export const exportarGeneralExcel = async () => {
 
     // Hoja 1: Resumen general con KPIs, tablas y gráficos
     const ws = wb.addWorksheet(nombreHoja('Dashboard General'), { pageSetup: { orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 }, properties: { tabColor: { argb: C.oscuro } } });
-    ws.columns = [24, 10, 12, 12, 12, 14, 12, 4, 12, 12, 12, 12].map(w => ({ width: w }));
+    ws.columns = [24, 10, 12, 12, 12, 14, 12, 12, 10, 10, 10, 10].map(w => ({ width: w }));
     let f = encabezado(wb, ws, logo, 'DASHBOARD GENERAL DE MINUTAS', `${k.minutas} minuta(s) · ${k.total} tareas únicas · ${filtros}`, 12);
     f = tituloSeccion(ws, f, 'RESUMEN (cada tarea contada una vez, con su último estado)', 12);
     f = bloqueResumen(ws, f, k);
-    const extras = [['Tareas abiertas (Pendiente + Proceso)', k.abiertas], ['Días promedio en cerrar una tarea', k.promDiasCierre ?? '-'], ['Minutas promedio que lleva abierta una tarea', k.promSemanasAbiertas ?? '-'], ['Abiertas que ya no aparecen en la minuta actual', k.sinActual]];
+    const extras = [['Tareas abiertas (Pendiente + Proceso)', k.abiertas], ['Tareas reprogramadas (les corrieron el plazo)', k.reprogramadas], ['Días promedio en cerrar una tarea', k.promDiasCierre ?? '-'], ['Minutas promedio que lleva abierta una tarea', k.promSemanasAbiertas ?? '-'], ['Abiertas que ya no aparecen en la minuta actual', k.sinActual]];
     extras.forEach(([a, b], i) => {
       ws.mergeCells(f + i, 1, f + i, 5); ws.getCell(f + i, 1).value = a; ws.getCell(f + i, 1).font = { bold: true, size: 9 };
       ws.getCell(f + i, 6).value = b; ws.getCell(f + i, 6).font = { bold: true, size: 11, color: { argb: C.teal } }; ws.getCell(f + i, 6).alignment = { horizontal: 'center' };
@@ -835,6 +868,7 @@ export const exportarGeneralExcel = async () => {
     // Hojas con las listas
     hojaListaGeneral(wb, logo, 'Abiertas', 'Tareas en Pendiente o Proceso (las vencidas en rojo)', filtrarLista(ts, 'abiertas'), 'FFF59E0B');
     hojaListaGeneral(wb, logo, 'Vencidas', 'Con Fecha Compromiso y plazo (Fecha Estimada) ya pasado', filtrarLista(ts, 'vencidas'), 'FFE11D48');
+    hojaListaGeneral(wb, logo, 'Reprogramadas', 'Tareas a las que les corrieron el plazo (Fecha Estimada)', filtrarLista(ts, 'reprogramadas'), 'FF7C3AED');
     hojaListaGeneral(wb, logo, 'Realizadas', 'Tareas cumplidas, con su fecha de realización', filtrarLista(ts, 'Realizado'), 'FF10B981');
     hojaListaGeneral(wb, logo, 'No Realizadas', 'Tareas marcadas como No Realizado', filtrarLista(ts, 'No Realizado'), 'FFBE123C');
     hojaListaGeneral(wb, logo, 'Todas las tareas', 'Listado completo de tareas únicas', filtrarLista(ts, 'todas'), 'FF64748B');

@@ -8,7 +8,7 @@
 //   · guarda cuándo apareció por primera vez, cuándo se realizó y cuántas semanas estuvo abierta
 // =====================================================================
 import { hoyISO, formatDateForDisplay } from '../../core/utils.js';
-import { dbMinutas, dbMinutasItems, ESTADOS_MINUTA, resumenItems, esVencida, claveSeccion } from './minutas.service.js';
+import { dbMinutas, dbMinutasItems, ESTADOS_MINUTA, resumenItems, esVencida, claveSeccion, reprogramadaDe } from './minutas.service.js';
 
 const { ref, computed } = Vue;
 
@@ -119,6 +119,7 @@ export const realizadasPorMes = computed(() => {
 export const LISTAS_GENERAL = [
   { k: 'abiertas', l: 'Abiertas', icon: 'fa-hourglass-half', cls: 'bg-amber-100 text-amber-800 border-amber-300' },
   { k: 'vencidas', l: 'Vencidas', icon: 'fa-triangle-exclamation', cls: 'bg-rose-600 text-white border-rose-600' },
+  { k: 'reprogramadas', l: 'Reprogramadas', icon: 'fa-calendar-plus', cls: 'bg-violet-100 text-violet-800 border-violet-300' },
   { k: 'Realizado', l: 'Realizadas', icon: 'fa-circle-check', cls: 'bg-emerald-100 text-emerald-800 border-emerald-300' },
   { k: 'No Realizado', l: 'No realizadas', icon: 'fa-circle-xmark', cls: 'bg-rose-100 text-rose-800 border-rose-300' },
   { k: 'antiguas', l: 'Más tiempo abiertas', icon: 'fa-clock', cls: 'bg-slate-200 text-slate-700 border-slate-300' },
@@ -129,6 +130,7 @@ export const filtrarLista = (ts, lista) => {
   switch (lista) {
     case 'abiertas': return abiertas.sort((a, b) => (b.vencida - a.vencida) || String(a.fecha_estimada || '9').localeCompare(String(b.fecha_estimada || '9')));
     case 'vencidas': return ts.filter(t => t.vencida).sort((a, b) => String(a.fecha_estimada).localeCompare(String(b.fecha_estimada)));
+    case 'reprogramadas': return ts.filter(t => reprogramadaDe(t)).sort((a, b) => reprogramadaDe(b).veces - reprogramadaDe(a).veces || String(a.fecha_estimada).localeCompare(String(b.fecha_estimada)));
     case 'Realizado': return ts.filter(t => t.estado === 'Realizado').sort((a, b) => String(b.fecha_realizado || b.ultimaMinuta.fecha).localeCompare(String(a.fecha_realizado || a.ultimaMinuta.fecha)));
     case 'No Realizado': return ts.filter(t => t.estado === 'No Realizado').sort((a, b) => String(b.ultimaMinuta.fecha).localeCompare(String(a.ultimaMinuta.fecha)));
     case 'antiguas': return abiertas.sort((a, b) => (b.dias || 0) - (a.dias || 0)).slice(0, 30);

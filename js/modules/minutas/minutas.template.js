@@ -24,6 +24,9 @@ export default /* html */ `
       <button v-if="$adminGeneral" @click="exportarTodasExcel" :disabled="exportando || !dbMinutas.length" class="bg-white hover:bg-slate-50 text-emerald-700 border border-emerald-300 text-xs font-bold px-3 py-2.5 rounded-xl transition flex items-center gap-2 disabled:opacity-60" title="Todas las minutas en un solo Excel: resumen general, dashboard, histórico y una hoja por minuta">
         <i :class="['fa-solid text-sm', exportando ? 'fa-spinner fa-spin' : 'fa-file-zipper']"></i> Exportar Todas (un archivo)
       </button>
+      <button v-if="isAdmin" @click="abrirRespaldos" class="bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-bold px-3 py-2.5 rounded-xl transition flex items-center gap-2" title="Copias de lo que se borró o reemplazó, para restaurarlo">
+        <i class="fa-solid fa-trash-arrow-up text-sm"></i> Respaldos
+      </button>
       <button @click="descargarPlantillaMinuta" class="text-slate-500 hover:text-slate-800 text-[11px] font-bold px-2 py-2 underline" title="Excel con las columnas para importar">Plantilla</button>
     </div>
   </div>
@@ -63,9 +66,9 @@ export default /* html */ `
                 </div>
                 <div class="flex items-center justify-between text-[9px] font-mono text-slate-500">
                   <span>{{ formatDateForDisplay(m.fecha) }} · {{ itemsDeMinuta(m.id).length }} tareas</span>
-                  <span :class="cumplimientoMinuta(m.id) >= 80 ? 'text-emerald-600' : cumplimientoMinuta(m.id) >= 50 ? 'text-amber-600' : 'text-rose-600'">{{ cumplimientoMinuta(m.id) }}%</span>
+                  <span :class="colorPct(cumplimientoMinuta(m.id))" :title="AYUDA_CUMPLIMIENTO + ' · Avance: ' + avanceMinuta(m.id) + '%'">{{ txtPct(cumplimientoMinuta(m.id)) }}</span>
                 </div>
-                <div class="w-full bg-slate-200 rounded-full h-1 overflow-hidden"><div class="h-1 bg-emerald-500" :style="{ width: cumplimientoMinuta(m.id) + '%' }"></div></div>
+                <div class="w-full bg-slate-200 rounded-full h-1 overflow-hidden"><div class="h-1 bg-emerald-500" :style="{ width: (cumplimientoMinuta(m.id) || 0) + '%' }"></div></div>
               </div>
             </div>
           </div>
@@ -98,14 +101,16 @@ export default /* html */ `
         <div v-if="!tareasUnicas.length" class="flex-grow flex items-center justify-center text-slate-400 text-sm">No hay tareas en el período / filtro elegido.</div>
         <div v-else class="flex-grow overflow-y-auto space-y-4 pr-1">
           <!-- KPIs -->
-          <div class="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-2">
+          <div class="grid grid-cols-2 md:grid-cols-5 xl:grid-cols-10 gap-2">
             <div class="rounded-xl border p-3 bg-slate-50"><p class="text-[10px] font-bold text-slate-500 uppercase">Minutas</p><p class="text-2xl font-extrabold text-slate-800">{{ kpiGeneral.minutas }}</p></div>
             <div class="rounded-xl border p-3 bg-slate-50"><p class="text-[10px] font-bold text-slate-500 uppercase">Tareas</p><p class="text-2xl font-extrabold text-slate-800">{{ kpiGeneral.total }}</p></div>
             <div @click="filtroGeneral.lista = 'Realizado'" class="rounded-xl border p-3 cursor-pointer hover:shadow bg-emerald-100 text-emerald-800 border-emerald-300"><p class="text-[10px] font-bold uppercase">Realizadas</p><p class="text-2xl font-extrabold">{{ kpiGeneral.Realizado }}</p></div>
             <div @click="filtroGeneral.lista = 'No Realizado'" class="rounded-xl border p-3 cursor-pointer hover:shadow bg-rose-100 text-rose-800 border-rose-300"><p class="text-[10px] font-bold uppercase">No realizadas</p><p class="text-2xl font-extrabold">{{ kpiGeneral['No Realizado'] }}</p></div>
             <div @click="filtroGeneral.lista = 'abiertas'" class="rounded-xl border p-3 cursor-pointer hover:shadow bg-amber-100 text-amber-800 border-amber-300"><p class="text-[10px] font-bold uppercase">Abiertas</p><p class="text-2xl font-extrabold">{{ kpiGeneral.abiertas }}</p><p class="text-[9px] opacity-80">{{ kpiGeneral.Pendiente }} pend. · {{ kpiGeneral.Proceso }} proceso</p></div>
             <div @click="filtroGeneral.lista = 'vencidas'" class="rounded-xl border p-3 cursor-pointer hover:shadow bg-rose-600 text-white"><p class="text-[10px] font-bold uppercase">Vencidas</p><p class="text-2xl font-extrabold">{{ kpiGeneral.vencidas }}</p></div>
-            <div class="rounded-xl border p-3 bg-emerald-600 text-white"><p class="text-[10px] font-bold uppercase">% Cumplimiento</p><p class="text-2xl font-extrabold">{{ kpiGeneral.cumplimiento }}%</p><p class="text-[9px] opacity-80">{{ kpiGeneral.pctATiempo }}% a tiempo</p></div>
+            <div class="rounded-xl border p-3 bg-emerald-600 text-white" :title="AYUDA_CUMPLIMIENTO"><p class="text-[10px] font-bold uppercase">% Cumplimiento</p><p class="text-2xl font-extrabold">{{ txtPct(kpiGeneral.cumplimiento) }}</p><p class="text-[9px] opacity-80">{{ kpiGeneral.pctATiempo }}% a tiempo</p></div>
+            <div class="rounded-xl border p-3 bg-sky-600 text-white" :title="AYUDA_AVANCE"><p class="text-[10px] font-bold uppercase">% Avance</p><p class="text-2xl font-extrabold">{{ kpiGeneral.avance }}%</p><p class="text-[9px] opacity-80">{{ kpiGeneral.Realizado }} de {{ kpiGeneral.total }} tareas</p></div>
+            <div @click="filtroGeneral.lista = 'reprogramadas'" class="rounded-xl border p-3 cursor-pointer hover:shadow bg-violet-100 text-violet-800 border-violet-300" title="Tareas a las que les corrieron el plazo"><p class="text-[10px] font-bold uppercase">Reprogram.</p><p class="text-2xl font-extrabold">{{ kpiGeneral.reprogramadas }}</p><p class="text-[9px] opacity-80">plazo corrido</p></div>
             <div class="rounded-xl border p-3 bg-slate-800 text-white"><p class="text-[10px] font-bold uppercase">Días prom. en cerrar</p><p class="text-2xl font-extrabold">{{ kpiGeneral.promDiasCierre ?? '-' }}</p><p class="text-[9px] opacity-80">abiertas: {{ kpiGeneral.promSemanasAbiertas ?? '-' }} minutas prom.</p></div>
           </div>
 
@@ -124,13 +129,14 @@ export default /* html */ `
           <div class="border rounded-xl overflow-hidden">
             <p class="text-xs font-bold text-slate-700 p-3 bg-slate-50 border-b">Cumplimiento por encargado</p>
             <div class="overflow-x-auto"><table class="w-full text-xs">
-              <thead class="bg-slate-100 text-slate-600"><tr><th class="p-2 text-left">Encargado</th><th class="p-2">Tareas</th><th class="p-2">Realizadas</th><th class="p-2">No realizadas</th><th class="p-2">Abiertas</th><th class="p-2">Vencidas</th><th class="p-2 w-40">% Cumplimiento</th></tr></thead>
+              <thead class="bg-slate-100 text-slate-600"><tr><th class="p-2 text-left">Encargado</th><th class="p-2">Tareas</th><th class="p-2">Realizadas</th><th class="p-2">No realizadas</th><th class="p-2">Abiertas</th><th class="p-2">Vencidas</th><th class="p-2 w-40" :title="AYUDA_CUMPLIMIENTO">% Cumplimiento</th><th class="p-2" :title="AYUDA_AVANCE">% Avance</th></tr></thead>
               <tbody>
                 <tr v-for="p in generalPorPersonal" :key="p.personal" class="border-t">
                   <td class="p-2 font-semibold">{{ p.personal }}</td><td class="p-2 text-center">{{ p.total }}</td>
                   <td class="p-2 text-center text-emerald-700 font-bold">{{ p.Realizado }}</td><td class="p-2 text-center text-rose-700">{{ p['No Realizado'] }}</td>
                   <td class="p-2 text-center">{{ p.Pendiente + p.Proceso }}</td><td :class="['p-2 text-center', p.vencidas ? 'text-rose-600 font-bold' : '']">{{ p.vencidas }}</td>
-                  <td class="p-2"><div class="flex items-center gap-2"><div class="flex-1 bg-slate-200 rounded-full h-2 overflow-hidden"><div class="h-2 bg-emerald-500" :style="{ width: p.cumplimiento + '%' }"></div></div><span class="font-bold w-9 text-right">{{ p.cumplimiento }}%</span></div></td>
+                  <td class="p-2"><div class="flex items-center gap-2"><div class="flex-1 bg-slate-200 rounded-full h-2 overflow-hidden"><div class="h-2 bg-emerald-500" :style="{ width: (p.cumplimiento || 0) + '%' }"></div></div><span class="font-bold w-9 text-right">{{ txtPct(p.cumplimiento) }}</span></div></td>
+                  <td class="p-2 text-center text-slate-600">{{ p.avance }}%</td>
                 </tr>
               </tbody>
             </table></div>
@@ -159,7 +165,7 @@ export default /* html */ `
                     <td class="p-2 whitespace-pre-line">{{ t.tarea }}<span v-if="!t.enActual && (t.estado === 'Pendiente' || t.estado === 'Proceso')" class="block text-[10px] text-amber-700 font-bold"><i class="fa-solid fa-circle-info"></i> Ya no aparece en la minuta actual</span></td>
                     <td class="p-2 text-center"><span :class="['inline-block px-2 py-0.5 rounded-full border text-[10px] font-bold', ESTADO_ESTILO[t.estado].badge]">{{ t.estado }}</span><span v-if="t.vencida" class="block text-[9px] text-rose-600 font-bold mt-0.5">Vencida</span></td>
                     <td class="p-2 text-center font-mono">{{ formatDateForDisplay(t.fecha_compromiso) }}</td>
-                    <td :class="['p-2 text-center font-mono', t.vencida ? 'text-rose-700 font-bold' : '']">{{ textoPlazo(t) }}</td>
+                    <td :class="['p-2 text-center font-mono', t.vencida ? 'text-rose-700 font-bold' : '']">{{ textoPlazo(t) }}<span v-if="reprogramadaDe(t)" class="block font-sans text-[9px] text-violet-700 font-bold">{{ textoReprogramada(t) }}</span></td>
                     <td class="p-2 text-center font-mono text-emerald-700 font-bold">{{ t.fecha_realizado ? formatDateForDisplay(t.fecha_realizado) : '-' }}<span v-if="t.aTiempo === false" class="block font-sans text-[9px] text-amber-700">atrasada</span></td>
                     <td class="p-2 text-center font-bold">{{ t.dias ?? '-' }}</td>
                     <td class="p-2 text-center">{{ t.semanas }}</td>
@@ -184,9 +190,12 @@ export default /* html */ `
               <span v-if="minutaSel.creado_por" class="font-normal text-slate-400"> · creada por {{ minutaSel.creado_por }}</span></p>
           </div>
           <div class="flex items-center gap-3">
-            <div class="w-44 space-y-1">
-              <div class="flex justify-between text-[10px] font-bold text-slate-600 uppercase"><span>Cumplimiento</span><span>{{ resumenSel.cumplimiento }}%</span></div>
-              <div class="w-full bg-slate-200 rounded-full h-2.5 shadow-inner overflow-hidden"><div class="bg-emerald-500 h-2.5 transition-all" :style="{ width: resumenSel.cumplimiento + '%' }"></div></div>
+            <div class="w-56 space-y-1">
+              <div class="flex justify-between text-[10px] font-bold text-slate-600 uppercase" :title="AYUDA_CUMPLIMIENTO"><span>Cumplimiento</span><span>{{ txtPct(resumenSel.cumplimiento) }}</span></div>
+              <div class="w-full bg-slate-200 rounded-full h-2.5 shadow-inner overflow-hidden"><div class="bg-emerald-500 h-2.5 transition-all" :style="{ width: (resumenSel.cumplimiento || 0) + '%' }"></div></div>
+              <div class="flex justify-between text-[9px] font-bold text-slate-500 uppercase" :title="AYUDA_AVANCE"><span>Avance</span><span>{{ resumenSel.avance }}%</span></div>
+              <div class="w-full bg-slate-200 rounded-full h-1.5 overflow-hidden"><div class="bg-sky-500 h-1.5 transition-all" :style="{ width: resumenSel.avance + '%' }"></div></div>
+              <p class="text-[9px] text-slate-500">{{ resumenSel.plazoPasado }} con plazo pasado · {{ resumenSel.enPlazo }} en plazo · {{ resumenSel.sinPlazo }} sin plazo</p>
             </div>
             <div class="flex bg-slate-100 rounded-lg p-1 text-xs font-bold">
               <button @click="vistaMinuta = 'tabla'" :class="['px-3 py-1.5 rounded-md', vistaMinuta === 'tabla' ? 'bg-white shadow text-slate-900' : 'text-slate-500']"><i class="fa-solid fa-table mr-1"></i> Tabla</button>
@@ -204,9 +213,9 @@ export default /* html */ `
         <!-- ===================== TABLA ===================== -->
         <template v-if="vistaMinuta === 'tabla'">
           <div class="flex flex-wrap items-center gap-2 mb-3">
-            <button v-for="e in [{k:'',l:'Todas',n:resumenSel.total}, ...ESTADOS_MINUTA.map(x => ({k:x,l:x,n:resumenSel[x]})), {k:'VENCIDAS',l:'Vencidas',n:resumenSel.vencidas}]" :key="e.k"
+            <button v-for="e in [{k:'',l:'Todas',n:resumenSel.total}, ...ESTADOS_MINUTA.map(x => ({k:x,l:x,n:resumenSel[x]})), {k:'VENCIDAS',l:'Vencidas',n:resumenSel.vencidas}, {k:'REPROGRAMADAS',l:'Reprogramadas',n:resumenSel.reprogramadas}]" :key="e.k"
               @click="filtroEstadoMinuta = e.k"
-              :class="['text-[11px] font-bold px-2.5 py-1 rounded-full border transition', filtroEstadoMinuta === e.k ? 'bg-slate-800 text-white border-slate-800' : (e.k === 'VENCIDAS' ? 'bg-rose-50 text-rose-700 border-rose-200' : e.k ? ESTADO_ESTILO[e.k].badge : 'bg-white text-slate-600 border-slate-300')]">
+              :class="['text-[11px] font-bold px-2.5 py-1 rounded-full border transition', filtroEstadoMinuta === e.k ? 'bg-slate-800 text-white border-slate-800' : (e.k === 'VENCIDAS' ? 'bg-rose-50 text-rose-700 border-rose-200' : e.k === 'REPROGRAMADAS' ? 'bg-violet-50 text-violet-700 border-violet-200' : e.k ? ESTADO_ESTILO[e.k].badge : 'bg-white text-slate-600 border-slate-300')]">
               {{ e.l }} <span class="opacity-70">({{ e.n }})</span>
             </button>
             <div class="flex-grow"></div>
@@ -259,6 +268,7 @@ export default /* html */ `
                     <td class="p-1 space-y-1">
                       <input v-model="it.fecha_estimada" @change="guardarTarea(it)" type="date" :class="['w-full p-1 border rounded font-mono', esVencida(it) ? 'border-rose-400 text-rose-700 font-bold' : '']">
                       <input v-model="it.fecha_texto" @change="guardarTarea(it)" type="text" placeholder="o texto (ej. Siempre)" class="w-full p-1 border border-dashed rounded text-[10px] text-indigo-700 font-bold">
+                      <p v-if="reprogramadaDe(it)" class="font-sans text-[9px] text-violet-700 font-bold text-center"><i class="fa-solid fa-calendar-plus"></i> {{ textoReprogramada(it) }}</p>
                     </td>
                     <td class="p-1"><textarea v-model="it.tarea" @change="guardarTarea(it)" :rows="Math.min(8, Math.max(2, String(it.tarea || '').split('\\n').length))" class="w-full p-1 border rounded resize-y"></textarea></td>
                     <td class="p-1">
@@ -283,7 +293,7 @@ export default /* html */ `
                     <td class="p-2 font-semibold">{{ it.area || '-' }}</td>
                     <td class="p-2 font-semibold whitespace-pre-line">{{ (it.personal || '-').split(' / ').join('\\n') }}</td>
                     <td class="p-2 text-center font-mono">{{ formatDateForDisplay(it.fecha_compromiso) }}</td>
-                    <td :class="['p-2 text-center font-mono', esVencida(it) ? 'text-rose-700 font-bold' : '']">{{ it.fecha_estimada || !it.fecha_texto ? formatDateForDisplay(it.fecha_estimada) : '' }}<span v-if="it.fecha_texto" class="block font-sans font-bold text-indigo-700">{{ it.fecha_texto }}</span></td>
+                    <td :class="['p-2 text-center font-mono', esVencida(it) ? 'text-rose-700 font-bold' : '']">{{ it.fecha_estimada || !it.fecha_texto ? formatDateForDisplay(it.fecha_estimada) : '' }}<span v-if="it.fecha_texto" class="block font-sans font-bold text-indigo-700">{{ it.fecha_texto }}</span><p v-if="reprogramadaDe(it)" class="font-sans text-[9px] text-violet-700 font-bold text-center"><i class="fa-solid fa-calendar-plus"></i> {{ textoReprogramada(it) }}</p></td>
                     <td class="p-2 whitespace-pre-line">{{ it.tarea }}</td>
                     <td class="p-2 text-center">
                       <span :class="['inline-block px-2 py-0.5 rounded-full border text-[10px] font-bold', ESTADO_ESTILO[it.estado].badge]"><i :class="['fa-solid mr-1', ESTADO_ESTILO[it.estado].icon]"></i>{{ it.estado }}</span>
@@ -304,27 +314,30 @@ export default /* html */ `
 
         <!-- ===================== DASHBOARD ===================== -->
         <div v-else class="flex-grow overflow-y-auto space-y-4 pr-1">
-          <div class="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-2">
+          <div class="grid grid-cols-2 md:grid-cols-5 xl:grid-cols-10 gap-2">
             <div class="rounded-xl border p-3 bg-slate-50"><p class="text-[10px] font-bold text-slate-500 uppercase">Total</p><p class="text-2xl font-extrabold text-slate-800">{{ resumenSel.total }}</p></div>
             <div v-for="e in ESTADOS_MINUTA" :key="e" @click="filtroEstadoMinuta = e; vistaMinuta = 'tabla'" :class="['rounded-xl border p-3 cursor-pointer hover:shadow', ESTADO_ESTILO[e].badge]">
               <p class="text-[10px] font-bold uppercase"><i :class="['fa-solid mr-1', ESTADO_ESTILO[e].icon]"></i>{{ e }}</p><p class="text-2xl font-extrabold">{{ resumenSel[e] }}</p>
             </div>
             <div @click="filtroEstadoMinuta = 'VENCIDAS'; vistaMinuta = 'tabla'" class="rounded-xl border p-3 bg-rose-600 text-white cursor-pointer hover:shadow"><p class="text-[10px] font-bold uppercase"><i class="fa-solid fa-triangle-exclamation mr-1"></i>Vencidas</p><p class="text-2xl font-extrabold">{{ resumenSel.vencidas }}</p></div>
             <div class="rounded-xl border p-3 bg-emerald-600 text-white"><p class="text-[10px] font-bold uppercase">A tiempo</p><p class="text-2xl font-extrabold">{{ resumenSel.pctATiempo }}%</p><p class="text-[9px] opacity-80">{{ resumenSel.aTiempo }} de {{ resumenSel.aTiempo + resumenSel.atrasadas }} realizadas</p></div>
+            <div class="rounded-xl border p-3 bg-emerald-600 text-white" :title="AYUDA_CUMPLIMIENTO"><p class="text-[10px] font-bold uppercase">Cumplimiento</p><p class="text-2xl font-extrabold">{{ txtPct(resumenSel.cumplimiento) }}</p><p class="text-[9px] opacity-80">{{ resumenSel.Realizado }} de {{ resumenSel.exigibles }} que debían estar listas</p></div>
+            <div class="rounded-xl border p-3 bg-sky-600 text-white" :title="AYUDA_AVANCE"><p class="text-[10px] font-bold uppercase">Avance</p><p class="text-2xl font-extrabold">{{ resumenSel.avance }}%</p><p class="text-[9px] opacity-80">{{ resumenSel.Realizado }} de {{ resumenSel.total }} tareas</p></div>
+            <div @click="filtroEstadoMinuta = 'REPROGRAMADAS'; vistaMinuta = 'tabla'" class="rounded-xl border p-3 cursor-pointer hover:shadow bg-violet-100 text-violet-800 border-violet-300" title="Tareas a las que les corrieron el plazo"><p class="text-[10px] font-bold uppercase">Reprogram.</p><p class="text-2xl font-extrabold">{{ resumenSel.reprogramadas }}</p><p class="text-[9px] opacity-80">plazo corrido</p></div>
           </div>
 
           <div class="grid grid-cols-1 xl:grid-cols-3 gap-4">
             <div class="border rounded-xl p-3"><p class="text-xs font-bold text-slate-700 mb-2">Estado de las tareas</p><div class="h-56"><canvas id="chartMinutaEstados"></canvas></div></div>
             <div class="border rounded-xl p-3 xl:col-span-2"><p class="text-xs font-bold text-slate-700 mb-2">Tareas por personal encargado</p><div class="h-56"><canvas id="chartMinutaPersonal"></canvas></div></div>
           </div>
-          <div class="border rounded-xl p-3"><p class="text-xs font-bold text-slate-700 mb-2">Evolución semana a semana (% cumplimiento y tareas abiertas)</p><div class="h-60"><canvas id="chartMinutaEvolucion"></canvas></div></div>
+          <div class="border rounded-xl p-3"><p class="text-xs font-bold text-slate-700 mb-2">Evolución semana a semana (% cumplimiento, % avance y tareas abiertas)</p><div class="h-60"><canvas id="chartMinutaEvolucion"></canvas></div></div>
           <div v-if="resumenPorSeccion.length > 1 || (resumenPorSeccion[0] && resumenPorSeccion[0].personal !== 'SIN SECCIÓN')" class="border rounded-xl overflow-hidden">
             <p class="text-xs font-bold text-slate-700 p-3 bg-slate-50 border-b">Cumplimiento por sección</p>
             <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-2 p-3">
               <div v-for="sc in resumenPorSeccion" :key="sc.personal" class="border rounded-lg p-2.5">
-                <div class="flex justify-between text-[11px] font-bold text-slate-700"><span class="truncate">{{ sc.personal }}</span><span :class="sc.cumplimiento >= 80 ? 'text-emerald-600' : sc.cumplimiento >= 50 ? 'text-amber-600' : 'text-rose-600'">{{ sc.cumplimiento }}%</span></div>
-                <div class="w-full bg-slate-200 rounded-full h-1.5 mt-1 overflow-hidden"><div class="h-1.5 bg-emerald-500" :style="{ width: sc.cumplimiento + '%' }"></div></div>
-                <p class="text-[10px] text-slate-500 mt-1">{{ sc.Realizado }} de {{ sc.total }} realizadas<span v-if="sc.vencidas" class="text-rose-600 font-bold"> · {{ sc.vencidas }} vencidas</span></p>
+                <div class="flex justify-between text-[11px] font-bold text-slate-700"><span class="truncate">{{ sc.personal }}</span><span :class="colorPct(sc.cumplimiento)" :title="AYUDA_CUMPLIMIENTO">{{ txtPct(sc.cumplimiento) }}</span></div>
+                <div class="w-full bg-slate-200 rounded-full h-1.5 mt-1 overflow-hidden"><div class="h-1.5 bg-emerald-500" :style="{ width: (sc.cumplimiento || 0) + '%' }"></div></div>
+                <p class="text-[10px] text-slate-500 mt-1">{{ sc.Realizado }} de {{ sc.total }} realizadas · avance {{ sc.avance }}%<span v-if="sc.vencidas" class="text-rose-600 font-bold"> · {{ sc.vencidas }} vencidas</span></p>
               </div>
             </div>
           </div>
@@ -333,14 +346,14 @@ export default /* html */ `
             <div class="border rounded-xl overflow-hidden">
               <p class="text-xs font-bold text-slate-700 p-3 bg-slate-50 border-b">Cumplimiento por encargado</p>
               <table class="w-full text-xs">
-                <thead class="bg-slate-100 text-slate-600"><tr><th class="p-2 text-left">Encargado</th><th class="p-2">Total</th><th class="p-2">Realiz.</th><th class="p-2">Abiertas</th><th class="p-2">Vencidas</th><th class="p-2">%</th></tr></thead>
+                <thead class="bg-slate-100 text-slate-600"><tr><th class="p-2 text-left">Encargado</th><th class="p-2">Total</th><th class="p-2">Realiz.</th><th class="p-2">Abiertas</th><th class="p-2">Vencidas</th><th class="p-2" :title="AYUDA_CUMPLIMIENTO">% Cumpl.</th><th class="p-2" :title="AYUDA_AVANCE">% Avance</th></tr></thead>
                 <tbody>
                   <tr v-for="p in resumenPorPersonal" :key="p.personal" class="border-t">
                     <td class="p-2 font-semibold">{{ p.personal }}</td><td class="p-2 text-center">{{ p.total }}</td><td class="p-2 text-center text-emerald-700 font-bold">{{ p.Realizado }}</td>
                     <td class="p-2 text-center">{{ p.Pendiente + p.Proceso }}</td><td :class="['p-2 text-center', p.vencidas ? 'text-rose-600 font-bold' : '']">{{ p.vencidas }}</td>
-                    <td class="p-2 text-center font-bold">{{ p.cumplimiento }}%</td>
+                    <td :class="['p-2 text-center font-bold', colorPct(p.cumplimiento)]">{{ txtPct(p.cumplimiento) }}</td><td class="p-2 text-center text-slate-600">{{ p.avance }}%</td>
                   </tr>
-                  <tr v-if="!resumenPorPersonal.length"><td colspan="6" class="p-3 text-center text-slate-400 italic">Sin datos</td></tr>
+                  <tr v-if="!resumenPorPersonal.length"><td colspan="7" class="p-3 text-center text-slate-400 italic">Sin datos</td></tr>
                 </tbody>
               </table>
             </div>
@@ -362,6 +375,39 @@ export default /* html */ `
       <div v-else class="flex-grow flex flex-col items-center justify-center text-center text-slate-400 gap-3">
         <i class="fa-solid fa-clipboard-list text-5xl text-slate-300"></i>
         <p class="text-sm">Selecciona una minuta del panel izquierdo{{ puedeEditar ? ' o crea una nueva' : '' }}.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== MODAL RESPALDOS ===================== -->
+  <div v-if="showRespaldos" class="fixed inset-0 bg-slate-950/60 z-50 flex items-center justify-center p-4" @click.self="showRespaldos = false">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-4xl max-h-[90vh] overflow-hidden flex flex-col">
+      <div class="bg-slate-800 text-white px-5 py-3 flex items-center justify-between">
+        <h3 class="font-bold text-sm"><i class="fa-solid fa-trash-arrow-up mr-2"></i> Respaldos de minutas</h3>
+        <button @click="showRespaldos = false" class="hover:bg-white/10 w-8 h-8 rounded"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="p-4 overflow-y-auto text-xs space-y-2">
+        <p class="text-slate-500">Copia automática de lo que se borró o reemplazó (últimas 100).</p>
+        <p v-if="cargandoRespaldos" class="p-6 text-center text-slate-400"><i class="fa-solid fa-spinner fa-spin mr-1"></i> Cargando...</p>
+        <p v-else-if="!respaldos.length" class="p-6 text-center text-slate-400 italic">Aún no hay respaldos.</p>
+        <div v-for="r in respaldos" :key="r.id" class="border rounded-xl overflow-hidden">
+          <div class="p-3 flex flex-wrap items-center gap-3">
+            <div class="flex-1 min-w-[220px]">
+              <p class="font-bold text-slate-800">{{ r.nombre || ('Minuta N° ' + r.minuta_id) }} <span class="font-mono font-normal text-slate-500">{{ formatDateForDisplay(r.fecha) }}</span></p>
+              <p class="text-[11px] text-slate-500">{{ fechaHoraRespaldo(r.borrado_at) }} · {{ r.borrado_por }}</p>
+            </div>
+            <span :class="['px-2 py-0.5 rounded-full border text-[10px] font-bold', r.completa ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-amber-50 text-amber-800 border-amber-200']">{{ r.completa ? 'Minuta completa' : 'Filas borradas' }} · {{ r.total }} tarea(s)</span>
+            <button @click="respaldoAbierto = respaldoAbierto === r.id ? null : r.id" class="px-3 py-1.5 rounded-lg border font-bold text-slate-600 hover:bg-slate-50">{{ respaldoAbierto === r.id ? 'Ocultar' : 'Ver' }}</button>
+            <span v-if="r.restaurado_at" class="text-[10px] text-emerald-700 font-bold" :title="'Por ' + (r.restaurado_por || '-')"><i class="fa-solid fa-check mr-1"></i>Restaurado {{ fechaHoraRespaldo(r.restaurado_at) }}</span>
+            <button v-else @click="restaurarRespaldo(r)" :disabled="restaurandoRespaldo !== null" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-bold"><i :class="['fa-solid mr-1', restaurandoRespaldo === r.id ? 'fa-spinner fa-spin' : 'fa-rotate-left']"></i>Restaurar</button>
+          </div>
+          <div v-if="respaldoAbierto === r.id" class="border-t max-h-72 overflow-auto">
+            <table class="w-full text-[11px]">
+              <thead class="bg-slate-100 text-slate-600 sticky top-0"><tr><th class="p-2">N°</th><th class="p-2 text-left">Sección</th><th class="p-2 text-left">Encargado</th><th class="p-2 text-left">Tarea</th><th class="p-2">Plazo</th><th class="p-2">Estado</th></tr></thead>
+              <tbody><tr v-for="i in r.items" :key="i.id" class="border-t align-top"><td class="p-2 text-center font-bold">{{ i.n_item }}</td><td class="p-2">{{ i.seccion || '-' }}</td><td class="p-2">{{ i.personal || '-' }}</td><td class="p-2 whitespace-pre-line">{{ i.tarea }}</td><td class="p-2 text-center font-mono">{{ i.fecha_estimada ? formatDateForDisplay(i.fecha_estimada) : (i.fecha_texto || '-') }}</td><td class="p-2 text-center">{{ i.estado }}</td></tr></tbody>
+            </table>
+          </div>
+        </div>
       </div>
     </div>
   </div>

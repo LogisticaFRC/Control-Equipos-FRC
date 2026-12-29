@@ -1840,3 +1840,18 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 ## 2026-12-29 · Minutas: exportar para el Admin de Operaciones
 - "Exportar Minuta" (Excel de la minuta seleccionada) ahora también lo ve el Admin de Operaciones (o quien tenga nivel Admin en Minutas), no solo el Admin general.
 - "Importar (Word / Excel)" no cambia: ya lo podían usar Admin y Subadmin. "Exportar Todas" y "Exportar General" siguen solo para el Admin general.
+
+## 2026-12-29 · Minutas: % Cumplimiento nuevo y % Avance
+- **% Cumplimiento** (cálculo nuevo) = Realizadas ÷ (Realizadas + No realizadas + abiertas con el plazo pasado). Las tareas que aún están en plazo o no tienen Fecha Estimada no cuentan. "—" = todavía no hay nada que medir.
+- **% Avance** = Realizadas ÷ total (el cálculo que antes se llamaba Cumplimiento; se mantiene al lado).
+- Fecha de corte: la minuta actual se mide a hoy; las anteriores, a la fecha de la reunión siguiente (corteMinuta), así no siguen bajando con el tiempo.
+- El plazo es la Fecha Estimada (no exige Fecha Compromiso). La marca "Vencida" no cambia: sigue exigiendo Fecha Compromiso.
+- Pantalla: carpetas, encabezado de la minuta, Dashboard y Dashboard General. Excel: Exportar Minuta (con fórmulas; columna oculta AS = plazo pasado, tarjetas EN PLAZO y AVANCE), Exportar Todas y Exportar General.
+- No requiere SQL.
+
+## 2026-12-29 · Minutas: respaldos y reprogramadas
+- **Respaldos** (Admin): cada vez que se borran tareas (importar encima, eliminar minuta o fila, incluso directo en Supabase) la base guarda una copia con quién y cuándo. Botón "Respaldos" en Minutas: ver las tareas y Restaurar. Al restaurar una minuta completa, lo que había también queda respaldado.
+- **Ejecutar sql/minutas_respaldos.sql** (tabla bd_minutas_respaldos, triggers y RPC frc_minuta_restaurar). Protege desde que se ejecuta; no recupera lo borrado antes.
+- Importar encima de una minuta existente ahora pide confirmación y muestra cuántas tareas se reemplazan.
+- **Reprogramadas**: tareas a las que les corrieron la Fecha Estimada, comparando la misma tarea minuta a minuta (primera línea del texto). Muestra cuántas veces y el plazo original. Si una tarea ya Realizada vuelve a aparecer, cuenta como compromiso nuevo. Los cambios de fecha dentro de la misma minuta cuentan como uno.
+- Pantalla: filtro en la tabla, tarjeta en los dashboards y lista en el Dashboard General. Excel: dato arriba y nota en la Fecha Estimada (Exportar Minuta y Todas); columna y hoja Reprogramadas (Exportar General).

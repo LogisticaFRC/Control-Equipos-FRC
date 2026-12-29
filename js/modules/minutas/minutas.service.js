@@ -175,6 +175,7 @@ export const itemsFiltrados = computed(() => {
   const q = busquedaMinuta.value.trim().toLowerCase();
   return itemsSel.value.filter(it => {
     if (filtroEstadoMinuta.value === 'VENCIDAS') { if (!esVencida(it)) return false; }
+    else if (filtroEstadoMinuta.value === 'REPROGRAMADAS') { if (!reprogramadaDe(it)) return false; }
     else if (filtroEstadoMinuta.value && it.estado !== filtroEstadoMinuta.value) return false;
     if (!q) return true;
     return [it.n_item, it.personal, it.tarea, it.area, it.seccion].some(v => String(v).toLowerCase().includes(q));
@@ -185,22 +186,82 @@ export const itemsFiltrados = computed(() => {
 export const listaPersonal = computed(() => Array.from(new Set(dbMinutasItems.value.map(i => String(i.personal || '').trim().toUpperCase()).filter(Boolean))).sort());
 
 // ---------- Indicadores ----------
+/** Fecha de corte de cada minuta: la reunión siguiente (la minuta actual, o si la siguiente es futura → hoy).
+ *  Así el cumplimiento de las minutas anteriores no sigue bajando con el tiempo. */
+const cortes = computed(() => {
+  const hoy = hoyISO(), map = new Map();
+  dbMinutas.value.forEach(m => {
+    const sig = dbMinutas.value.find(x => x.fecha > m.fecha);
+    map.set(m.id, sig && sig.fecha < hoy ? sig.fecha : null);
+  });
+  return map;
+});
+/** Fecha de corte guardada (ISO) o null si se mide a hoy. */
+export const corteMinuta = (id) => cortes.value.get(id) || null;
+
+/** Tareas a las que les CORRIERON el plazo: se compara la Fecha Estimada de la misma tarea minuta a minuta
+ *  (se reconoce por la primera línea del texto). Si la tarea ya se había Realizado y vuelve a aparecer, es un compromiso nuevo.
+ *  id de la tarea → { veces, original } */
+const reprogramaciones = computed(() => {
+  const porMinuta = new Map(), ultimo = new Map(), res = new Map();
+  dbMinutasItems.value.forEach(it => { if (!porMinuta.has(it.minuta_id)) porMinuta.set(it.minuta_id, []); porMinuta.get(it.minuta_id).push(it); });
+  dbMinutas.value.forEach(m => {
+    const repetidas = new Map();
+    (porMinuta.get(m.id) || []).sort((a, b) => (Number(a.n_item) || 0) - (Number(b.n_item) || 0) || a.id - b.id).forEach(it => {
+      const base = normK(String(it.tarea || '').split('\n')[0]).slice(0, 80);
+      if (!base) return;
+      const n = repetidas.get(base) || 0; repetidas.set(base, n + 1);
+      const k = base + '#' + n;
+      let t = ultimo.get(k);
+      if (!t || t.estado === 'Realizado') t = { plazo: '', original: '', veces: 0 };
+      const plazo = it.fecha_estimada || '';
+      ultimo.set(k, t = {
+        plazo: plazo || t.plazo, original: t.original || plazo, estado: it.estado,
+        veces: t.veces + (plazo && t.plazo && plazo > t.plazo ? 1 : 0)
+      });
+      if (t.veces) res.set(it.id, { veces: t.veces, original: t.original });
+    });
+  });
+  return res;
+});
+/** { veces, original } si a la tarea le corrieron el plazo; si no, null. */
+export const reprogramadaDe = (it) => (it && reprogramaciones.value.get((it.item || it).id)) || null;
+export const textoReprogramada = (it) => { const r = reprogramadaDe(it); return r ? `Reprogramada ${r.veces} ${r.veces === 1 ? 'vez' : 'veces'} · era ${formatDateForDisplay(r.original)}` : ''; };
+
+/** % Cumplimiento = Realizadas / (Realizadas + No realizadas + abiertas con el plazo pasado). Las que aún están en plazo
+ *    o no tienen fecha NO cuentan. null = todavía no hay nada que medir.
+ *  % Avance = Realizadas / total de tareas. */
 export const resumenItems = (items) => {
-  const r = { total: items.length, Pendiente: 0, Proceso: 0, Realizado: 0, 'No Realizado': 0, vencidas: 0, aTiempo: 0, atrasadas: 0 };
+  const r = { total: items.length, Pendiente: 0, Proceso: 0, Realizado: 0, 'No Realizado': 0, vencidas: 0, aTiempo: 0, atrasadas: 0, plazoPasado: 0, enPlazo: 0, sinPlazo: 0, reprogramadas: 0 };
+  const hoy = hoyISO();
   items.forEach(it => {
     r[it.estado] = (r[it.estado] || 0) + 1;
+    if (it.estado === 'Pendiente' || it.estado === 'Proceso') {
+      if (!it.fecha_estimada) r.sinPlazo++;
+      else if (it.fecha_estimada < (corteMinuta(it.minuta_id) || hoy)) r.plazoPasado++;
+      else r.enPlazo++;
+    }
     if (esVencida(it)) r.vencidas++;
+    if (reprogramadaDe(it)) r.reprogramadas++;
     if (it.estado === 'Realizado' && it.fecha_realizado && it.fecha_estimada) {
       if (it.fecha_realizado <= it.fecha_estimada) r.aTiempo++; else r.atrasadas++;
     }
   });
-  r.cumplimiento = r.total ? Math.round(r.Realizado / r.total * 100) : 0;
+  r.exigibles = r.Realizado + r['No Realizado'] + r.plazoPasado;
+  r.cumplimiento = r.exigibles ? Math.round(r.Realizado / r.exigibles * 100) : null;
+  r.avance = r.total ? Math.round(r.Realizado / r.total * 100) : 0;
   const conFecha = r.aTiempo + r.atrasadas;
   r.pctATiempo = conFecha ? Math.round(r.aTiempo / conFecha * 100) : 0;
   return r;
 };
 export const resumenSel = computed(() => resumenItems(itemsSel.value));
 export const cumplimientoMinuta = (id) => resumenItems(itemsDeMinuta(id)).cumplimiento;
+export const avanceMinuta = (id) => resumenItems(itemsDeMinuta(id)).avance;
+/** Texto y color de un % (null = sin tareas que medir todavía). */
+export const txtPct = (v) => (v === null || v === undefined ? '—' : v + '%');
+export const colorPct = (v) => (v === null || v === undefined ? 'text-slate-400' : v >= 80 ? 'text-emerald-600' : v >= 50 ? 'text-amber-600' : 'text-rose-600');
+export const AYUDA_CUMPLIMIENTO = 'Cumplimiento = Realizadas ÷ (Realizadas + No realizadas + las que ya pasaron su plazo). Las que aún están en plazo o no tienen fecha no cuentan.';
+export const AYUDA_AVANCE = 'Avance = Realizadas ÷ total de tareas de la minuta.';
 
 /** Resumen por personal encargado (minuta seleccionada). */
 export const resumenPorPersonal = computed(() => {
@@ -312,6 +373,43 @@ export const eliminarMinuta = async (m) => {
     dbMinutas.value = dbMinutas.value.filter(x => x.id !== m.id);
     if (minutaSelId.value === m.id) seleccionarMinuta(ultimaMinuta.value);
   } catch (err) { avisoError(err); }
+};
+
+// ---------- Respaldos (copia automática de lo borrado o reemplazado · sql/minutas_respaldos.sql) ----------
+export const showRespaldos = ref(false);
+export const respaldos = ref([]);
+export const cargandoRespaldos = ref(false);
+export const respaldoAbierto = ref(null);
+export const restaurandoRespaldo = ref(null);
+const errorRespaldo = (err) => {
+  const m = errMsg(err);
+  alert(/bd_minutas_respaldos|frc_minuta_restaurar|schema cache/i.test(m) ? 'Falta activar los respaldos: ejecuta sql/minutas_respaldos.sql en Supabase → SQL Editor.\n\nDetalle: ' + m : 'Error: ' + m);
+};
+export const abrirRespaldos = async () => {
+  if (!soloAdmin()) return;
+  showRespaldos.value = true; cargandoRespaldos.value = true; respaldoAbierto.value = null; respaldos.value = [];
+  try { respaldos.value = await sb(supabaseClient.from('bd_minutas_respaldos').select('*').order('borrado_at', { ascending: false }).limit(100)); }
+  catch (err) { showRespaldos.value = false; errorRespaldo(err); }
+  finally { cargandoRespaldos.value = false; }
+};
+export const fechaHoraRespaldo = (v) => (v ? new Date(v).toLocaleString('es-CL', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '-');
+export const restaurarRespaldo = async (r) => {
+  if (!soloAdmin()) return;
+  const existe = dbMinutas.value.some(m => m.id === r.minuta_id);
+  const msg = !r.completa ? `¿Volver a agregar ${r.total} tarea(s) a "${r.nombre}"?`
+    : existe ? `¿Dejar "${r.nombre}" como estaba, con sus ${r.total} tarea(s)?\nLas tareas que tiene ahora se reemplazan (también quedan respaldadas).`
+      : `¿Recuperar la minuta eliminada "${r.nombre}" con sus ${r.total} tarea(s)?`;
+  if (!confirm(msg)) return;
+  restaurandoRespaldo.value = r.id;
+  try {
+    const id = await sb(supabaseClient.rpc('frc_minuta_restaurar', { p_respaldo: r.id }));
+    await cargarMinutas();
+    const m = dbMinutas.value.find(x => x.id === Number(id));
+    if (m) seleccionarMinuta(m);
+    showRespaldos.value = false;
+    alert(`Listo: se restauraron ${r.total} tarea(s) en "${r.nombre}".`);
+  } catch (err) { errorRespaldo(err); }
+  finally { restaurandoRespaldo.value = null; }
 };
 
 // ---------- Tareas ----------
@@ -789,6 +887,11 @@ export const confirmarImportacion = async () => {
   const validos = archivosValidos.value;
   if (!validos.length) return alert('No hay tareas para importar.');
   if (validos.some(a => !/^\d{4}-\d{2}-\d{2}$/.test(a.fecha || ''))) return alert('Revisa las fechas: todas las minutas deben tener fecha.');
+  // Aviso claro antes de pisar tareas que ya existen
+  const pisa = imp.destino === 'nueva'
+    ? validos.filter(a => a.actualizar && minutaConFecha(a.fecha)).map(a => ({ m: minutaConFecha(a.fecha), n: a.tareas.length }))
+    : imp.destino === 'reemplazar' && minutaSel.value ? [{ m: minutaSel.value, n: validos.reduce((s, a) => s + a.tareas.length, 0) }] : [];
+  if (pisa.length && !confirm('Se van a REEMPLAZAR las tareas de:\n\n' + pisa.map(p => `· ${p.m.nombre}: ${itemsDeMinuta(p.m.id).length} tarea(s) actuales → ${p.n} del archivo`).join('\n') + '\n\n¿Continuar?')) return;
   imp.guardando = true;
   try {
     // Realizado sin fecha en el documento (ej. Cumple = 1) → se toma la fecha de la minuta
