@@ -2,7 +2,7 @@
 
 > Léeme antes de cambiar cualquier cosa. Este archivo resume cómo está hecho el sistema y cómo se trabaja en él.
 > El historial detallado de cambios está al final de `LEEME.md` (cada entrada `## AAAA-MM-DD · título`).
-> Última actualización de este archivo: 2026-12-28.
+> Última actualización de este archivo: 2026-12-29.
 
 ## 1. Dónde está el proyecto
 
@@ -62,7 +62,7 @@ Módulos clave:
 ## 5. Permisos y seguridad
 
 - Roles por área: helpers SQL `frc_puede(areas,'subadmin'|'admin')`, `frc_es_miembro()`, `frc_es_admin_general()`. En la web: `puedeEditar`, `isAdmin`, `$adminGeneral`, `soloEditor()`.
-- **Exportar a Excel = solo Admin general** (en plantillas `v-if="$adminGeneral"`). Excepciones: Excel de **Programas** y **Exportar KPI** del programa de reparación → cualquiera con acceso al módulo. **PDF disponibles** → cualquiera con acceso al inventario.
+- **Exportar a Excel = solo Admin general** (en plantillas `v-if="$adminGeneral"`). Excepciones: **Exportar Minuta** → también el Admin de Operaciones; Excel de **Programas** y **Exportar KPI** del programa de reparación → cualquiera con acceso al módulo. **PDF disponibles** → cualquiera con acceso al inventario.
 - **Finanzas**: solo usuarios de Finanzas y Admin general; nunca mostrar montos en el perfil del equipo.
 - **Pedida de repuestos**: subir / editar / quitar cotizaciones y OC y cerrar un pedido → Admin o Subadmin de Operaciones (y Admin general). Reabrir un pedido cerrado → solo Admin general.
 - **Nunca** escribir ni guardar claves (SII, SkySat, Softland, etc.) en el código. Solo como secreto de Supabase y si el dueño lo decide.

@@ -18,7 +18,7 @@ export default /* html */ `
         <i class="fa-solid fa-file-import text-sm"></i> Importar (Word / Excel)
         <input type="file" multiple accept=".docx,.doc,.xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.wordprocessingml.document" class="hidden" @change="elegirArchivosImportar">
       </label>
-      <button v-if="minutaSel && $adminGeneral" @click="exportarMinutaExcel()" :disabled="exportando" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3.5 py-2.5 rounded-xl transition shadow flex items-center gap-2 disabled:opacity-60" title="Minuta seleccionada: logo, resumen con %, tabla y dashboard">
+      <button v-if="minutaSel && isAdmin" @click="exportarMinutaExcel()" :disabled="exportando" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3.5 py-2.5 rounded-xl transition shadow flex items-center gap-2 disabled:opacity-60" title="Minuta seleccionada: logo, resumen con %, tabla y dashboard">
         <i :class="['fa-solid text-sm', exportando ? 'fa-spinner fa-spin' : 'fa-file-excel']"></i> Exportar Minuta
       </button>
       <button v-if="$adminGeneral" @click="exportarTodasExcel" :disabled="exportando || !dbMinutas.length" class="bg-white hover:bg-slate-50 text-emerald-700 border border-emerald-300 text-xs font-bold px-3 py-2.5 rounded-xl transition flex items-center gap-2 disabled:opacity-60" title="Todas las minutas en un solo Excel: resumen general, dashboard, histórico y una hoja por minuta">

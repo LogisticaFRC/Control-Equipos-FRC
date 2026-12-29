@@ -1836,3 +1836,7 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 
 ## 2026-12-28 · Historial: tipo de programa en la etiqueta
 - La etiqueta del programa en la fila dice también si es "Prog. reparación" o "Prog. mantención" (arriba del nombre, con ícono propio). Si el tipo no se identifica, dice solo "Programa".
+
+## 2026-12-29 · Minutas: exportar para el Admin de Operaciones
+- "Exportar Minuta" (Excel de la minuta seleccionada) ahora también lo ve el Admin de Operaciones (o quien tenga nivel Admin en Minutas), no solo el Admin general.
+- "Importar (Word / Excel)" no cambia: ya lo podían usar Admin y Subadmin. "Exportar Todas" y "Exportar General" siguen solo para el Admin general.
