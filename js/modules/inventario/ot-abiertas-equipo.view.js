@@ -5,8 +5,7 @@
 //   · OT del módulo OT pendientes o en proceso
 // Cada una con su detalle y botón para ver el documento / abrir la OT.
 // =====================================================================
-import { supabaseClient, sb } from '../../core/supabase.js';
-import { TABLAS } from '../../core/tablas.js';
+import { cargarOTTEquipo, ottAbiertasDelEquipo } from './ott-equipo.js';
 import { mismoAfi, formatDateForDisplay } from '../../core/utils.js';
 import { dbOT, cargarOT, otAbierta, irAOT, ETIQUETA_ESTADO_OT, estadoOT } from '../ot/ot.service.js';
 import { abrirDocumento } from '../mecanicos/doc-app.js';
@@ -46,19 +45,10 @@ export default {
   </div>
 </div>`,
   setup(props) {
-    const abierto = ref(true), ott = ref([]);
-    const cargarOTT = async () => {
-      ott.value = [];
-      try {
-        const prob = (await sb(supabaseClient.from(TABLAS.TALLER_PROBLEMAS).select('id,afi,descripcion,sistema,estado,intervencion_id').in('estado', ['PENDIENTE', 'AGREGADO']).not('intervencion_id', 'is', null)) || [])
-          .filter(p => mismoAfi(p.afi, props.afi));
-        const ids = [...new Set(prob.map(p => p.intervencion_id))];
-        if (!ids.length) return;
-        const levs = await sb(supabaseClient.from(TABLAS.MEC_INTERVENCIONES).select('id,folio_falla,fecha,fecha_falla,fallas').in('id', ids)) || [];
-        ott.value = levs.map(l => ({ id: l.id, folio: l.folio_falla || l.id, fecha: l.fecha_falla || l.fecha, total: (l.fallas || []).length || prob.filter(p => p.intervencion_id === l.id).length, abiertas: prob.filter(p => String(p.intervencion_id) === String(l.id)) }))
-          .sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
-      } catch (e) { console.warn('[Perfil] OT Terreno abiertas', e); }
-    };
+    const abierto = ref(true);
+    // 2026-12-30: misma carga que la pestaña "OT asignadas" (ott-equipo.js)
+    const ott = computed(() => ottAbiertasDelEquipo(props.afi));
+    const cargarOTT = () => cargarOTTEquipo(props.afi);
     const otModulo = computed(() => dbOT.value.filter(o => mismoAfi(o.afi, props.afi) && otAbierta(o)));
     const total = computed(() => ott.value.length + otModulo.value.length);
     const resumen = computed(() => [...ott.value.map(o => `OTT-${o.folio} (${o.abiertas.length} falla${o.abiertas.length === 1 ? '' : 's'})`), ...otModulo.value.map(o => `OT ${o.folio}`)].join(' · '));

@@ -1855,3 +1855,9 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 - Importar encima de una minuta existente ahora pide confirmación y muestra cuántas tareas se reemplazan.
 - **Reprogramadas**: tareas a las que les corrieron la Fecha Estimada, comparando la misma tarea minuta a minuta (primera línea del texto). Muestra cuántas veces y el plazo original. Si una tarea ya Realizada vuelve a aparecer, cuenta como compromiso nuevo. Los cambios de fecha dentro de la misma minuta cuentan como uno.
 - Pantalla: filtro en la tabla, tarjeta en los dashboards y lista en el Dashboard General. Excel: dato arriba y nota en la Fecha Estimada (Exportar Minuta y Todas); columna y hoja Reprogramadas (Exportar General).
+
+## 2026-12-30 · Perfil: OT Terreno en "OT asignadas"
+- La pestaña "OT asignadas" del Perfil del equipo muestra también las OT Terreno (OTT-N), abiertas y completas, con sus fallas, avance, estado y botones Abrir / PDF. Antes solo leía las OT del módulo OT y salía en 0 aunque arriba avisara una OT Terreno abierta.
+- Los totales y el contador de la pestaña suman las dos. Si las OT Terreno no se pueden cargar, lo dice en vez de mostrar 0.
+- Aviso de arriba y pestaña usan la misma carga: inventario/ott-equipo.js.
+- No requiere SQL.
