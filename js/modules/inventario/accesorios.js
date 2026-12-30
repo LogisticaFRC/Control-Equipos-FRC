@@ -262,6 +262,10 @@ export const ConteoSecciones = {
     return { secs, cuenta: cuentaSeccion, toggleSeccion };
   }
 };
+// 2026-12-30: la tabla por tipo se despliega / contrae; parte contraída y se recuerda en este navegador
+const CLAVE_TABLA_INV = 'frc_inv_tabla_tipos';
+const tablaTiposAbierta = ref((() => { try { return localStorage.getItem(CLAVE_TABLA_INV) === '1'; } catch { return false; } })());
+const alternarTablaTipos = () => { tablaTiposAbierta.value = !tablaTiposAbierta.value; try { localStorage.setItem(CLAVE_TABLA_INV, tablaTiposAbierta.value ? '1' : '0'); } catch { /* sin almacenamiento */ } };
 /** <dashboard-inventario>: mini dashboard del Inventario General (2026-12-23). Solo cuenta las secciones con ticket. */
 export const DashboardInventario = {
   name: 'DashboardInventario',
@@ -274,7 +278,11 @@ export const DashboardInventario = {
     <span class="text-slate-500">Marca o desmarca <b>General</b> en cada sección para sumarla o quitarla. Clic en una tarjeta para ver solo esa sección.</span>
   </div>
   <conteo-secciones :keys="todas" v-model="filtro"></conteo-secciones>
-  <div class="overflow-x-auto border rounded-xl">
+  <button type="button" @click="alternarTablaTipos" :aria-expanded="tablaTiposAbierta" class="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl border bg-slate-50 hover:bg-slate-100 font-bold text-slate-700" data-tabla-tipos>
+    <span><i class="fa-solid fa-table-list text-slate-500 mr-1.5"></i>Detalle por tipo de equipo <span class="font-normal text-slate-500">({{ porTipo.length }} tipos)</span></span>
+    <span class="text-blue-700">{{ tablaTiposAbierta ? 'Ocultar' : 'Ver detalle' }}<i :class="['fa-solid ml-1.5', tablaTiposAbierta ? 'fa-chevron-up' : 'fa-chevron-down']"></i></span>
+  </button>
+  <div v-if="tablaTiposAbierta" class="overflow-x-auto border rounded-xl">
     <table class="w-full text-center whitespace-nowrap">
       <thead class="bg-slate-100 text-[10px] uppercase text-slate-600"><tr>
         <th class="p-2 text-left">Tipo de equipo</th><th class="p-2 text-blue-800">Arriendo</th><th class="p-2 text-teal-800">Uso propio</th><th class="p-2 text-indigo-800">Accesorio</th>
@@ -307,7 +315,7 @@ export const DashboardInventario = {
       return [...m.values()].sort((a, b) => b.total - a.total || a.tipo.localeCompare(b.tipo));
     });
     const tot = computed(() => porTipo.value.reduce((a, t) => { ['ARRIENDO', 'PROPIO', 'ACC', 'total', 'disp', 'oper', 'rep'].forEach(k => { a[k] += t[k]; }); return a; }, { ARRIENDO: 0, PROPIO: 0, ACC: 0, total: 0, disp: 0, oper: 0, rep: 0 }));
-    return { todas: SECCIONES.map(x => x.k), filtro: seccionFiltro, total: computed(() => lista.value.length), porTipo, tot };
+    return { todas: SECCIONES.map(x => x.k), filtro: seccionFiltro, total: computed(() => lista.value.length), porTipo, tot, tablaTiposAbierta, alternarTablaTipos };
   }
 };
 /** <inventario-pestanas>: barra General · Equipos · Vehículos · Accesorios (arriba de Inventario y Vehículos). */

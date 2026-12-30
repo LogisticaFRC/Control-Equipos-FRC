@@ -1878,3 +1878,7 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 ## 2026-12-30 · Revisión: el motivo de cada punto solo en la app
 - La hoja (PDF) de la revisión ya no muestra el detalle de cada punto ("Falló 3 veces…"), porque la puede firmar el cliente. El técnico lo sigue viendo en la app.
 - Pendiente de decidir: si la revisión lleva solo la firma del técnico (hoy: técnico y supervisor).
+
+## 2026-12-30 · Inventario General: detalle por tipo desplegable
+- La tabla por tipo de equipo se abre y se cierra con la barra "Detalle por tipo de equipo". Parte cerrada y el navegador recuerda cómo se dejó. Las tarjetas y el Total contado siguen siempre a la vista.
+- No requiere SQL.
