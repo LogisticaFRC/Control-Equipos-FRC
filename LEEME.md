@@ -1861,3 +1861,8 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 - Los totales y el contador de la pestaña suman las dos. Si las OT Terreno no se pueden cargar, lo dice en vez de mostrar 0.
 - Aviso de arriba y pestaña usan la misma carga: inventario/ott-equipo.js.
 - No requiere SQL.
+
+## 2026-12-30 · Inventario parte en General
+- Al entrar a Inventario desde otro módulo siempre se abre la pestaña General (antes partía en Equipos o en la última usada).
+- El botón Volver sí devuelve a la pestaña del Inventario donde se estaba.
+- No requiere SQL.

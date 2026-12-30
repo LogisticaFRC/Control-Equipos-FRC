@@ -12,7 +12,7 @@ import { dbEquipos, dbIntervenciones, currentTab, soloEditor } from '../../core/
 import { mismoAfi, normalizarFecha, hoyISO } from '../../core/utils.js';
 import { TABLA_INVENTARIO, esVehiculo, esEquipoOtros } from './inventario.mapper.js';
 
-const { ref, computed } = Vue;
+const { ref, computed, watch } = Vue;
 const up = (s) => String(s || '').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 const SQL = 'Falta ejecutar sql/inventario_accesorios.sql en Supabase (columnas categoria y montado_en del inventario).';
 const SQL_USO = 'Falta ejecutar sql/inventario_uso.sql en Supabase (columna uso del inventario: arriendo / uso propio).';
@@ -100,7 +100,7 @@ export const esAccesorio = (e) => {
 export const esCamion = (e) => Boolean(e) && !esAccesorio(e) && (esVehiculo(e) || /CAMION|TRACTO/.test(up(e.tipo)));
 
 // ---------- Pestañas ----------
-export const vistaInv = ref('EQUIPOS');   // GENERAL | EQUIPOS | ACCESORIOS  (VEHICULOS = módulo vehiculos)
+export const vistaInv = ref('GENERAL');   // al entrar siempre parte en General (2026-12-30) · GENERAL | EQUIPOS | ACCESORIOS  (VEHICULOS = módulo vehiculos)
 export const conteosInv = computed(() => {
   const l = dbEquipos.value.filter(e => !esEquipoOtros(e));
   const acc = l.filter(esAccesorio);
@@ -116,6 +116,14 @@ export const irPestanaInv = (k) => {
   if (k === 'VEHICULOS') { currentTab.value = 'vehiculos'; return; }
   vistaInv.value = k; currentTab.value = 'inventario'; seccionFiltro.value = '';
 };
+// 2026-12-30: al salir del Inventario se vuelve a General, así la próxima entrada siempre parte ahí.
+watch(currentTab, (t) => { if (t !== 'inventario') { vistaInv.value = 'GENERAL'; seccionFiltro.value = ''; } });
+// El botón Volver sí devuelve a la pestaña donde se estaba (core/navegacion.js)
+(window.__frcNav = window.__frcNav || []).push({
+  nombre: 'inventario',
+  capturar: () => (currentTab.value === 'inventario' ? { v: vistaInv.value, s: seccionFiltro.value } : null),
+  restaurar: (x) => { if (x && x.v && currentTab.value === 'inventario') { vistaInv.value = x.v; seccionFiltro.value = x.s || ''; } }
+});
 /** ¿Entra en la pestaña actual del Inventario? */
 export const enVistaInv = (e) => {
   const en = vistaInv.value === 'GENERAL' ? cuentaEnGeneral(e)   // 2026-12-23: General = solo las secciones con ticket
