@@ -22,7 +22,8 @@ export const esRevision = (r) => Boolean(r && r.tipo === 'INSPECCION' && (r.revi
 /** Nombre para listas y títulos. */
 export const nombreInspeccion = (r) => (esRevision(r) ? 'Revisión (check list)' : 'Inspección visual');
 
-/** Hoja PDF de la revisión: todos los puntos con ticket y las firmas en UNA hoja. */
+/** Hoja PDF de la revisión: todos los puntos con ticket y las firmas en UNA hoja.
+ *  El motivo de cada punto ("Falló 3 veces…") NO va en la hoja, porque la puede firmar el cliente: solo se ve en la app. */
 const hojaRevision = (r, logo = '', ancho = 794) => {
   const sup = r.supervisor || {}, pa = r.pauta || {}, ch = pa.checks || [], ok = ch.filter(c => c.ok).length;
   const mecs = (r.mecanicos || []).length ? r.mecanicos : [{ nombre: '', firma: '' }];
@@ -41,7 +42,7 @@ const hojaRevision = (r, logo = '', ancho = 794) => {
   </table>
   <table style="width:100%;border-collapse:collapse">
     <tr><td style="${th};width:26px;text-align:center">N°</td><td style="${th}">PUNTO REVISADO</td><td style="${th};width:70px;text-align:center">REVISADO</td><td style="${th};width:210px">OBSERVACIÓN</td></tr>
-    ${ch.map((c, i) => `<tr><td style="${td};text-align:center">${i + 1}</td><td style="${td}"><b>${esc(c.texto)}</b>${c.detalle ? `<div style="font-size:9px;color:#64748b">${esc(c.detalle)}</div>` : ''}</td><td style="${td};text-align:center;font-weight:800;font-size:${c.ok ? 14 : 10}px;color:${c.ok ? V : '#b45309'}">${c.ok ? '✓' : 'NO'}</td><td style="${td}">${esc(c.obs) || '&nbsp;'}</td></tr>`).join('')}
+    ${ch.map((c, i) => `<tr><td style="${td};text-align:center">${i + 1}</td><td style="${td}"><b>${esc(c.texto)}</b></td><td style="${td};text-align:center;font-weight:800;font-size:${c.ok ? 14 : 10}px;color:${c.ok ? V : '#b45309'}">${c.ok ? '✓' : 'NO'}</td><td style="${td}">${esc(c.obs) || '&nbsp;'}</td></tr>`).join('')}
   </table>
   <div style="${th};margin-top:8px">OBSERVACIÓN GENERAL</div>
   <div style="border:1px solid #333;border-top:0;min-height:26px;padding:4px 6px 8px;font-size:11px;white-space:pre-wrap">${esc(pa.descripcion) || 'Sin observaciones.'}</div>

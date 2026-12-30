@@ -1874,3 +1874,7 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 - Se guarda en bd_mec_intervenciones (tipo INSPECCION, pauta.revision y pauta.checks) y cierra la fila de bd_predictivo. Funciona sin señal y con "Actividades sin terminar".
 - Análisis de fallas: en una revisión solo lee las observaciones del técnico, no el texto de los puntos (así "revisar cables sulfatados" no cuenta como hallazgo).
 - No requiere SQL nuevo (usa predictivo.sql, mecanicos.sql y pauta_mantencion.sql).
+
+## 2026-12-30 · Revisión: el motivo de cada punto solo en la app
+- La hoja (PDF) de la revisión ya no muestra el detalle de cada punto ("Falló 3 veces…"), porque la puede firmar el cliente. El técnico lo sigue viendo en la app.
+- Pendiente de decidir: si la revisión lleva solo la firma del técnico (hoy: técnico y supervisor).
