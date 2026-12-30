@@ -3,8 +3,8 @@
 //  1) Acciones directas desde cada recomendación: Ver equipo · Crear OT predictiva · Enviar inspección a la app
 //  2) Inspección predictiva A LA MEDIDA: checklist con lo que más le falla a ESE equipo (piezas, sistemas,
 //     mantención vencida…). Se guarda en bd_predictivo (sql/predictivo.sql) y le aparece al técnico en la
-//     ficha del equipo (mecanicos/predictivo-equipo.view.js): Bien / Regular / Malo + foto; lo "Malo" queda
-//     como falla abierta (hallazgo) del equipo.
+//     ficha del equipo (mecanicos/predictivo-equipo.view.js). Desde 2026-12-30 es SOLO revisión: ticket por punto,
+//     una firma y un solo report en el Historial (no abre fallas).
 //  4) Próxima falla estimada: con el tiempo medio entre fallas (días y, si hay horómetro, horas) y lo que
 //     lleva desde la última → semáforo "ya debería haber fallado / pronto / ok" y fecha estimada.
 // =====================================================================
@@ -95,7 +95,7 @@ export const enviarPredictivo = async () => {
     const [fila] = await sb(supabaseClient.from(TABLA_PRED).insert([{ afi: f.afi, puntos, nota: String(f.nota || '').trim() || null, prioridad: f.prioridad, estado: 'PENDIENTE', creado_por: quien() }]).select());
     pendientesPred.value = [...pendientesPred.value, fila];
     predForm.value = null;
-    alert(`Inspección predictiva enviada: le aparece al técnico en la ficha del AFI ${f.afi} (app de técnicos).`);
+    alert(`Revisión enviada: le aparece al técnico como check list en la ficha del AFI ${f.afi} (app de técnicos).`);
   } catch (e) { alert((/bd_predictivo|schema cache|does not exist/i.test(errMsg(e)) ? SQL_PRED + '\n\n' : '') + 'No se pudo enviar: ' + errMsg(e)); }
   finally { enviandoPred.value = false; }
 };

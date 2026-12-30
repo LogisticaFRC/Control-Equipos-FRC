@@ -12,6 +12,14 @@
 import { normalizarFecha, diasEntre, hoyISO } from './utils.js';
 import { claseMantencion } from './horometros.js';
 
+/** 2026-12-30: descripción que se analiza. En una REVISIÓN CON CHECK LIST los puntos ("cables sulfatados", "fugas"…) son lo que se
+ *  miró, no lo que se encontró: solo cuentan las observaciones del técnico. */
+export function textoDescripcion(r) {
+  const d = String((r && r.descripcion) || '');
+  if (!/^REVISI[ÓO]N CON CHECK LIST/i.test(d)) return d;
+  return d.split('\n').slice(1).map(l => (l.startsWith('✓') ? (l.split(' → ')[1] || '') : /^Observación: /.test(l) ? l.slice(13) : '')).filter(Boolean).join('. ');
+}
+
 export const sinTildes = (s) => String(s || '').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 
 /** Sistemas (categorías). kw = palabras o frases (sin tildes, mayúsculas). El orden desempata. */
@@ -164,7 +172,7 @@ export const SINTOMAS = [
 ];
 /** Señales de alerta de un registro (keys de SINTOMAS). */
 export const detectarSintomas = (r) => {
-  const t = ` ${sinTildes(r.causa)} ${sinTildes(r.causaDetallada)} ${sinTildes(r.descripcion)} `.replace(/[^A-Z0-9 ]+/g, ' ').replace(/\s+/g, ' ');
+  const t = ` ${sinTildes(r.causa)} ${sinTildes(r.causaDetallada)} ${sinTildes(textoDescripcion(r))} `.replace(/[^A-Z0-9 ]+/g, ' ').replace(/\s+/g, ' ');
   return SINTOMAS.filter(x => x.kw.some(k => t.includes(` ${k}`))).map(x => x.key);
 };
 export const sintomaPorKey = (k) => SINTOMAS.find(x => x.key === k) || null;
@@ -188,7 +196,7 @@ export const descripcionSinRutina = (desc) => sinTildes(desc)
   .join('. ');
 
 /** Texto para pieza/motivo: causa detallada + descripción sin rutina (sin la causa general). */
-const textoDetalle = (r) => limpio(`${sinTildes(r.causaDetallada)} ${descripcionSinRutina(r.descripcion)}`);
+const textoDetalle = (r) => limpio(`${sinTildes(r.causaDetallada)} ${descripcionSinRutina(textoDescripcion(r))}`);
 
 /** Piezas mencionadas en un registro (keys). */
 export const detectarPiezas = (r) => {
@@ -211,7 +219,7 @@ export const piezaMotivoTexto = (r) => {
 };
 
 /** Texto que se analiza de un registro (todo junto, para "MOTOR DE PARTIDA" y similares). */
-const textoDe = (r) => limpio(`${sinTildes(r.causa)} ${sinTildes(r.causaDetallada)} ${descripcionSinRutina(r.descripcion)}`);
+const textoDe = (r) => limpio(`${sinTildes(r.causa)} ${sinTildes(r.causaDetallada)} ${descripcionSinRutina(textoDescripcion(r))}`);
 
 /** Sistema principal de un registro: { key, label, color, puntaje, otras:[keys] }. */
 /** Registro que NO es una falla: mantención (completa o intermedia) o trabajo PREVENTIVO / PREDICTIVO. */
@@ -251,7 +259,7 @@ const RE_NEG_FUERTE = /\b(FALLA|FALLO|FALLANDO|ROT[OA]S?|ROTURA|QUEBRAD|CORTAD|Q
 const RE_NEG_DEBIL = /(PRESENTA|SE DETECTA|SE DETECTAN|SE OBSERVA|SE OBSERVAN|SE ENCUENTRA|SE ENCUENTRAN|SE EVIDENCIA|EXISTE|HAY|CON) (UNA |UN |LEVE |LEVES |PEQUENA |MUCHO |MUCHA )?(FUGA|FILTRACION|PERDIDA|RUIDO|VIBRACION|HUMO|GOLPE|JUEGO|HOLGURA|DESGASTE|SUCIEDAD|CORROSION|DANO|GRIETA|TRIZADURA|ALARMA|FALLA)/;
 /** Evalúa un registro leyendo la CAUSA (título), la causa detallada y la descripción. */
 export const evaluarRegistro = (r) => {
-  const causa = sinTildes(r && r.causa).trim(), det = sinTildes(r && r.causaDetallada), desc = sinTildes(r && r.descripcion);
+  const causa = sinTildes(r && r.causa).trim(), det = sinTildes(r && r.causaDetallada), desc = sinTildes(textoDescripcion(r));
   let todo = ` ${causa} . ${det} . ${desc} `.replace(/[^A-Z0-9 .,;:]+/g, ' ').replace(/\s+/g, ' ');
   const positivos = [];
   POSITIVAS.forEach(([re, t]) => { const g = new RegExp(re.source, 'g'); if (g.test(todo)) { if (!positivos.includes(t)) positivos.push(t); todo = todo.replace(new RegExp(re.source, 'g'), ' '); } });
@@ -294,7 +302,7 @@ export const saludEquipo = (regs) => {
 export const categorizar = (r) => {
   // La CAUSA DETALLADA (qué falló) pesa x3; la descripción (qué se hizo, sin revisiones de rutina) x1
   const t = textoDe(r);
-  const tCausa = limpio(sinTildes(r.causa)), tDet = limpio(sinTildes(r.causaDetallada)), tDesc = limpio(descripcionSinRutina(r.descripcion));
+  const tCausa = limpio(sinTildes(r.causa)), tDet = limpio(sinTildes(r.causaDetallada)), tDesc = limpio(descripcionSinRutina(textoDescripcion(r)));
   const puntos = CATEGORIAS_FALLA.map(c => ({ c, n: contar(tCausa, c.kw) + 3 * contar(tDet, c.kw) + contar(tDesc, c.kw) })).filter(x => x.n > 0)
     .sort((a, b) => b.n - a.n);
   // "MOTOR DE PARTIDA" es eléctrico: no sumar a MOTOR
@@ -346,7 +354,7 @@ export const problemaDe = (r) => {
   return '';
 };
 /** Palabras clave de un texto (para la nube de palabras). */
-const palabrasDe = (r) => sinTildes(`${r.causaDetallada} ${r.descripcion}`).replace(/[^A-Z0-9 ]+/g, ' ').split(/\s+/)
+const palabrasDe = (r) => sinTildes(`${r.causaDetallada} ${textoDescripcion(r)}`).replace(/[^A-Z0-9 ]+/g, ' ').split(/\s+/)
   .filter(w => w.length > 3 && !PALABRAS_VACIAS.has(w) && !/^\d+$/.test(w) && !ES_ACTIVIDAD.test(w));
 
 const incr = (m, k, v = 1) => m.set(k, (m.get(k) || 0) + v);

@@ -1866,3 +1866,11 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 - Al entrar a Inventario desde otro módulo siempre se abre la pestaña General (antes partía en Equipos o en la última usada).
 - El botón Volver sí devuelve a la pestaña del Inventario donde se estaba.
 - No requiere SQL.
+
+## 2026-12-30 · Revisión con check list (inspección enviada por Operaciones)
+- Lo que se manda desde Fallas → Inspección predictiva ahora es SOLO revisión: el técnico marca cada punto con ticket (o "Marcar todos"), puede poner una nota por punto y firma una vez. Antes pedía Bien / Regular / Malo punto por punto.
+- Queda UN solo report (una hoja, "Revisión de equipo · Check list") con todos los puntos y las firmas de técnico y supervisor; pasa al Historial como INSPECCION. Un punto sin ticket exige escribir por qué no se revisó.
+- Ya no abre fallas. Si el técnico encuentra algo malo, crea la OT Terreno: ahí sigue igual, una reparación por cada falla.
+- Se guarda en bd_mec_intervenciones (tipo INSPECCION, pauta.revision y pauta.checks) y cierra la fila de bd_predictivo. Funciona sin señal y con "Actividades sin terminar".
+- Análisis de fallas: en una revisión solo lee las observaciones del técnico, no el texto de los puntos (así "revisar cables sulfatados" no cuenta como hallazgo).
+- No requiere SQL nuevo (usa predictivo.sql, mecanicos.sql y pauta_mantencion.sql).

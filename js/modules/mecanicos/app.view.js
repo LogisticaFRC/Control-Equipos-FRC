@@ -54,7 +54,7 @@ export default {
     <button v-else-if="tab !== 'inicio'" @click="tab = 'inicio'" class="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center" aria-label="Menú"><i class="fa-solid fa-arrow-left text-lg"></i></button>
     <div v-else class="w-10 h-10 rounded-xl bg-white p-1 flex items-center justify-center"><img :src="logoSrc" @error="onLogoError" class="max-h-full max-w-full object-contain" referrerpolicy="no-referrer"></div>
     <div class="flex-1 min-w-0">
-      <div class="font-extrabold leading-tight truncate">{{ CH.formCheck.value ? 'Check list camión · ' + (CH.formCheck.value.patente || 'nuevo') : S.formInt.value ? (S.formInt.value.tipo === 'MANTENCION' ? 'Pauta mantención' : S.formInt.value.tipo === 'INSPECCION' ? 'Inspección (solo visual)' : S.formInt.value.modo === 'INSPECCION' ? 'OT Terreno' : S.formInt.value.tipo === 'ELECTRICA' ? 'Intervención eléctrica' : 'Intervención mecánica') + ' · AFI ' + (S.formInt.value.afi_externo || S.formInt.value.afi) : S.equipoSel.value ? 'AFI ' + (S.equipoSel.value.afiExterno || S.equipoSel.value.afi) : (TITULOS[tab] || 'Hola, ' + nombreCorto) }}</div>
+      <div class="font-extrabold leading-tight truncate">{{ CH.formCheck.value ? 'Check list camión · ' + (CH.formCheck.value.patente || 'nuevo') : S.formInt.value ? (S.formInt.value.tipo === 'MANTENCION' ? 'Pauta mantención' : S.formInt.value.tipo === 'INSPECCION' ? (S.esRevision(S.formInt.value) ? 'Revisión' : 'Inspección (solo visual)') : S.formInt.value.modo === 'INSPECCION' ? 'OT Terreno' : S.formInt.value.tipo === 'ELECTRICA' ? 'Intervención eléctrica' : 'Intervención mecánica') + ' · AFI ' + (S.formInt.value.afi_externo || S.formInt.value.afi) : S.equipoSel.value ? 'AFI ' + (S.equipoSel.value.afiExterno || S.equipoSel.value.afi) : (TITULOS[tab] || 'Hola, ' + nombreCorto) }}</div>
       <div class="text-[11px] text-emerald-200 truncate">{{ S.formInt.value ? 'Paso ' + S.pasoInt.value + ' de ' + pasos.length + ' · ' + pasos[S.pasoInt.value - 1] : 'App Técnicos FRC' + (S.cargoActual.value ? ' · ' + S.cargoActual.value : '') + ' · ' + (S.esChofer.value ? 'Chofer' : S.esCrtg.value ? 'Terreno CRTG' : S.esTaller.value ? 'Taller' : 'Terreno') }}</div>
     </div>
     <img v-if="S.esCrtg.value" :src="LOGO_CRTG" alt="CRTG" title="CRTG" class="h-8 w-8 object-contain bg-white rounded-lg p-0.5 shrink-0">
@@ -76,7 +76,7 @@ export default {
       <div v-if="f.motivo_rechazo && f.estado === 'RECHAZADA'" class="mx-4 mt-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl p-3 text-sm"><b>Corregir:</b> {{ f.motivo_rechazo }}</div>
 
       <!-- Paso 1: datos -->
-      <section v-if="f.tipo !== 'MANTENCION'" v-show="S.pasoInt.value === 1" class="p-4 space-y-3">
+      <section v-if="f.tipo !== 'MANTENCION' && !S.esRevision(f)" v-show="S.pasoInt.value === 1" class="p-4 space-y-3">
         <p v-if="f.tipo === 'INSPECCION'" class="text-xs bg-sky-50 border border-sky-200 text-sky-900 rounded-xl p-2.5"><i class="fa-solid fa-eye mr-1"></i><b>Inspección solo visual:</b> no se interviene el equipo (sin ART ni bloqueo).</p>
         <div class="bg-white rounded-2xl p-4 shadow-sm space-y-3">
           <div class="grid grid-cols-2 gap-3">
@@ -315,8 +315,34 @@ export default {
       <!-- PAUTA DE MANTENCIÓN (2026-11-26): pasos 1-3 propios; el paso 4 (firmas) es el mismo -->
       <pauta-mantencion v-if="f.tipo === 'MANTENCION'" :f="f" :paso="S.pasoInt.value"></pauta-mantencion>
 
+      <!-- REVISIÓN (CHECK LIST) 2026-12-30 · paso 1: ticket por punto; paso 2: firmas -->
+      <section v-if="S.esRevision(f)" v-show="S.pasoInt.value === 1" class="p-4 space-y-3" data-rev="paso1">
+        <p class="text-xs bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-xl p-2.5"><i class="fa-solid fa-list-check mr-1"></i><b>Solo revisión:</b> marca cada punto que revisaste y firma una vez. Si encuentras una falla, créala aparte en <b>OT Terreno</b>.</p>
+        <p v-if="f.revision.nota" class="text-sm bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-3"><i class="fa-solid fa-note-sticky mr-1"></i>{{ f.revision.nota }}</p>
+        <div class="bg-white rounded-2xl shadow-sm overflow-hidden">
+          <div class="flex items-center justify-between px-4 py-2.5 border-b bg-slate-50"><b class="text-sm" data-rev="conteo">{{ f.checks.filter(c => c.ok).length }} de {{ f.checks.length }} revisados</b>
+            <button type="button" @click="marcarTodos(f)" class="text-sm font-bold text-emerald-700" data-rev="todos"><i class="fa-solid fa-check-double mr-1"></i>{{ f.checks.every(c => c.ok) ? 'Quitar todos' : 'Marcar todos' }}</button></div>
+          <div v-for="(c, i) in f.checks" :key="i" :class="['border-b last:border-0 px-4 py-3', c.ok ? 'bg-emerald-50/60' : '']">
+            <div class="flex items-start gap-3">
+              <label class="flex items-start gap-3 flex-1 cursor-pointer"><input type="checkbox" v-model="c.ok" class="w-7 h-7 accent-emerald-600 shrink-0" :data-rev="'ok-' + i">
+                <span class="pt-0.5"><b class="block text-sm leading-snug">{{ i + 1 }}. {{ c.texto }}</b><span v-if="c.detalle" class="text-[11px] text-slate-500">{{ c.detalle }}</span></span></label>
+              <button type="button" @click="c.nota = !c.nota" class="w-9 h-9 text-slate-400 shrink-0" :aria-label="'Nota del punto ' + (i + 1)" :data-rev="'nota-' + i"><i :class="['fa-solid fa-comment', c.obs ? 'text-amber-500' : '']"></i></button>
+            </div>
+            <input v-if="c.nota || c.obs" v-model="c.obs" class="inp mt-2 text-sm" :placeholder="c.ok ? 'Observación (opcional)' : 'Por qué no se revisó'" :data-rev="'obs-' + i">
+          </div>
+        </div>
+        <div class="bg-white rounded-2xl p-4 shadow-sm space-y-3">
+          <label class="block"><span class="lbl">Observación general (opcional)</span><textarea v-model="f.descripcion_insp" rows="2" class="inp" placeholder="Cómo está el equipo"></textarea></label>
+          <div class="grid grid-cols-3 gap-2">
+            <label class="block"><span class="lbl">Fecha</span><input type="date" v-model="f.fecha" class="inp px-2"></label>
+            <label class="block"><span class="lbl">Hora inicio</span><input type="time" v-model="f.hora_inicio" class="inp px-2"></label>
+            <label class="block"><span class="lbl">Horómetro</span><input v-model="f.horometro" inputmode="decimal" class="inp font-mono px-2"></label>
+          </div>
+        </div>
+      </section>
+
       <!-- INSPECCIÓN (solo visual) 2026-11-27 · paso 2: descripción, puntos por realizar (no fallas) y tiempo -->
-      <section v-if="f.tipo === 'INSPECCION'" v-show="S.pasoInt.value === 2" class="p-4 space-y-3" data-insp="paso2">
+      <section v-if="f.tipo === 'INSPECCION' && !S.esRevision(f)" v-show="S.pasoInt.value === 2" class="p-4 space-y-3" data-insp="paso2">
         <div class="bg-white rounded-2xl p-4 shadow-sm space-y-2">
           <span class="lbl">Descripción de la inspección</span>
           <textarea v-model="f.descripcion_insp" rows="4" class="inp" placeholder="Qué se revisó y cómo está el equipo" data-insp="descripcion"></textarea>
@@ -357,7 +383,7 @@ export default {
       </section>
 
       <!-- Paso 4: firmas (en la inspección es el paso 3) -->
-      <section v-show="S.pasoInt.value === (f.tipo === 'INSPECCION' ? 3 : 4)" class="p-4 space-y-3">
+      <section v-show="S.pasoInt.value === (S.esRevision(f) ? 2 : f.tipo === 'INSPECCION' ? 3 : 4)" class="p-4 space-y-3">
         <div class="bg-white rounded-2xl p-4 shadow-sm space-y-3">
           <h4 class="sec">{{ f.tipo === 'ELECTRICA' ? 'Electricista(s)' : 'Mecánico(s) responsable(s)' }}</h4>
           <div v-for="(m, i) in f.mecanicos" :key="i" class="border rounded-xl p-3 space-y-2">
@@ -622,7 +648,7 @@ export default {
         </div>
         <div v-for="r in (S.carpetaApp.value === 'SIN_FIRMA' ? S.misSinFirma.value : S.misRealizados.value)" :key="r.id" class="bg-white rounded-2xl shadow-sm p-4">
           <div class="flex items-start justify-between gap-2">
-            <div><b class="text-[#1f4d3a]">AFI {{ r.afi }}</b> · <span class="text-sm">{{ r.modo === 'INSPECCION' ? 'OT Terreno · ' : r.modo === 'REPARACION' ? 'Reparación · ' : '' }}{{ r.tipo === 'MANTENCION' ? 'Pauta mantención' : r.tipo === 'INSPECCION' ? 'Inspección visual' : r.tipo === 'ELECTRICA' ? 'Eléctrica' : 'Mecánica' }}</span><div class="text-xs text-slate-500 font-mono">{{ formatDateForDisplay(r.fecha) }} · N° {{ r.id }}</div></div>
+            <div><b class="text-[#1f4d3a]">AFI {{ r.afi }}</b> · <span class="text-sm">{{ r.modo === 'INSPECCION' ? 'OT Terreno · ' : r.modo === 'REPARACION' ? 'Reparación · ' : '' }}{{ r.tipo === 'MANTENCION' ? 'Pauta mantención' : r.tipo === 'INSPECCION' ? S.nombreInspeccion(r) : r.tipo === 'ELECTRICA' ? 'Eléctrica' : 'Mecánica' }}</span><div class="text-xs text-slate-500 font-mono">{{ formatDateForDisplay(r.fecha) }} · N° {{ r.id }}</div></div>
             <span :class="['text-[10px] font-bold px-2 py-1 rounded-full border whitespace-nowrap', S.ESTADOS_MEC[r.estado]?.c]"><i :class="['fa-solid mr-1', S.ESTADOS_MEC[r.estado]?.i]"></i>{{ S.ESTADOS_MEC[r.estado]?.t }}</span>
           </div>
           <div class="text-sm text-slate-600 mt-1 line-clamp-2"><b v-if="r.tipo === 'MECANICA' && r.causa_falla">{{ r.causa_falla }} · </b>{{ r.causa_intervencion }} — {{ r.descripcion }}</div>
@@ -670,7 +696,7 @@ export default {
     const tab = S.tabApp;
     const limite = ref(40);
     // 2026-11-18: el LEVANTAMIENTO termina en el paso 2 (Crear); la REPARACIÓN de cada falla lleva tiempos, ART, bloqueo y firmas
-    const pasos = computed(() => (S.formInt.value?.tipo === 'MANTENCION' ? ['Datos', 'Pauta', 'Repuestos', 'Firmas'] : S.formInt.value?.tipo === 'INSPECCION' ? ['Datos', 'Inspección', 'Firmas'] : S.formInt.value?.modo === 'INSPECCION' ? ['Datos', 'Fallas encontradas'] : ['Datos', 'Trabajo realizado', 'Seguridad', 'Firmas']));
+    const pasos = computed(() => (S.formInt.value?.tipo === 'MANTENCION' ? ['Datos', 'Pauta', 'Repuestos', 'Firmas'] : S.esRevision(S.formInt.value) ? ['Check list', 'Firmas'] : S.formInt.value?.tipo === 'INSPECCION' ? ['Datos', 'Inspección', 'Firmas'] : S.formInt.value?.modo === 'INSPECCION' ? ['Datos', 'Fallas encontradas'] : ['Datos', 'Trabajo realizado', 'Seguridad', 'Firmas']));
     const f = computed(() => S.formInt.value || {});
     const fallasEq = computed(() => (S.formInt.value ? F.fallasAbiertasDe(S.formInt.value.afi, S.formInt.value.afi_externo || '') : []));   // externos: solo sus fallas
     const b = computed(() => (S.formInt.value && S.formInt.value.registro_bloqueo) || {});
@@ -760,15 +786,16 @@ export default {
     };
     const pautaTitulo = (e) => { const p = pautaDeEquipo(e); return p ? `${p.titulo} · ${p.codigo}` : ''; };
     // 2026-11-27: la flecha de arriba saca de la actividad → se pregunta antes (entre pasos se usan Atrás / Siguiente)
-    const nombreActividad = () => { const f = S.formInt.value || {}; return f.tipo === 'MANTENCION' ? 'la pauta de mantención' : f.tipo === 'INSPECCION' ? 'la inspección' : f.modo === 'INSPECCION' ? 'la OT Terreno' : f.tipo === 'ELECTRICA' ? 'la intervención eléctrica' : 'la intervención mecánica'; };
+    const nombreActividad = () => { const f = S.formInt.value || {}; return f.tipo === 'MANTENCION' ? 'la pauta de mantención' : f.tipo === 'INSPECCION' ? (S.esRevision(f) ? 'la revisión' : 'la inspección') : f.modo === 'INSPECCION' ? 'la OT Terreno' : f.tipo === 'ELECTRICA' ? 'la intervención eléctrica' : 'la intervención mecánica'; };
     const salirActividad = (que, salir) => {
       if (!confirm(`¿Salir de ${que}?\n\nLo que llevas (datos, fotos y firmas) queda guardado en este celular: lo retomas desde "Actividades sin terminar" en el inicio o al volver a abrirla. Para moverte entre los pasos usa los botones "Atrás" y "Siguiente" de abajo.`)) return;
       salir();
     };
+    const marcarTodos = (f) => { const v = !f.checks.every(c => c.ok); f.checks.forEach(c => { c.ok = v; }); };   // revisión: todos los tickets de una vez
     const irPaso = (n) => { S.pasoInt.value = n; window.scrollTo(0, 0); };   // 2026-11-27: pasos con nombre
     cargarContratos().catch(() => {});   // 2026-12-15: contrato de la intervención
     const contratoAuto = (f) => contratoDeEquipo(dbEquipos.value.find(e => mismoAfi(e.afi, f && f.afi)));
-    return { listaContratos, contratoAuto, verTodosExt, externosFiltrados, nombreActividad, salirActividad, CATEGORIAS_HALLAZGO, irPaso, pautaTitulo, verOTAbiertas, verTodasOT, esMia, F, fallasEq, hoyISO, S, CH, K, LOGO_CRTG, naveDeAfi, colorNave, navesLibres, cuposNave, CAPACIDAD_NAVE, TITULOS, irA, tarjetas, listaEquipos, ocupado, agregarANave, usuarioActivo, tab, limite, pasos, f, b, eq, nombreCorto, fmtH, pendientesMios, hayVoz, dictando, dictar, formatDateForDisplay, textoEstado, logoSrc, onLogoError, config,
+    return { listaContratos, contratoAuto, verTodosExt, externosFiltrados, nombreActividad, salirActividad, CATEGORIAS_HALLAZGO, marcarTodos, irPaso, pautaTitulo, verOTAbiertas, verTodasOT, esMia, F, fallasEq, hoyISO, S, CH, K, LOGO_CRTG, naveDeAfi, colorNave, navesLibres, cuposNave, CAPACIDAD_NAVE, TITULOS, irA, tarjetas, listaEquipos, ocupado, agregarANave, usuarioActivo, tab, limite, pasos, f, b, eq, nombreCorto, fmtH, pendientesMios, hayVoz, dictando, dictar, formatDateForDisplay, textoEstado, logoSrc, onLogoError, config,
       CAUSAS_ELECTRICA, CAUSAS_FALLA_MEC, CAUSAS_MEC_RAPIDAS, listaCausas, ACEITES, LUGARES, ENERGIAS, DOCUMENTOS_BLOQUEO, REGLAS_ORO, TIPOS_EQUIPO_BLOQUEO };
   }
 };

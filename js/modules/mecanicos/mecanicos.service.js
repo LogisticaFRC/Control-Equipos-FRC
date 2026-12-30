@@ -27,7 +27,7 @@ import * as OFF from '../../core/offline.js';   // SIN INTERNET (2026-11-19)
 import { pautaDeEquipo, pautaVacia, hojaPauta, resumenPauta } from './pautas.js';   // PAUTAS DE MANTENCIÓN (2026-11-26)
 import { requeridosPorModelo } from '../filtros/filtros.service.js';
 import { contratoDeEquipo, contratoEfectivo } from '../oficina/contratos.service.js';   // contrato de la intervención (2026-12-15)
-import { hojaInspeccion, resumenInspeccion, hallazgoVacio } from './inspeccion.js';   // INSPECCIÓN (solo visual) 2026-11-27
+import { hojaInspeccion, resumenInspeccion, hallazgoVacio, esRevision, nombreInspeccion } from './inspeccion.js';   // INSPECCIÓN (solo visual) 2026-11-27
 import { PLANTILLA_INT, hojaIntervencion, hojaBloqueo, bloqueoVacio, ANCHO_VERTICAL, ANCHO_HORIZONTAL, TIPOS_EQUIPO_BLOQUEO } from './hojas.js';
 
 const { ref, computed, watch } = Vue;
@@ -281,7 +281,7 @@ export const ESTADOS_MEC = {
 const BORRADOR = () => 'frc_mec_borrador_' + String(usuarioActivo.value?.usuario || '').toLowerCase();
 /** 2026-11-27: un borrador por actividad (equipo + tipo + falla, o registro que se corrige), con firmas y el paso en que iba. */
 const BORRADOR_KEY = (afi, tipo, fallaId = null, id = null) => `${BORRADOR()}__${limpiarAfi(afi)}__${tipo}${fallaId ? '__f' + fallaId : ''}${id ? '__id' + id : ''}`;
-const claveDe = (f) => BORRADOR_KEY(f.afi_externo ? f.afi + '-' + f.afi_externo : f.afi, f.tipo, f.id || !f.modoFijo ? null : f.falla_id, f.id);
+const claveDe = (f) => BORRADOR_KEY(f.afi_externo ? f.afi + '-' + f.afi_externo : f.afi, f.tipo, f.id ? null : f.revision ? 'rev' + f.revision.id : f.modoFijo ? f.falla_id : null, f.id);
 const leerBorrador = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (x) { return null; } };
 export const borrarBorrador = (f) => { try { if (f) localStorage.removeItem(claveDe(f)); localStorage.removeItem(BORRADOR()); } catch (e) { /* */ } refrescarBorradores(); };
 /** Lista de actividades sin terminar guardadas en este celular (menú de inicio). */
@@ -297,7 +297,7 @@ export const refrescarBorradores = () => {
   } catch (e) { /* */ }
   borradores.value = out.sort((a, b) => String(b.b._guardado || '').localeCompare(String(a.b._guardado || '')));
 };
-export const nombreTipoBorrador = (b) => (b.tipo === 'MANTENCION' ? 'Pauta de mantención' : b.tipo === 'INSPECCION' ? 'Inspección (solo visual)' : b.modo === 'INSPECCION' ? 'OT Terreno' : b.modo === 'REPARACION' ? 'Reparación' : b.tipo === 'ELECTRICA' ? 'Intervención eléctrica' : 'Intervención mecánica') + (b.id ? ' (corrección N° ' + b.id + ')' : '');
+export const nombreTipoBorrador = (b) => (b.tipo === 'MANTENCION' ? 'Pauta de mantención' : b.tipo === 'INSPECCION' ? (esRevision(b) ? 'Revisión (check list)' : 'Inspección (solo visual)') : b.modo === 'INSPECCION' ? 'OT Terreno' : b.modo === 'REPARACION' ? 'Reparación' : b.tipo === 'ELECTRICA' ? 'Intervención eléctrica' : 'Intervención mecánica') + (b.id ? ' (corrección N° ' + b.id + ')' : '');
 export const continuarBorrador = (x) => {
   const e = dbEquipos.value.find(q => mismoAfi(q.afi, x.b.afi));
   if (e) equipoSel.value = e;
@@ -382,6 +382,29 @@ export const abrirIntervencion = (tipo, e, falla = null) => {
   pasoInt.value = 1;
   asegurarFallas();
 };
+// ---------- REVISIÓN (CHECK LIST) enviada por Operaciones (2026-12-30) ----------
+// Solo se verifica: ticket por punto + una firma = UN report. No abre fallas (eso es la OT Terreno, que sigue igual).
+export { esRevision, nombreInspeccion };
+/** Ids de bd_predictivo ya enviados desde este celular (también los guardados sin señal): dejan de salir como pendientes. */
+export const revisionesEnviadas = ref([]);
+const marcarRevisionEnviada = (id) => { const k = String(id); if (!revisionesEnviadas.value.includes(k)) revisionesEnviadas.value = [...revisionesEnviadas.value, k]; };
+export const abrirRevision = (p, e) => {
+  if (esChofer.value) return alert('El perfil Chofer no hace revisiones.');
+  const b = leerBorrador(BORRADOR_KEY(e.afi, 'INSPECCION', 'rev' + p.id));
+  if (b && confirm('Tienes esta revisión a medias. ¿Seguir desde ahí?\n\n"Cancelar" = empezar de nuevo.')) { formInt.value = b; pasoInt.value = b._paso || 1; return; }
+  formInt.value = { ...nuevaIntervencion('INSPECCION', e), hallazgos_si: false,
+    revision: { id: p.id, nota: p.nota || '', creado_por: p.creado_por || '' },
+    checks: (p.puntos || []).map((x, i) => ({ n: i + 1, texto: x.texto || '', detalle: x.detalle || '', ok: false, obs: '', nota: false })) };
+  pasoInt.value = 1;
+};
+/** Deja la revisión como REALIZADA en bd_predictivo (el report ya está guardado: si falla, solo se avisa). */
+const cerrarRevision = async (f, reg, avisar) => {
+  marcarRevisionEnviada(f.revision.id);
+  try {
+    await sb(supabaseClient.from('bd_predictivo').update({ estado: 'REALIZADA', realizado_at: new Date().toISOString(), realizado_por: (reg.mecanicos || [])[0]?.nombre || '', hallazgos: 0,
+      resultados: (f.checks || []).map(c => ({ n: c.n, texto: c.texto, estado: c.ok ? 'REVISADO' : 'NO REVISADO', obs: c.obs || '', report: reg.id })) }).eq('id', f.revision.id));
+  } catch (err) { avisar('El report se envió, pero la revisión sigue como pendiente en el equipo: ' + errMsg(err)); }
+};
 /** Paso "Trabajo": elige INSPECCIÓN o REPARACIÓN. */
 export const elegirModo = (f, modo) => {
   f.modo = modo;
@@ -450,6 +473,7 @@ export const editarRegistro = (r) => {
   }
   if (formInt.value.tipo === 'INSPECCION') {   // 2026-11-27: vuelve a armar el formulario de la inspección
     const pa = formInt.value.pauta || {};
+    if (pa.revision) { formInt.value.revision = pa.revision; formInt.value.checks = (pa.checks || []).map(c => ({ ...c, nota: Boolean(c.obs) })); }   // 2026-12-30: check list
     formInt.value.descripcion_insp = pa.descripcion || '';
     formInt.value.hallazgos = (formInt.value.fallas || []).map(h => ({ descripcion: h.descripcion || '', categoria: h.categoria || '', foto: h.foto || '' }));
     formInt.value.hallazgos_si = pa.hallazgos_si ?? formInt.value.hallazgos.length > 0;
@@ -498,7 +522,11 @@ const faltantesBase = (f) => {
   const x = [];
   if (!f.fecha) x.push('Fecha');
   if (f.tipo === 'INSPECCION') {   // INSPECCIÓN (solo visual) 2026-11-27: sin ART ni bloqueo
-    if (!String(f.descripcion_insp || '').trim()) x.push('Descripción de la inspección');
+    if (esRevision(f)) {   // 2026-12-30: check list → ticket en cada punto (o por qué no se revisó)
+      const sin = (f.checks || []).filter(c => !c.ok && !String(c.obs || '').trim()).map(c => c.n);
+      if (sin.length) x.push(`Punto(s) ${sin.join(', ')}: marcar el ticket o escribir por qué no se revisó`);
+      if (duracionMin(f) > 720) x.push('Corregir la fecha y la hora de inicio (quedó con más de 12 horas)');
+    } else if (!String(f.descripcion_insp || '').trim()) x.push('Descripción de la inspección');
     if (f.hallazgos_si == null) x.push('¿Encontraste algo por realizar? (Sí / No)');
     if (f.hallazgos_si && !(f.hallazgos || []).some(h => String(h.descripcion || '').trim())) x.push('Al menos un punto por realizar');
     if (!f.hora_inicio) x.push('Hora inicio');
@@ -581,8 +609,9 @@ const filaDB = (f) => ({
     art_fotos: f.uso_art ? (f.art_fotos || []).filter(Boolean) : [], bloqueo_foto: f.bloqueo ? (f.bloqueo_foto || null) : null
   } : {}),
   ...(f.tipo === 'INSPECCION' ? {   // INSPECCIÓN (solo visual) 2026-11-27: puntos por realizar → columna fallas · descripción → pauta.descripcion
-    causa_intervencion: 'INSPECCIÓN VISUAL', causa_falla: 'INSPECCION', descripcion: resumenInspeccion(f),
-    pauta: { tipo: 'INSPECCION', descripcion: String(f.descripcion_insp || '').trim(), hallazgos_si: Boolean(f.hallazgos_si) },
+    causa_intervencion: esRevision(f) ? 'REVISIÓN (CHECK LIST)' : 'INSPECCIÓN VISUAL', causa_falla: 'INSPECCION', descripcion: resumenInspeccion(f),
+    pauta: { tipo: 'INSPECCION', descripcion: String(f.descripcion_insp || '').trim(), hallazgos_si: Boolean(f.hallazgos_si),
+      ...(esRevision(f) ? { revision: f.revision, checks: (f.checks || []).map(c => ({ n: c.n, texto: c.texto, detalle: c.detalle || '', ok: Boolean(c.ok), obs: String(c.obs || '').trim() })) } : {}) },
     fallas: f.hallazgos_si ? (f.hallazgos || []).filter(h => String(h.descripcion || '').trim()).map((h, k) => ({ n: k + 1, descripcion: String(h.descripcion).trim(), categoria: h.categoria || '', foto: h.foto || '' })) : [],
     duracion_min: duracionMin(f), uso_art: false, bloqueo: false, art_fotos: [], bloqueo_foto: null, lubricantes: [], registro_bloqueo: null
   } : {}),
@@ -603,7 +632,7 @@ const filaDB = (f) => ({
 });
 
 export const enviando = ref(false);
-const etiquetaInt = (f) => `${f.modo === 'INSPECCION' ? 'OT Terreno' : f.modo === 'REPARACION' ? 'Reparación' : 'Intervención'} · AFI ${f.afi}`;
+const etiquetaInt = (f) => `${esRevision(f) ? 'Revisión' : f.modo === 'INSPECCION' ? 'OT Terreno' : f.modo === 'REPARACION' ? 'Reparación' : 'Intervención'} · AFI ${f.afi}`;
 /** SIN INTERNET (2026-11-19): el report completo queda guardado en el equipo y se envía solo al volver la señal. */
 const guardarSinSenal = async (f) => {
   const datos = JSON.parse(JSON.stringify(f));
@@ -632,6 +661,7 @@ export const aplicarPendientesLocales = async () => {
     const jobs = await OFF.trabajosPendientes('intervencion');
     const problemas = dbProblemasRef().value;
     for (const d of jobs) {
+      if (d.revision) marcarRevisionEnviada(d.revision.id);   // revisión guardada sin señal: ya no sale como pendiente
       if (d.modo === 'INSPECCION' && d._tmp_id && !d.id) {
         const items = (d.fallas || []).filter(i => String(i.descripcion || '').trim());
         if (!dbMec.value.some(x => String(x.id) === String(d._tmp_id))) {
@@ -661,6 +691,7 @@ export const aplicarPendientesLocales = async () => {
 /** Envía desde la app. Si el supervisor firmó ahí mismo, pasa directo al Historial. */
 export const enviarIntervencion = async () => {
   const f = formInt.value;
+  if (esRevision(f) && !f.id) { f.hora_termino = horaAhora(); f.fecha_termino = hoyISO(); }   // el término de la revisión es al enviarla
   const falta = faltantes(f);
   if (falta.length) return alert('Falta completar:\n• ' + falta.join('\n• '));
   const offline = OFF.dispositivoOffline();
@@ -705,6 +736,7 @@ const procesarIntervencion = async (f, { ui = true, alInsertar = null } = {}) =>
     }
   } catch (err) { if (err && typeof err === 'object') err.antesDeGuardar = true; throw err; }
   if (reg && alInsertar) await alInsertar(reg.id);
+  if (reg && f.revision) await cerrarRevision(f, reg, avisar);   // 2026-12-30
   if (reg && fila.supervisor?.tipo === 'CLIENTE') await guardarContacto(fila.supervisor);
   if (reg && otsCerrar.length) {   // 2026-12-07: cierra las OT abiertas marcadas
     try { await sb(supabaseClient.rpc('frc_ot_cerrar_app', { p_ids: otsCerrar.map(x => Number(x.id)), p_afi: limpiarAfi(f.afi) })); }
@@ -895,8 +927,9 @@ export const generarPDF = async (r) => {
     pdf.addImage(c.toDataURL('image/jpeg', 0.92), 'JPEG', (210 - w) / 2, (297 - h) / 2, w, h);
   } else {
   const c1 = await renderHTML(r.tipo === 'INSPECCION' ? hojaInspeccion(r, logo, ANCHO_VERTICAL) : hojaIntervencion(r, logo), ANCHO_VERTICAL, html2canvas);
-  const w1 = 210, h1 = Math.min(297, c1.height * w1 / c1.width);
-  pdf.addImage(c1.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, w1, h1);
+  let w1 = 210, h1 = Math.min(297, c1.height * w1 / c1.width);
+  if (esRevision(r) && c1.height * 210 / c1.width > 297) w1 = 297 * c1.width / c1.height;   // check list largo: se achica parejo, siempre UNA hoja
+  pdf.addImage(c1.toDataURL('image/jpeg', 0.92), 'JPEG', (210 - w1) / 2, 0, w1, h1);
   if (r.bloqueo && r.registro_bloqueo) {
     const c2 = await renderHTML(hojaBloqueo(r, logo), ANCHO_HORIZONTAL, html2canvas);
     pdf.addPage('a4', 'landscape');
@@ -963,7 +996,7 @@ export const descargarPDF = async (r) => {
   try {
     const blob = await generarPDF(r);
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
-    a.download = r.tipo === 'MANTENCION' ? `Pauta mantencion AFI ${r.afi} ${r.fecha || ''}.pdf` : r.tipo === 'INSPECCION' ? `Inspeccion visual AFI ${r.afi} ${r.fecha || ''}.pdf` : `${r.modo === 'INSPECCION' ? 'OT Terreno ' + (r.tipo === 'ELECTRICA' ? 'electrico' : 'mecanico') : 'Intervencion ' + (r.tipo === 'ELECTRICA' ? 'electrica' : 'mecanica')} AFI ${r.afi} ${r.fecha || ''}.pdf`; a.click();
+    a.download = r.tipo === 'MANTENCION' ? `Pauta mantencion AFI ${r.afi} ${r.fecha || ''}.pdf` : r.tipo === 'INSPECCION' ? `${esRevision(r) ? 'Revision check list' : 'Inspeccion visual'} AFI ${r.afi} ${r.fecha || ''}.pdf` : `${r.modo === 'INSPECCION' ? 'OT Terreno ' + (r.tipo === 'ELECTRICA' ? 'electrico' : 'mecanico') : 'Intervencion ' + (r.tipo === 'ELECTRICA' ? 'electrica' : 'mecanica')} AFI ${r.afi} ${r.fecha || ''}.pdf`; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   } catch (err) { alert('No se pudo generar el PDF: ' + errMsg(err)); }
 };
