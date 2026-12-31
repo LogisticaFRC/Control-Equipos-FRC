@@ -65,7 +65,7 @@ export default /* html */ `
 
   <!-- 2026-12-23: mini dashboard (General) y secciones con ticket "contar en General" (Equipos / Accesorios) -->
   <dashboard-inventario v-if="vistaInv === 'GENERAL'"></dashboard-inventario>
-  <conteo-secciones v-else-if="vistaInv === 'EQUIPOS'" :keys="['EQ_ARR', 'EQ_PROP']" v-model="seccionFiltro"></conteo-secciones>
+  <conteo-secciones v-else-if="vistaInv === 'EQUIPOS'" :keys="['EQ_ARR', 'EQ_PROP', 'EQ_VENTA']" v-model="seccionFiltro"></conteo-secciones>
   <conteo-secciones v-else-if="vistaInv === 'ACCESORIOS'" :keys="['ACC', 'REM']" v-model="seccionFiltro"></conteo-secciones>
 
   <!-- 2026-12-17: ACCESORIOS (rampla, cama baja, plumas…): pasar un equipo existente a Accesorios -->

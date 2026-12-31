@@ -47,7 +47,7 @@ export default /* html */ `
   </div>
 
   <!-- 2026-12-23: vehículos de ARRIENDO / USO PROPIO (clic para filtrar; ticket = sumar en Inventario General) -->
-  <conteo-secciones :keys="['VEH_ARR', 'VEH_PROP']" v-model="seccionVeh"></conteo-secciones>
+  <conteo-secciones :keys="['VEH_ARR', 'VEH_PROP', 'VEH_VENTA']" v-model="seccionVeh"></conteo-secciones>
 
   <!-- Filtros -->
   <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-3 flex flex-wrap gap-2 items-end">

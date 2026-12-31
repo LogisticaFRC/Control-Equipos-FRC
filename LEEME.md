@@ -1893,3 +1893,9 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 - Límite: si a un equipo se le cambió el horómetro (parte de cero), se usa solo el tramo con más lecturas; las otras salen con "(?)".
 - Corregido: la lista de OT Terreno de equipos externos (app) usaba una función sin importar (afiExternoDe).
 - Archivos nuevos: core/horas-falla.js y fallas/horas-falla.view.js. No requiere SQL.
+
+## 2026-12-31 · Inventario: sección Venta
+- Nuevas secciones "Equipos · venta" y "Vehículos · venta" (General, Equipos y Vehículos): cantidad, ticket "General" y clic para filtrar.
+- Van ahí los que tienen el estado "En Venta"; ya no se cuentan como arriendo ni uso propio. Los accesorios en venta siguen en Accesorios.
+- Tabla "Detalle por tipo de equipo": columna Venta.
+- No requiere SQL.

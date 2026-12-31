@@ -52,13 +52,18 @@ export const usoDe = (e) => {
 export const SECCIONES = [
   { k: 'EQ_ARR', l: 'Equipos · arriendo', i: 'fa-boxes-stacked', cls: 'border-blue-300 bg-blue-50 text-blue-900' },
   { k: 'EQ_PROP', l: 'Equipos · uso propio', i: 'fa-house-chimney', cls: 'border-teal-300 bg-teal-50 text-teal-900' },
+  { k: 'EQ_VENTA', l: 'Equipos · venta', i: 'fa-tag', cls: 'border-pink-300 bg-pink-50 text-pink-900' },   // 2026-12-31: estado "En Venta"
   { k: 'VEH_ARR', l: 'Vehículos · arriendo', i: 'fa-truck', cls: 'border-amber-300 bg-amber-50 text-amber-900' },
   { k: 'VEH_PROP', l: 'Vehículos · uso propio', i: 'fa-car-side', cls: 'border-orange-300 bg-orange-50 text-orange-900' },
+  { k: 'VEH_VENTA', l: 'Vehículos · venta', i: 'fa-tags', cls: 'border-pink-300 bg-pink-50 text-pink-900' },
   { k: 'ACC', l: 'Accesorios', i: 'fa-plug', cls: 'border-indigo-300 bg-indigo-50 text-indigo-900' },
   { k: 'REM', l: 'Ramplas / camas bajas', i: 'fa-trailer', cls: 'border-violet-300 bg-violet-50 text-violet-900' }
 ];
+/** 2026-12-31: en venta = estado (disponibilidad) "Venta". No cuenta como arriendo ni uso propio. */
+export const enVenta = (e) => up(e && e.disponibilidad) === 'VENTA';
 /** Sección de un equipo (para contar y filtrar). */
 export const seccionDe = (e) => (esAccesorio(e) ? (claseAccesorio(e) === 'REMOLQUE' ? 'REM' : 'ACC')
+  : enVenta(e) ? (esVehiculo(e) ? 'VEH_VENTA' : 'EQ_VENTA')
   : esVehiculo(e) ? (usoDe(e) === 'PROPIO' ? 'VEH_PROP' : 'VEH_ARR') : (usoDe(e) === 'PROPIO' ? 'EQ_PROP' : 'EQ_ARR'));
 // Ticket "contar en Inventario General" de cada sección (se recuerda en este navegador)
 const LS_CUENTA = 'frc_inv_cuenta_secciones';
@@ -243,7 +248,7 @@ export const ConteoSecciones = {
   props: { keys: { type: Array, required: true }, modelValue: { type: String, default: '' } },
   emits: ['update:modelValue'],
   template: /* html */ `
-<div class="grid gap-2" :class="keys.length > 2 ? 'grid-cols-2 md:grid-cols-3 xl:grid-cols-6' : 'grid-cols-2'" data-conteo-secciones>
+<div class="grid gap-2" :class="keys.length > 3 ? 'grid-cols-2 md:grid-cols-4' : keys.length === 3 ? 'grid-cols-1 sm:grid-cols-3' : 'grid-cols-2'" data-conteo-secciones>
   <div v-for="s in secs" :key="s.k" @click="$emit('update:modelValue', modelValue === s.k ? '' : s.k)"
     :class="['rounded-xl border-2 p-2.5 cursor-pointer transition select-none', s.cls, modelValue === s.k ? 'ring-2 ring-slate-900' : '', cuenta[s.k] ? '' : 'opacity-50']">
     <div class="flex items-center justify-between gap-1">
@@ -251,7 +256,7 @@ export const ConteoSecciones = {
       <label @click.stop class="flex items-center gap-1 text-[9px] font-bold whitespace-nowrap cursor-pointer" title="Sumar esta sección en el Inventario General">
         <input type="checkbox" :checked="cuenta[s.k]" @change="toggleSeccion(s.k)" class="w-3.5 h-3.5 accent-slate-900">General</label>
     </div>
-    <div class="flex items-end gap-2 mt-1"><b class="text-2xl font-black leading-none">{{ s.n }}</b><span class="text-[10px] font-semibold opacity-80">{{ s.disp }} disponible(s)</span></div>
+    <div class="flex items-end gap-2 mt-1"><b class="text-2xl font-black leading-none">{{ s.n }}</b><span v-if="!s.k.endsWith('_VENTA')" class="text-[10px] font-semibold opacity-80">{{ s.disp }} disponible(s)</span></div>
   </div>
 </div>`,
   setup(props) {
@@ -285,18 +290,18 @@ export const DashboardInventario = {
   <div v-if="tablaTiposAbierta" class="overflow-x-auto border rounded-xl">
     <table class="w-full text-center whitespace-nowrap">
       <thead class="bg-slate-100 text-[10px] uppercase text-slate-600"><tr>
-        <th class="p-2 text-left">Tipo de equipo</th><th class="p-2 text-blue-800">Arriendo</th><th class="p-2 text-teal-800">Uso propio</th><th class="p-2 text-indigo-800">Accesorio</th>
+        <th class="p-2 text-left">Tipo de equipo</th><th class="p-2 text-blue-800">Arriendo</th><th class="p-2 text-teal-800">Uso propio</th><th class="p-2 text-pink-800">Venta</th><th class="p-2 text-indigo-800">Accesorio</th>
         <th class="p-2">Total</th><th class="p-2 text-emerald-700">Disponibles</th><th class="p-2 text-sky-700">Operativos</th><th class="p-2 text-rose-700">En reparación / fuera</th></tr></thead>
       <tbody class="divide-y">
         <tr v-for="t in porTipo" :key="t.tipo" class="hover:bg-slate-50">
           <td class="p-2 text-left font-bold text-slate-800">{{ t.tipo }}</td>
-          <td class="p-2 font-bold text-blue-800">{{ t.ARRIENDO || '' }}</td><td class="p-2 font-bold text-teal-800">{{ t.PROPIO || '' }}</td><td class="p-2 font-bold text-indigo-800">{{ t.ACC || '' }}</td>
+          <td class="p-2 font-bold text-blue-800">{{ t.ARRIENDO || '' }}</td><td class="p-2 font-bold text-teal-800">{{ t.PROPIO || '' }}</td><td class="p-2 font-bold text-pink-800">{{ t.VENTA || '' }}</td><td class="p-2 font-bold text-indigo-800">{{ t.ACC || '' }}</td>
           <td class="p-2 font-black">{{ t.total }}</td><td class="p-2 text-emerald-700 font-bold">{{ t.disp || '' }}</td><td class="p-2 text-sky-700 font-bold">{{ t.oper || '' }}</td><td class="p-2 text-rose-700 font-bold">{{ t.rep || '' }}</td>
         </tr>
-        <tr v-if="!porTipo.length"><td colspan="8" class="p-4 text-slate-400">Ninguna sección marcada para el Inventario General.</td></tr>
+        <tr v-if="!porTipo.length"><td colspan="9" class="p-4 text-slate-400">Ninguna sección marcada para el Inventario General.</td></tr>
       </tbody>
       <tfoot v-if="porTipo.length" class="bg-slate-900 text-white font-black"><tr>
-        <td class="p-2 text-left">TOTAL</td><td class="p-2">{{ tot.ARRIENDO }}</td><td class="p-2">{{ tot.PROPIO }}</td><td class="p-2">{{ tot.ACC }}</td><td class="p-2 text-[#35ff69]">{{ tot.total }}</td><td class="p-2">{{ tot.disp }}</td><td class="p-2">{{ tot.oper }}</td><td class="p-2">{{ tot.rep }}</td></tr></tfoot>
+        <td class="p-2 text-left">TOTAL</td><td class="p-2">{{ tot.ARRIENDO }}</td><td class="p-2">{{ tot.PROPIO }}</td><td class="p-2">{{ tot.VENTA }}</td><td class="p-2">{{ tot.ACC }}</td><td class="p-2 text-[#35ff69]">{{ tot.total }}</td><td class="p-2">{{ tot.disp }}</td><td class="p-2">{{ tot.oper }}</td><td class="p-2">{{ tot.rep }}</td></tr></tfoot>
     </table>
   </div>
 </div>`,
@@ -305,8 +310,8 @@ export const DashboardInventario = {
     const porTipo = computed(() => {
       const m = new Map();
       lista.value.forEach(e => {
-        const t = up(e.tipo).trim() || 'SIN TIPO', o = m.get(t) || { tipo: t, ARRIENDO: 0, PROPIO: 0, ACC: 0, total: 0, disp: 0, oper: 0, rep: 0 };
-        if (esAccesorio(e)) o.ACC++; else o[usoDe(e)]++;
+        const t = up(e.tipo).trim() || 'SIN TIPO', o = m.get(t) || { tipo: t, ARRIENDO: 0, PROPIO: 0, VENTA: 0, ACC: 0, total: 0, disp: 0, oper: 0, rep: 0 };
+        if (esAccesorio(e)) o.ACC++; else if (enVenta(e)) o.VENTA++; else o[usoDe(e)]++;
         o.total++;
         const d = up(e.disponibilidad);
         if (d === 'DISPONIBLE') o.disp++; else if (d === 'OPERATIVO') o.oper++; else if (/MANTENCION|REPARACION|FUERA/.test(d)) o.rep++;
@@ -314,7 +319,7 @@ export const DashboardInventario = {
       });
       return [...m.values()].sort((a, b) => b.total - a.total || a.tipo.localeCompare(b.tipo));
     });
-    const tot = computed(() => porTipo.value.reduce((a, t) => { ['ARRIENDO', 'PROPIO', 'ACC', 'total', 'disp', 'oper', 'rep'].forEach(k => { a[k] += t[k]; }); return a; }, { ARRIENDO: 0, PROPIO: 0, ACC: 0, total: 0, disp: 0, oper: 0, rep: 0 }));
+    const tot = computed(() => porTipo.value.reduce((a, t) => { ['ARRIENDO', 'PROPIO', 'VENTA', 'ACC', 'total', 'disp', 'oper', 'rep'].forEach(k => { a[k] += t[k]; }); return a; }, { ARRIENDO: 0, PROPIO: 0, VENTA: 0, ACC: 0, total: 0, disp: 0, oper: 0, rep: 0 }));
     return { todas: SECCIONES.map(x => x.k), filtro: seccionFiltro, total: computed(() => lista.value.length), porTipo, tot, tablaTiposAbierta, alternarTablaTipos };
   }
 };
