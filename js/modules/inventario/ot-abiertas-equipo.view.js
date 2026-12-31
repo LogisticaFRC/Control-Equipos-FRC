@@ -14,10 +14,12 @@ import { puedeEditar } from '../../core/store.js';
 import { abrirReparacionManual, showFormMantencionModal } from '../historial/historial.service.js';   // reparación manual con documento (2026-12-16)
 import { registrarEnHistorial } from '../ot/ot.service.js';
 
+import { HoroFalla } from '../fallas/horas-falla.view.js';   // horómetro de la falla (2026-12-31)
 const { ref, computed, watch } = Vue;
 
 export default {
   name: 'OtAbiertasEquipo',
+  components: { HoroFalla },
   props: { afi: { type: [String, Number], required: true } },
   template: /* html */ `
 <div v-if="total" class="shrink-0 border-b-2 border-amber-400 bg-amber-50 px-4 py-2 text-xs" data-ot-abiertas-perfil>
@@ -29,7 +31,7 @@ export default {
   </button>
   <div v-if="abierto" class="mt-2 grid gap-2 md:grid-cols-2">
     <div v-for="o in ott" :key="'t' + o.id" class="bg-white border border-amber-300 rounded-xl p-2.5">
-      <div class="flex items-center gap-2"><b class="text-amber-800">OTT-{{ o.folio }}</b><span class="text-slate-500">OT Terreno · {{ formatDateForDisplay(o.fecha) }}</span>
+      <div class="flex items-center gap-2"><b class="text-amber-800">OTT-{{ o.folio }}</b><span class="text-slate-500">OT Terreno · {{ formatDateForDisplay(o.fecha) }}</span><horo-falla :r="o.lectura"></horo-falla>
         <span class="ml-auto px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold">{{ o.abiertas.length }} de {{ o.total }} falla(s) abierta(s)</span></div>
       <ul class="mt-1 space-y-0.5"><li v-for="f in o.abiertas" :key="f.id" class="text-slate-700 flex items-start gap-1"><i class="fa-solid fa-circle text-[6px] text-amber-500 mr-1 mt-1.5"></i><span class="flex-1"><b>{{ f.descripcion }}</b><span v-if="f.sistema" class="text-slate-400"> · {{ f.sistema }}</span></span>
         <button v-if="puedeEditar" @click="reparar(o, [f])" class="shrink-0 px-1.5 py-0.5 rounded border border-emerald-300 text-emerald-700 font-bold hover:bg-emerald-50 text-[10px]" title="Subir el documento de la reparación de esta falla"><i class="fa-solid fa-wrench mr-0.5"></i>Reparar</button></li></ul>

@@ -30,7 +30,7 @@ export const cargarOTTEquipo = async (afi) => {
     const prob = (await sb(supabaseClient.from(TABLAS.TALLER_PROBLEMAS).select('id,afi,descripcion,sistema,estado,intervencion_id')
       .ilike('afi', clave).not('intervencion_id', 'is', null)) || []).filter(p => mismoAfi(p.afi, clave));
     const ids = [...new Set(prob.filter(p => ABIERTAS.includes(p.estado)).map(p => p.intervencion_id))];
-    const cols = 'id,afi,modo,folio_falla,fecha,fecha_falla,fallas';
+    const cols = 'id,afi,modo,folio_falla,fecha,fecha_falla,fallas,horometro';
     const levs = (await sb(supabaseClient.from(TABLAS.MEC_INTERVENCIONES).select(cols).ilike('afi', clave).eq('modo', 'INSPECCION')) || []).filter(l => mismoAfi(l.afi, clave));
     const faltan = ids.filter(id => !levs.some(l => String(l.id) === String(id)));   // con fallas abiertas del equipo aunque la OT tenga otro AFI o modo
     if (faltan.length) levs.push(...(await sb(supabaseClient.from(TABLAS.MEC_INTERVENCIONES).select(cols).in('id', faltan)) || []));
@@ -38,7 +38,7 @@ export const cargarOTTEquipo = async (afi) => {
     const lista = levs.map(l => {
       const suyas = prob.filter(p => String(p.intervencion_id) === String(l.id));
       const fallas = suyas.length ? suyas : (l.fallas || []);
-      return { id: l.id, folio: l.folio_falla || l.id, fecha: l.fecha_falla || l.fecha, fallas,
+      return { id: l.id, folio: l.folio_falla || l.id, fecha: l.fecha_falla || l.fecha, fallas, lectura: { afi: clave, fecha: l.fecha, horometro: l.horometro },   // horómetro al levantar la falla
         total: (l.fallas || []).length || suyas.length,
         reparadas: suyas.filter(p => p.estado === 'REPARADO').length,
         abiertas: suyas.filter(p => ABIERTAS.includes(p.estado)) };

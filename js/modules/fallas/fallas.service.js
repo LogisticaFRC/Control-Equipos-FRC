@@ -6,6 +6,7 @@ import { dbIntervenciones, dbEquipos, dbMovimientos, currentTab } from '../../co
 import { empresaDe } from '../inventario/inventario.mapper.js';
 import { normalizarFecha, sumarDiasISO, hoyISO, mismoAfi } from '../../core/utils.js';
 import { analizarFallas, categoriaPorKey, CATEGORIAS_FALLA, CATEGORIA_OTROS, fmtMin, htmlHallazgo, claseNivel, categorizar, PIEZAS, MOTIVOS, MOTIVO_NO_INDICADO, piezaPorKey, motivoPorKey, detectarPiezas, detectarMotivo, esNoFalla, sinTildes, descripcionSinRutina, minutosTrabajo } from '../../core/analisis-fallas.js';
+import { ciclosDe, ordenCiclos, horoDe, unidadHoro, registrarPiezas, AGRUPAR_POR, TIPO_CICLO } from '../../core/horas-falla.js';   // horómetro de cada falla y cada cuántas horas se repite (2026-12-31)
 import { nuevoLibro, hojaTabla, descargarLibro, fechaExcel } from '../../core/excel.js';
 import { errMsg } from '../../core/supabase.js';
 import { esEquipoOtros } from '../inventario/inventario.mapper.js';
@@ -93,6 +94,25 @@ export const conteoAmbitos = computed(() => { const n = registrosBase.value.filt
 /** Registros que entran al análisis: con "Unir reports del mismo problema" activo, los reports seguidos de la misma falla cuentan 1. */
 export const eventosFallas = computed(() => (filtroFallas.value.unir ? agruparEventos(registrosFiltrados.value, Number(filtroFallas.value.diasUnir) || 3) : { regs: registrosFiltrados.value, grupos: [] }));
 export const analisisFallas = computed(() => analizarFallas(eventosFallas.value.regs, dbEquipos.value, { incluirMantenciones: filtroFallas.value.incluirMant }));
+
+// ---------- CADA CUÁNTAS HORAS FALLA (2026-12-31) ----------
+registrarPiezas((k) => piezaPorKey(k)?.label || k);
+export { AGRUPAR_POR };
+/** AFI → ciclos en horas (con el período y los filtros de arriba; las mantenciones nunca cuentan como falla). */
+export const ciclosFlota = computed(() => {
+  const m = new Map(), out = new Map();
+  analisisFallas.value.lista.forEach(x => { if (esNoFalla(x.r)) return; const k = String(x.afi).trim().toUpperCase(); if (!m.has(k)) m.set(k, []); m.get(k).push(x); });
+  m.forEach((xs, k) => { const c = ciclosDe(xs[0].afi, xs); if (c) out.set(k, c); });
+  return out;
+});
+export const ciclosDeAfi = (afi) => ciclosFlota.value.get(String(afi).trim().toUpperCase()) || null;
+export const agruparCiclos = ref('problema');   // problema | pieza | sistema
+export const verTodosCiclos = ref(false);       // false = solo los que tienen 2 o más intervalos medidos
+export const filasCiclos = computed(() => [...ciclosFlota.value.values()].flatMap(c => c[agruparCiclos.value]).sort(ordenCiclos));
+export const filasCiclosVisibles = computed(() => filasCiclos.value.filter(x => verTodosCiclos.value || x.intervalos >= 2));
+export const limiteCiclos = ref(30);
+/** Ciclos de un solo equipo con TODO su Historial (Perfil). */
+export const ciclosEquipo = (afi, regs) => ciclosDe(afi, analizarFallas(agruparEventos(regs.filter(r => !esNoFalla(r))).regs, dbEquipos.value).lista);
 
 /** Resultado del buscador agrupado por equipo: [{ afi, tipo, marca, modelo, n, ultima, regs }] (más fallas primero). */
 export const resultadosBusqueda = computed(() => {
@@ -204,9 +224,14 @@ export const exportarFallasExcel = async () => {
       filas: su.filas.map(f => [f.lugar, f.empresa || '', NIVEL_UBIC[f.nivel].t, f.n, f.equipos, f.eqMeses || '', f.tasa ?? '', f.pctAmb / 100, f.catTop?.label || '', f.motivoTop?.label || '']) });
     hojaTabla(wb, logo, { nombre: 'Equipos', titulo: 'ANÁLISIS DE FALLAS · EQUIPOS', subtitulo: sub,
       columnas: [{ t: 'AFI', w: 10, bold: true }, { t: 'UBICACIÓN ACTUAL', w: 26, al: 'left' }, { t: 'TIPO', w: 18 }, { t: 'MARCA / MODELO', w: 22 }, { t: 'INTERVENCIONES', w: 12 }, { t: 'SISTEMA MÁS COMÚN', w: 24 }, { t: '%', w: 7, fmt: '0%' },
-        { t: 'PROBLEMA MÁS REPETIDO', w: 34, al: 'left' }, { t: 'REPETIDAS < 30 DÍAS', w: 12 }, { t: 'DÍAS ENTRE FALLAS', w: 12 }, { t: 'HORAS TRABAJO', w: 12 }, { t: 'ÚLTIMA', w: 12, fmt: 'dd-mm-yyyy' }],
+        { t: 'PROBLEMA MÁS REPETIDO', w: 34, al: 'left' }, { t: 'REPETIDAS < 30 DÍAS', w: 12 }, { t: 'DÍAS ENTRE FALLAS', w: 12 }, { t: 'HORAS (KM) DE USO ENTRE FALLAS', w: 14, fmt: '#,##0' }, { t: 'HORAS TRABAJO', w: 12 }, { t: 'ÚLTIMA', w: 12, fmt: 'dd-mm-yyyy' }],
       filas: a.equiposRank.map(e => [e.afi, textoUbicacion(ubicacionActual(e.afi)), e.tipo, `${e.marca} ${e.modelo}`.trim(), e.n, e.catTop?.label || '', e.catTop ? e.catTop.pct / 100 : '', e.probTop ? `${e.probTop.problema} (${e.probTop.n})` : '',
-        e.repetidas, e.mtbf ?? '', Math.round(e.min / 6) / 10, fechaExcel(e.ultima)]) });
+        e.repetidas, e.mtbf ?? '', ciclosDeAfi(e.afi)?.general.cada ? Math.round(ciclosDeAfi(e.afi).general.cada) : '', Math.round(e.min / 6) / 10, fechaExcel(e.ultima)]) });
+    const r0 = (v) => (v == null ? '' : Math.round(v));
+    hojaTabla(wb, logo, { nombre: 'Cada cuantas horas', titulo: 'ANÁLISIS DE FALLAS · CADA CUÁNTAS HORAS SE REPITE CADA PROBLEMA', subtitulo: sub + ' · vehículos en km',
+      columnas: [{ t: 'AFI', w: 10, bold: true }, { t: 'PROBLEMA', w: 38, al: 'left' }, { t: 'VECES', w: 8 }, { t: 'FALLA CADA', w: 11, fmt: '#,##0' }, { t: 'MÍNIMO', w: 10, fmt: '#,##0' }, { t: 'MÁXIMO', w: 10, fmt: '#,##0' }, { t: 'UNIDAD', w: 8 },
+        { t: 'INTERVALOS MEDIDOS', w: 12 }, { t: 'CON LECTURA ESTIMADA', w: 12 }, { t: 'HORÓMETRO ÚLTIMA FALLA', w: 14, fmt: '#,##0' }, { t: 'LLEVA DESDE LA ÚLTIMA', w: 13, fmt: '#,##0' }, { t: 'PRÓXIMA ESTIMADA', w: 13, fmt: '#,##0' }, { t: 'CONFIANZA', w: 16 }],
+      filas: [...ciclosFlota.value.values()].flatMap(c => c.problema).sort(ordenCiclos).map(x => [x.afi, x.label, x.n, r0(x.cada), r0(x.min), r0(x.max), x.unidad, x.intervalos, x.estimados, r0(x.hUltima), r0(x.lleva), r0(x.proxima), x.tipo ? TIPO_CICLO[x.tipo].l : 'Sin medir']) });
     hojaTabla(wb, logo, { nombre: 'Piezas', titulo: 'ANÁLISIS DE FALLAS · PIEZAS Y MOTIVOS', subtitulo: sub,
       columnas: [{ t: 'PIEZA', w: 28, al: 'left', bold: true }, { t: 'SISTEMA', w: 22 }, { t: 'VECES', w: 9 }, { t: 'MOTIVO MÁS COMÚN', w: 26 }, { t: 'TODOS LOS MOTIVOS', w: 50, al: 'left' }, { t: 'EQUIPOS', w: 40, al: 'left' }],
       filas: a.piezas.map(p => [p.label, p.cat.label, p.n, p.motivoTop ? p.motivoTop.label : '', p.motivos.map(m => `${m.label} (${m.n})`).join(', '), p.equipos.map(x => 'AFI ' + x).join(', ')]) });
@@ -214,9 +239,9 @@ export const exportarFallasExcel = async () => {
       columnas: [{ t: 'PROBLEMA', w: 44, al: 'left', bold: true }, { t: 'VECES', w: 10 }, { t: 'EQUIPOS', w: 40, al: 'left' }],
       filas: a.problemas.map(p => [p.problema, p.n, p.equipos.map(x => 'AFI ' + x).join(', ')]) });
     hojaTabla(wb, logo, { nombre: 'Detalle', titulo: 'ANÁLISIS DE FALLAS · DETALLE', subtitulo: sub,
-      columnas: [{ t: 'FECHA', w: 12, fmt: 'dd-mm-yyyy' }, { t: 'AFI', w: 9, bold: true }, { t: 'TIPO EQUIPO', w: 16 }, { t: 'SISTEMA', w: 22 }, { t: 'CAUSA', w: 18 },
+      columnas: [{ t: 'FECHA', w: 12, fmt: 'dd-mm-yyyy' }, { t: 'AFI', w: 9, bold: true }, { t: 'HORÓMETRO', w: 12, fmt: '#,##0' }, { t: 'LECTURA', w: 12 }, { t: 'TIPO EQUIPO', w: 16 }, { t: 'SISTEMA', w: 22 }, { t: 'CAUSA', w: 18 },
         { t: 'PIEZA', w: 22 }, { t: 'MOTIVO', w: 22 }, { t: 'CAUSA DETALLADA', w: 40, al: 'left' }, { t: 'DESCRIPCIÓN', w: 40, al: 'left' }, { t: 'HORAS', w: 9 }],
-      filas: a.lista.slice().reverse().map(x => [fechaExcel(x.fecha), x.afi, x.tipoEquipo, x.cat.label, x.r.causa, x.piezas.map(k => piezaPorKey(k)?.label).join(', '), motivoPorKey(x.motivo).label, x.r.causaDetallada, x.r.descripcion, x.min ? Math.round(x.min / 6) / 10 : ''] ) });
+      filas: a.lista.slice().reverse().map(x => [fechaExcel(x.fecha), x.afi, horoDe(x.r) ? Math.round(horoDe(x.r).h) : '', horoDe(x.r) ? `${unidadHoro(x.afi)} ${horoDe(x.r).tipo.toLowerCase()}` : 'sin dato', x.tipoEquipo, x.cat.label, x.r.causa, x.piezas.map(k => piezaPorKey(k)?.label).join(', '), motivoPorKey(x.motivo).label, x.r.causaDetallada, x.r.descripcion, x.min ? Math.round(x.min / 6) / 10 : ''] ) });
     await descargarLibro(wb, `Analisis_${ambitoFallas.value === 'TALLER' ? 'Reparacion_Taller' : 'Fallas_Terreno'}_${hoyISO()}.xlsx`);
   } catch (err) { alert('Error al exportar: ' + errMsg(err)); }
   finally { exportandoFallas.value = false; }
@@ -339,6 +364,7 @@ export const ATAJOS_FALLAS = [
   { k: 'hallazgos', t: 'Hallazgos', i: 'fa-wand-magic-sparkles' },
   { k: 'recomendaciones', t: 'Recomendaciones', i: 'fa-user-doctor' },
   { k: 'proxima', t: 'Próxima falla', i: 'fa-hourglass-half' },   // 2026-12-02
+  { k: 'horas', t: 'Cada cuántas horas', i: 'fa-gauge-high' },   // 2026-12-31
   { k: 'sistema', t: 'Por sistema', i: 'fa-chart-bar' },
   { k: 'evolucion', t: 'Evolución', i: 'fa-chart-line' },
   { k: 'piezas', t: 'Piezas', i: 'fa-gear' },

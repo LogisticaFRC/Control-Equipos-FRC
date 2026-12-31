@@ -17,11 +17,12 @@ import { pdfCompletoOTT, irAPedidoOTT, armandoPDF } from '../repuestos/pedida.se
 import { verDocumento } from '../historial/ver-documento.js';
 import { dbIntervenciones } from '../../core/store.js';   // compras de la OT Terreno + resumen PDF (2026-12-09)
 
+import { HoroFalla } from '../fallas/horas-falla.view.js';   // horómetro de la falla (2026-12-31)
 const { ref, computed, onMounted } = Vue;
 
 export default {
   name: 'OtFallas',
-  components: { ComprasOt },
+  components: { ComprasOt, HoroFalla },
   template: /* html */ `
 <div class="space-y-4 text-xs" data-ot="fallas">
   <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -38,7 +39,7 @@ export default {
     <div class="overflow-x-auto">
       <table class="w-full text-left">
         <thead class="bg-slate-800 text-white uppercase text-[10px]">
-          <tr><th class="p-2.5">N°</th><th class="p-2.5">Fecha</th><th class="p-2.5">Falla del equipo</th><th class="p-2.5">AFI</th><th class="p-2.5">Equipo</th><th class="p-2.5">Técnico</th><th class="p-2.5">Fallas</th><th class="p-2.5">Avance</th><th class="p-2.5">Estado</th><th class="p-2.5"></th></tr>
+          <tr><th class="p-2.5">N°</th><th class="p-2.5">Fecha</th><th class="p-2.5">Falla del equipo</th><th class="p-2.5">Horómetro</th><th class="p-2.5">AFI</th><th class="p-2.5">Equipo</th><th class="p-2.5">Técnico</th><th class="p-2.5">Fallas</th><th class="p-2.5">Avance</th><th class="p-2.5">Estado</th><th class="p-2.5"></th></tr>
         </thead>
         <tbody>
           <template v-for="o in lista" :key="o.r.id">
@@ -46,6 +47,7 @@ export default {
               <td class="p-2.5 font-black text-amber-700 whitespace-nowrap" @click.stop>OTT-{{ M.folioOF(o.r) }}<button v-if="isAdmin" @click="cambiarFolio(o.r)" class="ml-1 text-slate-400 hover:text-amber-700" title="Cambiar N° (Admin)" :data-ot="'folio-' + o.r.id"><i class="fa-solid fa-pen text-[10px]"></i></button></td>
               <td class="p-2.5 font-mono">{{ formatDateForDisplay(o.r.fecha) }}</td>
               <td class="p-2.5 font-mono">{{ o.r.hora_falla || o.r.fecha_falla ? [formatDateForDisplay(o.r.fecha_falla || o.r.fecha), o.r.hora_falla].filter(Boolean).join(' ') : '—' }}</td>
+              <td class="p-2.5"><horo-falla :r="{ afi: o.r.afi, fecha: o.r.fecha, horometro: o.r.horometro }"></horo-falla></td>
               <td class="p-2.5 font-bold">{{ o.r.afi }}</td>
               <td class="p-2.5">{{ o.equipo }}</td>
               <td class="p-2.5">{{ (o.r.mecanicos || [])[0]?.nombre || o.r.creado_por }}</td>
@@ -60,7 +62,7 @@ export default {
               </td>
             </tr>
             <tr v-if="abierta === o.r.id" class="bg-amber-50/40">
-              <td colspan="10" class="p-3">
+              <td colspan="11" class="p-3">
                 <p v-if="o.r.descripcion" class="mb-2 text-slate-700"><i class="fa-solid fa-eye mr-1 text-slate-400"></i><b>Observación:</b> {{ o.r.descripcion }}</p>
                 <div class="bg-white rounded-xl border divide-y">
                   <div v-for="i in o.items" :key="i.n" class="flex flex-wrap items-center gap-3 px-3 py-2">
@@ -81,7 +83,7 @@ export default {
               </td>
             </tr>
           </template>
-          <tr v-if="!lista.length"><td colspan="10" class="p-10 text-center text-slate-400 font-bold">No hay OT Terreno{{ filtro.estado || filtro.texto ? ' con ese filtro' : '' }}.</td></tr>
+          <tr v-if="!lista.length"><td colspan="11" class="p-10 text-center text-slate-400 font-bold">No hay OT Terreno{{ filtro.estado || filtro.texto ? ' con ese filtro' : '' }}.</td></tr>
         </tbody>
       </table>
     </div>

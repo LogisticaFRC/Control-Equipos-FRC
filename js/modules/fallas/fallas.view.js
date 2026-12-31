@@ -5,6 +5,7 @@ import template from './fallas.template.js';
 import { comunes } from '../../core/comunes.js';
 import * as S from './fallas.service.js';
 import * as P from './predictivo.js';   // predictivo: acciones, inspección a la medida, próxima falla (2026-12-02)
+import { HoroFalla, CiclosFalla } from './horas-falla.view.js';   // horómetro del incidente (2026-12-31)
 import { tieneConocimiento } from '../../core/conocimiento-fallas.js';
 
 const { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } = Vue;
@@ -13,6 +14,7 @@ const nombreMes = (ym) => { const [y, m] = ym.split('-'); return `${['ene', 'feb
 
 export default {
   name: 'FallasView',
+  components: { HoroFalla, CiclosFalla },
   template,
   setup() {
     const a = S.analisisFallas;

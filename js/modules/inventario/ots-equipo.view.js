@@ -11,6 +11,7 @@ import { abrirDocumento } from '../mecanicos/doc-app.js';
 import { showPerfilEquipoModal } from './perfil.service.js';
 import { mismoAfi, formatDateForDisplay } from '../../core/utils.js';
 
+import { HoroFalla } from '../fallas/horas-falla.view.js';   // horómetro de la falla (2026-12-31)
 const { computed, onMounted } = Vue;
 
 /** OT del equipo: abiertas primero, luego por folio (más nuevo arriba). */
@@ -21,6 +22,7 @@ export const otsAbiertasDelEquipo = (afi) => otsDelEquipo(afi).filter(otAbierta)
 
 export default {
   name: 'OtsEquipo',
+  components: { HoroFalla },
   props: { afi: { type: [String, Number], required: true } },
   template: /* html */ `
 <div class="space-y-4">
@@ -46,7 +48,7 @@ export default {
         <tbody class="divide-y">
           <tr v-for="o in ott" :key="'t' + o.id" :class="o.abiertas.length ? 'bg-amber-50/60' : 'bg-slate-50/60'" :data-ott="o.folio">
             <td class="p-2 font-mono font-black text-amber-700 whitespace-nowrap">OTT-{{ o.folio }}</td>
-            <td class="p-2 whitespace-nowrap">{{ formatDateForDisplay(o.fecha) }}</td>
+            <td class="p-2 whitespace-nowrap">{{ formatDateForDisplay(o.fecha) }}<horo-falla :r="o.lectura" class="block text-[10px]"></horo-falla></td>
             <td class="p-2 font-bold whitespace-nowrap">OT Terreno</td>
             <td class="p-2 max-w-[280px]"><span class="line-clamp-2" :title="textoFallas(o)">{{ textoFallas(o) || '—' }}</span></td>
             <td class="p-2 whitespace-nowrap">

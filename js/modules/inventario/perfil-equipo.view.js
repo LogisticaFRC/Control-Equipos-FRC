@@ -10,6 +10,9 @@ import { dbEquipos } from '../../core/store.js';
 import { esVehiculo } from './inventario.mapper.js';
 import { dbIntervenciones } from '../../core/store.js';
 import { analizarFallas, hallazgosEquipo, htmlHallazgo, claseNivel, fmtMin, piezaPorKey, motivoPorKey, sinTildes, saludEquipo, TIPO_REGISTRO } from '../../core/analisis-fallas.js';
+import { ciclosEquipo, AGRUPAR_POR } from '../fallas/fallas.service.js';   // cada cuántas horas falla (2026-12-31)
+import { hallazgosHoras, fmtHoro } from '../../core/horas-falla.js';
+import { HoroFalla, CiclosFalla } from '../fallas/horas-falla.view.js';
 import { mismoAfi, formatDateForDisplay as fmtF } from '../../core/utils.js';
 import { exportarHistorialEquipoExcel, exportandoHistorial } from '../historial/historial.export.js';
 import { tieneConocimiento } from '../../core/conocimiento-fallas.js';
@@ -32,7 +35,7 @@ const { onMounted, onBeforeUnmount, watch, nextTick, computed, ref } = Vue;
 
 export default {
   name: 'PerfilEquipo',
-  components: { OtsEquipo, OtAbiertasEquipo, EstandarEquipo, TiemposEquipo, MotorEquipo, HorometroLog, AceitesModelo, FichaAccesorio },
+  components: { OtsEquipo, OtAbiertasEquipo, EstandarEquipo, TiemposEquipo, MotorEquipo, HorometroLog, AceitesModelo, FichaAccesorio, HoroFalla, CiclosFalla },
   template,
   setup() {
     let chartCausas = null, chartTipos = null;
@@ -79,14 +82,19 @@ export default {
     // ---------- Análisis de fallas del equipo (core/analisis-fallas.js) ----------
     const fallasIncluirMant = ref(false);
     const analisisGeneral = computed(() => analizarFallas(dbIntervenciones.value, dbEquipos.value));
+    const ciclos = computed(() => { const afi = P.perfilEquipo.value.afi; return afi ? ciclosEquipo(afi, dbIntervenciones.value.filter(i => mismoAfi(i.afi, afi))) : null; });
     const fallasEquipo = computed(() => {
       const afi = P.perfilEquipo.value.afi;
       const regs = dbIntervenciones.value.filter(i => mismoAfi(i.afi, afi));
       const a = analizarFallas(regs, dbEquipos.value, { incluirMantenciones: fallasIncluirMant.value });
       const res = a.equiposRank[0] || null;
       const salud = saludEquipo(regs);   // 2026-12-24: lo bueno (inspecciones / pruebas OK, días sin fallas)
-      return { res, salud, lista: a.lista.slice().reverse(), hallazgos: hallazgosEquipo(res, fallasIncluirMant.value ? null : analisisGeneral.value, salud) };
+      // 2026-12-31: el problema que se repite cada tantas horas va entre los primeros (el Resumen muestra 4)
+      const hallazgos = hallazgosEquipo(res, fallasIncluirMant.value ? null : analisisGeneral.value, salud);
+      hallazgos.splice(1, 0, ...hallazgosHoras(ciclos.value));
+      return { res, salud, lista: a.lista.slice().reverse(), hallazgos };
     });
+    const agruparPerfil = ref('problema');
     // Filtros de "Registros clasificados" (pestaña Fallas)
     const F0 = () => ({ texto: '', sistema: '', pieza: '', motivo: '', causa: '' });
     const fRegs = ref(F0());
@@ -146,6 +154,7 @@ export default {
 
     return {
       ...comunes(), ...P, resetFiltrosPerfil, renderPerfilCharts, esVehPerfil, uH,
+      ciclos, agruparPerfil, AGRUPAR_POR, fmtHoro,
       piezaCausas, tieneConocimiento,
       TIPO_REGISTRO, fallasIncluirMant, fallasEquipo, totalRegistrosEquipo, fRegs, limpiarFRegs, opcionesRegs, regsFallasFiltrados, piezaPorKey, motivoPorKey, getBadgeEstadoPerfil, htmlHallazgo, claseNivel, fmtMin,
       getHistorialMovimientosAFI, editarMantencion, eliminarMantencion,

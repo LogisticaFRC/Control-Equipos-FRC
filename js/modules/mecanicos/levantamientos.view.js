@@ -5,13 +5,15 @@
 // (con firmas, ART y bloqueo en fotos). Las reparaciones quedan enlazadas al levantamiento.
 // =====================================================================
 import * as S from './mecanicos.service.js';
-import { fallasAbiertasDe, asegurarFallas } from './fallas-equipo.js';
+import { fallasAbiertasDe, asegurarFallas, afiExternoDe } from './fallas-equipo.js';
 import { mismoAfi, formatDateForDisplay } from '../../core/utils.js';
 
+import { HoroFalla } from '../fallas/horas-falla.view.js';   // horómetro de la falla (2026-12-31)
 const { ref, computed, onMounted, watch } = Vue;
 
 export default {
   name: 'LevantamientosEquipo',
+  components: { HoroFalla },
   props: { eq: { type: Object, required: true }, taller: { type: Boolean, default: false } },   // taller: textos de taller (no "OT Terreno") · 2026-12-07
   emits: ['reparar'],
   template: /* html */ `
@@ -27,7 +29,7 @@ export default {
     <button @click="abrir[l.r.id] = !abrir[l.r.id]" class="w-full flex items-center gap-3 px-3 py-2.5 bg-amber-50 text-left">
       <i :class="['fa-solid text-amber-500 text-xl', abrir[l.r.id] ? 'fa-folder-open' : 'fa-folder']"></i>
       <span class="flex-1 min-w-0"><b class="block text-sm">{{ taller ? 'Levantamiento' : 'OT Terreno' }} N° {{ S.folioOF(l.r) }} · {{ formatDateForDisplay(l.r.fecha) }}</b>
-        <span class="text-[11px] text-slate-600">{{ l.r.hora_falla || l.r.fecha_falla ? 'Falla ' + [formatDateForDisplay(l.r.fecha_falla || l.r.fecha), l.r.hora_falla].filter(Boolean).join(' ') + ' · ' : '' }}{{ (l.r.mecanicos || [])[0]?.nombre || l.r.creado_por }}</span>
+        <span class="text-[11px] text-slate-600">{{ l.r.hora_falla || l.r.fecha_falla ? 'Falla ' + [formatDateForDisplay(l.r.fecha_falla || l.r.fecha), l.r.hora_falla].filter(Boolean).join(' ') + ' · ' : '' }}{{ (l.r.mecanicos || [])[0]?.nombre || l.r.creado_por }} · <horo-falla :r="{ afi: l.r.afi, fecha: l.r.fecha, horometro: l.r.horometro }"></horo-falla></span>
         <span v-if="l.r.disp_anterior" class="block text-[10px] font-bold text-rose-700"><i class="fa-solid fa-ban mr-0.5"></i>Equipo fuera de servicio hasta reparar todo</span></span>
       <span class="text-right whitespace-nowrap"><span class="block text-xs font-black text-amber-800">{{ l.av.listas }}/{{ l.av.total }}</span>
         <span class="block text-[10px] text-slate-500" :title="'Días desde que se abrió · horas trabajadas en sus reports'">{{ S.textoDias(l.av.dias) }} · {{ S.textoHoras(l.av.minutos) }}</span></span>

@@ -216,6 +216,16 @@ export default /* html */ `
             <div v-for="(h, k) in fallasEquipo.hallazgos" :key="k" :class="['rounded-lg border p-2.5 flex gap-2 items-start', claseNivel(h.nivel)]"><i :class="['fa-solid mt-0.5', h.icon || 'fa-circle-info']"></i><span v-html="htmlHallazgo(h.texto)"></span></div>
           </div>
         </div>
+        <!-- 2026-12-31: CADA CUÁNTAS HORAS FALLA (core/horas-falla.js) -->
+        <div v-if="ciclos" class="bg-white p-4 rounded-xl border shadow-sm" data-perfil="ciclos">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <h5 class="font-bold uppercase text-slate-700"><i class="fa-solid fa-gauge-high text-indigo-600 mr-1"></i> {{ esVehPerfil ? 'Cada cuántos km falla' : 'Cada cuántas horas falla' }}
+              <span v-if="ciclos.general.cada" class="font-normal normal-case text-slate-500">· todas sus fallas: cada <b>{{ fmtHoro(ciclos.general.cada) }} {{ uH }}</b> en promedio</span></h5>
+            <div class="flex gap-1"><button v-for="(t, k) in AGRUPAR_POR" :key="k" @click="agruparPerfil = k" :class="['px-2.5 py-1 rounded-lg border font-bold', agruparPerfil === k ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-600']">{{ t }}</button></div>
+          </div>
+          <ciclos-falla :filas="ciclos[agruparPerfil]" :titulo="AGRUPAR_POR[agruparPerfil]"></ciclos-falla>
+          <p class="text-[10px] text-slate-400 mt-2">Horómetro del registro de cada falla. <b>~</b> = estimado con las lecturas anterior y siguiente. Clic en una fila para ver cada lectura.</p>
+        </div>
         <div v-if="fallasEquipo.res" class="grid lg:grid-cols-3 gap-4">
           <div class="bg-white p-4 rounded-xl border shadow-sm">
             <h5 class="font-bold uppercase text-slate-700 mb-3"><i class="fa-solid fa-chart-bar text-rose-500 mr-1"></i> Por sistema</h5>
@@ -254,7 +264,7 @@ export default /* html */ `
           </div>
           <div class="space-y-1 max-h-96 overflow-y-auto">
             <div v-for="x in regsFallasFiltrados" :key="x.r.id" class="border rounded-lg px-2 py-1.5 flex flex-wrap gap-x-3 gap-y-0.5 hover:bg-slate-50">
-              <span class="font-mono font-bold">{{ formatDateForDisplay(x.fecha) }}</span>
+              <span class="font-mono font-bold">{{ formatDateForDisplay(x.fecha) }}</span><horo-falla :r="x.r"></horo-falla>
               <span v-if="x.ev" :class="['px-1.5 rounded text-[10px] font-bold', TIPO_REGISTRO[x.ev.tipo].cls]" :title="[...x.ev.positivos, ...x.ev.pruebas.map(p => 'probado ' + p), ...x.ev.negativos].join(' · ')"><i :class="['fa-solid mr-0.5', TIPO_REGISTRO[x.ev.tipo].icon]"></i>{{ TIPO_REGISTRO[x.ev.tipo].l }}</span>
               <span class="font-bold" :style="{ color: x.cat.color === '#facc15' || x.cat.color === '#eab308' ? '#a16207' : x.cat.color }"><i :class="['fa-solid mr-0.5', x.cat.icon]"></i>{{ x.cat.label }}</span>
               <span class="text-slate-500">{{ x.r.causa }}</span>

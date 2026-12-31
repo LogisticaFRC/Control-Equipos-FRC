@@ -11,7 +11,7 @@
 import { supabaseClient, sb, errMsg } from '../../core/supabase.js';
 import { dbEquipos, usuarioActivo, currentTab, soloEditor } from '../../core/store.js';
 import { sumarDiasISO, hoyISO, mismoAfi } from '../../core/utils.js';
-import { analisisFallas, recomendaciones } from './fallas.service.js';
+import { analisisFallas, recomendaciones, ciclosDeAfi } from './fallas.service.js';
 
 const { ref, computed } = Vue;
 export const TABLA_PRED = 'bd_predictivo';
@@ -29,19 +29,17 @@ export const proximaFalla = computed(() => {
     if (xs.length < 3 || !e.mtbf || e.diasDesdeUltima == null) return null;
     const eq = eqDe(e.afi);
     const pct = e.diasDesdeUltima / e.mtbf;
-    // en horas (si los registros tienen horómetro): promedio entre fallas y horas desde la última
-    const conH = xs.map(x => Number(x.r.horometro) || 0).filter(h => h > 0).sort((a, b) => a - b);
-    const difs = []; for (let i = 1; i < conH.length; i++) { const d = conH[i] - conH[i - 1]; if (d > 0 && d < 20000) difs.push(d); }
-    const mtbfH = difs.length >= 2 ? Math.round(difs.reduce((s, d) => s + d, 0) / difs.length) : null;
-    const hHoy = Number(eq?.horometros?.hAprox) || 0, hUlt = conH.length ? conH[conH.length - 1] : 0;
-    const hDesde = mtbfH && hHoy && hUlt && hHoy >= hUlt ? Math.round(hHoy - hUlt) : null;
+    // en horas (2026-12-31: mismo cálculo que "Cada cuántas horas falla", core/horas-falla.js; vehículos en km)
+    const g = ciclosDeAfi(e.afi)?.general;
+    const mtbfH = g && g.intervalos >= 2 ? Math.round(g.cada) : null;
+    const hDesde = mtbfH && g.lleva != null ? Math.round(g.lleva) : null;
     const pctH = mtbfH && hDesde != null ? hDesde / mtbfH : null;
     const p = Math.max(pct, pctH ?? 0);
     const nivel = p >= 1 ? 'VENCIDA' : p >= 0.75 ? 'PRONTO' : 'OK';
     return {
       afi: e.afi, tipo: e.tipo, marca: e.marca, modelo: e.modelo, estado: eq?.disponibilidad || '', ubicacion: eq?.ubicacion || '',
       n: xs.length, mtbf: e.mtbf, dias: e.diasDesdeUltima, diasRest: Math.round(e.mtbf - e.diasDesdeUltima),
-      fechaEst: sumarDiasISO(e.ultima, e.mtbf), ultima: e.ultima, mtbfH, hDesde, hRest: mtbfH && hDesde != null ? mtbfH - hDesde : null,
+      fechaEst: sumarDiasISO(e.ultima, e.mtbf), ultima: e.ultima, mtbfH, hDesde, uH: g?.unidad || 'h', hRest: mtbfH && hDesde != null ? mtbfH - hDesde : null,
       pct: p, nivel, catTop: e.catTop, piezaTop: e.piezaTop
     };
   }).filter(Boolean).sort((a, b) => b.pct - a.pct);

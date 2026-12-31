@@ -81,7 +81,7 @@ export default /* html */ `
         <div v-if="busqAbierto === g.afi" class="bg-amber-50/50 px-4 pb-3 space-y-1">
           <div class="flex justify-end"><button @click="irAlHistorial(g.afi)" class="text-blue-700 underline font-bold">Ver en Historial →</button></div>
           <div v-for="x in g.regs" :key="x.r.id" class="bg-white border rounded-lg px-2 py-1.5 flex flex-wrap gap-x-3 gap-y-0.5">
-            <span class="font-mono font-bold">{{ formatDateForDisplay(x.fecha) }}</span>
+            <span class="font-mono font-bold">{{ formatDateForDisplay(x.fecha) }}</span><horo-falla :r="x.r"></horo-falla>
             <span class="font-bold" :style="{ color: x.cat.color === '#facc15' || x.cat.color === '#eab308' ? '#a16207' : x.cat.color }">{{ x.cat.label }}</span>
             <span class="text-slate-500" v-html="resaltar(x.r.causa)"></span>
             <span class="flex-1 min-w-[200px]"><span v-html="resaltar(x.r.causaDetallada)"></span><span v-if="x.r.descripcion" class="text-slate-500"> — <span v-html="resaltar(x.r.descripcion)"></span></span>
@@ -191,10 +191,10 @@ export default /* html */ `
           <tr v-for="x in P.proximaVisible.value.slice(0, 40)" :key="x.afi" :class="['border-t', x.nivel === 'VENCIDA' ? 'bg-rose-50' : x.nivel === 'PRONTO' ? 'bg-amber-50' : '']">
             <td class="p-2 text-center"><button @click="P.verEquipo(x.afi)" class="font-mono font-extrabold text-amber-700 hover:underline">{{ x.afi }}</button></td>
             <td class="p-2"><b>{{ x.tipo }}</b> <span class="text-slate-500">{{ x.marca }} {{ x.modelo }}</span><div class="text-[10px] text-slate-400">{{ x.ubicacion }}</div></td>
-            <td class="p-2 text-center">{{ x.mtbf }} días<div v-if="x.mtbfH" class="text-[10px] text-slate-500">{{ x.mtbfH.toLocaleString('es-CL') }} h</div></td>
-            <td class="p-2 text-center">{{ x.dias }} días<div v-if="x.hDesde != null" class="text-[10px] text-slate-500">{{ x.hDesde.toLocaleString('es-CL') }} h</div></td>
+            <td class="p-2 text-center">{{ x.mtbf }} días<div v-if="x.mtbfH" class="text-[10px] text-slate-500">{{ x.mtbfH.toLocaleString('es-CL') }} {{ x.uH }}</div></td>
+            <td class="p-2 text-center">{{ x.dias }} días<div v-if="x.hDesde != null" class="text-[10px] text-slate-500">{{ x.hDesde.toLocaleString('es-CL') }} {{ x.uH }}</div></td>
             <td class="p-2"><div class="h-2.5 bg-slate-100 rounded-full overflow-hidden"><div :class="P.NIVEL_PROX[x.nivel].barra" class="h-full" :style="{ width: Math.min(100, x.pct * 100) + '%' }"></div></div><div class="text-center text-[10px] mt-0.5"><b>{{ Math.round(x.pct * 100) }}%</b></div></td>
-            <td class="p-2 text-center"><span v-if="x.nivel === 'VENCIDA'" class="px-2 py-0.5 rounded-full bg-rose-600 text-white font-bold text-[10px]">Ya debería haber fallado</span><template v-else>{{ formatDateForDisplay(x.fechaEst) }}<div class="text-[10px] text-slate-500">en ~{{ x.diasRest }} días<template v-if="x.hRest != null"> · {{ x.hRest.toLocaleString('es-CL') }} h</template></div></template></td>
+            <td class="p-2 text-center"><span v-if="x.nivel === 'VENCIDA'" class="px-2 py-0.5 rounded-full bg-rose-600 text-white font-bold text-[10px]">Ya debería haber fallado</span><template v-else>{{ formatDateForDisplay(x.fechaEst) }}<div class="text-[10px] text-slate-500">en ~{{ x.diasRest }} días<template v-if="x.hRest != null"> · {{ x.hRest.toLocaleString('es-CL') }} {{ x.uH }}</template></div></template></td>
             <td class="p-2">{{ x.catTop ? x.catTop.label : '' }}<div v-if="x.piezaTop" class="text-[10px] text-slate-500">{{ x.piezaTop.label }} ({{ x.piezaTop.n }})</div></td>
             <td class="p-2 text-center whitespace-nowrap">
               <button @click="P.abrirPredictivo(x.afi)" :title="P.predPendienteDe(x.afi) ? 'Ya tiene una inspección predictiva pendiente en la app' : 'Enviar inspección predictiva a la app'" :class="P.predPendienteDe(x.afi) ? 'text-emerald-600' : 'text-emerald-700 hover:text-emerald-900'" class="px-1"><i class="fa-solid" :class="P.predPendienteDe(x.afi) ? 'fa-circle-check' : 'fa-mobile-screen'"></i></button>
@@ -228,6 +228,22 @@ export default /* html */ `
         <button @click="P.enviarPredictivo" :disabled="P.enviandoPred.value" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs disabled:opacity-50"><i class="fa-solid mr-1" :class="P.enviandoPred.value ? 'fa-spinner fa-spin' : 'fa-paper-plane'"></i>Enviar a la app</button>
       </div>
     </div>
+  </div>
+
+  <!-- 2026-12-31: CADA CUÁNTAS HORAS SE REPITE CADA PROBLEMA (core/horas-falla.js) -->
+  <div class="bg-white rounded-2xl border shadow-sm p-4" data-fallas="ciclos">
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+      <h3 data-sec="horas" class="scroll-mt-24 font-extrabold text-slate-800 uppercase"><i class="fa-solid fa-gauge-high text-indigo-600 mr-1"></i> Cada cuántas horas falla
+        <span class="font-normal normal-case text-slate-400">· el mismo problema en el mismo equipo · clic en la fila para ver el horómetro de cada falla</span></h3>
+      <div class="flex flex-wrap gap-1 text-[11px]">
+        <button v-for="(t, k) in AGRUPAR_POR" :key="k" @click="agruparCiclos = k" :class="['px-2.5 py-1 rounded-lg border font-bold', agruparCiclos === k ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-600']">{{ t }}</button>
+        <button @click="verTodosCiclos = !verTodosCiclos" class="px-2.5 py-1 rounded-lg border bg-white text-slate-600 font-bold">{{ verTodosCiclos ? 'Solo con 2 o más intervalos' : 'Ver todos (' + filasCiclos.length + ')' }}</button>
+      </div>
+    </div>
+    <p v-if="!filasCiclosVisibles.length" class="text-slate-400 text-center py-3">Ningún problema tiene todavía 2 o más intervalos medidos (se necesitan 3 fallas iguales con horómetro distinto).</p>
+    <ciclos-falla v-else :filas="filasCiclosVisibles.slice(0, limiteCiclos)" con-afi :titulo="AGRUPAR_POR[agruparCiclos]"></ciclos-falla>
+    <button v-if="filasCiclosVisibles.length > limiteCiclos" @click="limiteCiclos += 30" class="mt-2 text-blue-700 underline font-bold">Ver más ({{ filasCiclosVisibles.length - limiteCiclos }})</button>
+    <p class="text-[10px] text-slate-400 mt-2"><b>~</b> = horómetro estimado con las lecturas anterior y siguiente del equipo · <b>(?)</b> = lectura que no calza con las demás y no se usa. Vehículos en km.</p>
   </div>
 
   <!-- Gráficos -->
@@ -336,7 +352,7 @@ export default /* html */ `
         </div>
         <div v-if="grupoAbierto === gi" class="bg-indigo-50/40 px-4 py-2 space-y-1.5">
           <div v-for="x in g.regs" :key="x.id" class="bg-white border border-indigo-100 rounded-lg px-3 py-2 flex flex-wrap gap-x-3">
-            <span class="font-mono text-slate-500 w-20 shrink-0">{{ formatDateForDisplay(x.fecha) }}</span>
+            <span class="font-mono text-slate-500 w-20 shrink-0">{{ formatDateForDisplay(x.fecha) }}</span><horo-falla :r="x"></horo-falla>
             <span class="flex-1 min-w-[240px]"><b>{{ x.causa }}</b><span v-if="x.causaDetallada"> · {{ x.causaDetallada }}</span>
               <span v-if="x.descripcion" class="block text-slate-500 whitespace-pre-line">{{ x.descripcion }}</span></span>
             <a v-if="x.linkDrive" @click.stop.prevent="abrirDocumento(x.linkDrive)" :href="x.linkDrive" target="_blank" rel="noopener" class="shrink-0 self-start px-2 py-1 rounded-lg bg-rose-50 text-rose-700 font-bold border border-rose-200"><i class="fa-solid fa-file-pdf mr-1"></i>Ver report</a>
@@ -382,7 +398,7 @@ export default /* html */ `
           <tr v-if="ubicAbierta === f.lugar" class="bg-sky-50/60"><td colspan="9" class="p-2">
             <div class="bg-white rounded-xl border border-sky-200 divide-y max-h-[420px] overflow-y-auto">
               <div v-for="x in [...f.xs].sort((a, b) => b.fecha.localeCompare(a.fecha))" :key="x.r.id" class="px-3 py-2 flex flex-wrap items-start gap-x-3 gap-y-1">
-                <span class="font-mono text-slate-500 w-20 shrink-0">{{ formatDateForDisplay(x.fecha) }}</span>
+                <span class="font-mono text-slate-500 w-24 shrink-0">{{ formatDateForDisplay(x.fecha) }}<horo-falla :r="x.r" class="block text-[10px]"></horo-falla></span>
                 <button @click.stop="verDetallePorAfiString(x.afi)" class="font-mono font-extrabold text-amber-700 hover:underline w-20 shrink-0 text-left">AFI {{ x.afi }}</button>
                 <span class="flex-1 min-w-[260px]">
                   <b class="text-slate-800">{{ x.r.causa || 'SIN CAUSA' }}</b><span v-if="x.r.causaDetallada" class="text-slate-700"> · {{ x.r.causaDetallada }}</span>
@@ -415,7 +431,7 @@ export default /* html */ `
       <table class="w-full text-left">
         <thead class="bg-slate-50 text-slate-500 sticky top-0 z-10"><tr>
           <th class="p-2">#</th><th class="p-2">AFI</th><th class="p-2">Equipo</th><th class="p-2 text-center">Fallas</th><th class="p-2">Lo que más falla</th><th class="p-2">Problema más repetido</th>
-          <th class="p-2 text-center" title="Mismo sistema en menos de 30 días">Repetidas</th><th class="p-2 text-center" title="Días promedio entre fallas">Cada</th><th class="p-2 text-center">Horas</th><th class="p-2">Última</th>
+          <th class="p-2 text-center" title="Mismo sistema en menos de 30 días">Repetidas</th><th class="p-2 text-center" title="Promedio entre fallas: días y horas de uso (km en vehículos)">Cada</th><th class="p-2 text-center">Horas</th><th class="p-2">Última</th>
         </tr></thead>
         <tbody>
           <template v-for="(e, k) in a.equiposRank.slice(0, limiteRank)" :key="e.afi">
@@ -428,7 +444,7 @@ export default /* html */ `
               <td class="p-2"><template v-if="e.catTop"><span class="inline-block w-2.5 h-2.5 rounded-full mr-1" :style="{ background: e.catTop.color }"></span>{{ e.catTop.label }} <span class="text-slate-400">{{ e.catTop.pct }}%</span></template></td>
               <td class="p-2 max-w-[260px] truncate capitalize" :title="e.probTop?.problema">{{ e.probTop ? e.probTop.problema.toLowerCase() + (e.probTop.n > 1 ? ' (' + e.probTop.n + ')' : '') : '-' }}</td>
               <td class="p-2 text-center"><span v-if="e.repetidas" class="font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-800">{{ e.repetidas }}</span><span v-else class="text-slate-300">0</span></td>
-              <td class="p-2 text-center">{{ e.mtbf !== null ? e.mtbf + ' d' : '-' }}</td>
+              <td class="p-2 text-center">{{ e.mtbf !== null ? e.mtbf + ' d' : '-' }}<span v-if="ciclosDeAfi(e.afi)?.general.cada" class="block text-[10px] text-indigo-700 font-bold" title="Promedio de uso entre una falla y la siguiente">{{ Math.round(ciclosDeAfi(e.afi).general.cada).toLocaleString('es-CL') }} {{ ciclosDeAfi(e.afi).unidad }}</span></td>
               <td class="p-2 text-center">{{ e.min ? fmtMin(e.min) : '-' }}</td>
               <td class="p-2 font-mono">{{ formatDateForDisplay(e.ultima) }}</td>
             </tr>
@@ -440,7 +456,7 @@ export default /* html */ `
                 </div>
                 <div class="space-y-1 max-h-60 overflow-y-auto">
                   <div v-for="x in registrosDeAfi(e.afi)" :key="x.r.id" class="bg-white border rounded-lg px-2 py-1.5 flex flex-wrap gap-x-3 gap-y-0.5">
-                    <span class="font-mono font-bold">{{ formatDateForDisplay(x.fecha) }}</span>
+                    <span class="font-mono font-bold">{{ formatDateForDisplay(x.fecha) }}</span><horo-falla :r="x.r"></horo-falla>
                     <span class="font-bold" :style="{ color: x.cat.color === '#facc15' || x.cat.color === '#eab308' ? '#a16207' : x.cat.color }">{{ x.cat.label }}</span>
                     <span class="text-slate-500">{{ x.r.causa }}</span>
                     <span class="flex-1 min-w-[200px]">{{ x.r.causaDetallada }}<span v-if="x.r.descripcion" class="text-slate-400"> — {{ x.r.descripcion }}</span>

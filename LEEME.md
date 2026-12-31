@@ -1882,3 +1882,14 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 ## 2026-12-30 · Inventario General: detalle por tipo desplegable
 - La tabla por tipo de equipo se abre y se cierra con la barra "Detalle por tipo de equipo". Parte cerrada y el navegador recuerda cómo se dejó. Las tarjetas y el Total contado siguen siempre a la vista.
 - No requiere SQL.
+
+## 2026-12-31 · Horómetro de las fallas y cada cuántas horas falla
+- Cada falla muestra el horómetro del incidente: Perfil (pestaña Fallas), Análisis de Fallas (todas las listas), OT Terreno (módulo OT, perfil y app de técnicos). Vehículos en km.
+- Real = el del registro. "~" = estimado, si el registro no lo trae, con las lecturas anterior y siguiente del equipo (hasta 120 días entre ellas). "(?)" = lectura que no calza con las demás (baja, o sube más de 24 h por día): se muestra pero no se usa.
+- Nuevo "Cada cuántas horas falla" por Problema / Pieza / Sistema: veces, promedio, mínimo y máximo, última falla, cuánto lleva y próxima estimada (horómetro y fecha). Clic en la fila: horómetro de cada falla y diferencia entre una y otra.
+- "Se repite parejo" = 3 o más intervalos parecidos; "Promedio" = intervalos distintos o solo 2; "Pocos datos" = 1 intervalo (no se estima la próxima). Dos fallas con el mismo horómetro no miden intervalo. Las mantenciones no cuentan.
+- El hallazgo sale también en el Resumen del perfil. "Próxima falla estimada" usa el mismo cálculo de horas.
+- Excel de Análisis de Fallas: hoja "Cada cuantas horas" y columnas de horómetro en Detalle y Equipos.
+- Límite: si a un equipo se le cambió el horómetro (parte de cero), se usa solo el tramo con más lecturas; las otras salen con "(?)".
+- Corregido: la lista de OT Terreno de equipos externos (app) usaba una función sin importar (afiExternoDe).
+- Archivos nuevos: core/horas-falla.js y fallas/horas-falla.view.js. No requiere SQL.

@@ -2,7 +2,7 @@
 
 > Léeme antes de cambiar cualquier cosa. Este archivo resume cómo está hecho el sistema y cómo se trabaja en él.
 > El historial detallado de cambios está al final de `LEEME.md` (cada entrada `## AAAA-MM-DD · título`).
-> Última actualización de este archivo: 2026-12-29.
+> Última actualización de este archivo: 2026-12-31.
 
 ## 1. Dónde está el proyecto
 
@@ -80,6 +80,7 @@ Módulos clave:
 
 - **Mantención por horómetro**: `core/horometros.js` → `claseMantencion(i)` (COMPLETA / INTERMEDIA según causa, tipo y horas). Accesorios: mantención por tiempo (`mantAccesorio`, meses).
 - **Análisis de fallas** (`core/analisis-fallas.js`): `evaluarRegistro(r)` lee causa + causa detallada + descripción → FALLA / HALLAZGO / INSPECCION_OK / ACTIVIDAD / MANTENCION. Solo FALLA y HALLAZGO cuentan como fallas. `saludEquipo` + `hallazgosPositivos` muestran lo bueno.
+- **Horas entre fallas** (`core/horas-falla.js`): `horoDe(r)` = horómetro del incidente (REAL / ESTIMADO / DUDOSO); `ciclosDe(afi, fallas)` = cada cuántas horas se repite (problema, pieza, sistema) y próxima estimada. Componentes `<horo-falla>` y `<ciclos-falla>` en `fallas/horas-falla.view.js`.
 - **Programa de reparación**: la nave real de cada equipo sale del taller (`naveRealItemPrograma`), "no programados" = reparaciones sin programa en la vigencia, `estadiaTaller` / `indicadoresReparacion` calculan días en taller e indicadores.
 - **Minutas**: `resumenItems` → % Cumplimiento (solo tareas exigibles a la fecha de corte `corteMinuta`; null si no hay) y % Avance (realizadas / total). El Excel repite el cálculo con fórmulas. Lo borrado o reemplazado queda en `bd_minutas_respaldos` (trigger) y se restaura con `frc_minuta_restaurar`. `reprogramadaDe` = tareas con el plazo corrido.
 - **Accesorios**: tipos en `TIPOS_ACC` (rampla, cama baja, pluma, tablero transferencia, estanque, transformador, balde, martillo hidráulico, bomba peristáltica, otro) con su ficha en `ficha-accesorio.view.js`.
