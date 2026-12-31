@@ -1906,3 +1906,8 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 - Si hay equipos de arriendo En Traslado, se avisa chico bajo Total arriendo (no tienen columna).
 - Se ordena por cantidad de arriendo + venta; los tipos que son solo de uso propio o accesorios quedan abajo.
 - No requiere SQL.
+
+## 2026-12-31 · Inventario General: Total al principio de la tabla por tipo
+- Orden: Total, Disponible, Trabajando, Fuera de servicio / reparación, Venta y, aparte, Uso propio y Accesorio. Se quitó "Total arriendo".
+- Total = todo lo de ese tipo (arriendo + venta + uso propio + accesorios). Se ordena por ese total.
+- No requiere SQL.

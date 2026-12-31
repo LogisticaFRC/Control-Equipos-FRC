@@ -291,21 +291,22 @@ export const DashboardInventario = {
     <table class="w-full text-center whitespace-nowrap">
       <!-- 2026-12-31: primero la flota de ARRIENDO por estado; uso propio y accesorios al final, aparte -->
       <thead class="text-[10px] uppercase text-slate-600">
-        <tr class="bg-slate-900 text-white"><th class="p-1.5"></th><th colspan="5" class="p-1.5">Para arriendo y venta</th><th colspan="3" class="p-1.5 bg-teal-700 border-l-[12px] border-white">Aparte</th></tr>
-        <tr class="bg-slate-100"><th class="p-2 text-left">Tipo de equipo</th><th class="p-2 text-emerald-700">Disponible</th><th class="p-2 text-sky-700">Trabajando</th><th class="p-2 text-rose-700">Fuera de servicio / reparación</th><th class="p-2 text-blue-800">Total arriendo</th><th class="p-2 text-pink-800">Venta</th>
-          <th class="p-2 text-teal-800 bg-teal-50 border-l-[12px] border-white">Uso propio</th><th class="p-2 text-indigo-800 bg-indigo-50">Accesorio</th><th class="p-2">Total general</th></tr></thead>
+        <tr class="bg-slate-900 text-white"><th colspan="2" class="p-1.5"></th><th colspan="4" class="p-1.5">Para arriendo y venta</th><th colspan="2" class="p-1.5 bg-teal-700 border-l-[12px] border-white">Aparte</th></tr>
+        <tr class="bg-slate-100"><th class="p-2 text-left">Tipo de equipo</th><th class="p-2 text-slate-900">Total</th><th class="p-2 text-emerald-700">Disponible</th><th class="p-2 text-sky-700">Trabajando</th><th class="p-2 text-rose-700">Fuera de servicio / reparación</th><th class="p-2 text-pink-800">Venta</th>
+          <th class="p-2 text-teal-800 bg-teal-50 border-l-[12px] border-white">Uso propio</th><th class="p-2 text-indigo-800 bg-indigo-50">Accesorio</th></tr></thead>
       <tbody class="divide-y">
         <tr v-for="t in porTipo" :key="t.tipo" class="hover:bg-slate-50">
           <td class="p-2 text-left font-bold text-slate-800">{{ t.tipo }}</td>
+          <td class="p-2 font-black text-sm bg-slate-50">{{ t.total }}<span v-if="t.tras" class="block text-[9px] font-semibold text-slate-500">{{ t.tras }} en traslado</span></td>
           <td class="p-2 text-emerald-700 font-bold">{{ t.disp || '' }}</td><td class="p-2 text-sky-700 font-bold">{{ t.oper || '' }}</td><td class="p-2 text-rose-700 font-bold">{{ t.rep || '' }}</td>
-          <td class="p-2 font-black text-blue-800">{{ t.ARRIENDO || '' }}<span v-if="t.tras" class="block text-[9px] font-semibold text-slate-500">{{ t.tras }} en traslado</span></td><td class="p-2 font-bold text-pink-800">{{ t.VENTA || '' }}</td>
-          <td class="p-2 font-bold text-teal-800 bg-teal-50 border-l-[12px] border-white">{{ t.PROPIO || '' }}</td><td class="p-2 font-bold text-indigo-800 bg-indigo-50">{{ t.ACC || '' }}</td><td class="p-2 font-black">{{ t.total }}</td>
+          <td class="p-2 font-bold text-pink-800">{{ t.VENTA || '' }}</td>
+          <td class="p-2 font-bold text-teal-800 bg-teal-50 border-l-[12px] border-white">{{ t.PROPIO || '' }}</td><td class="p-2 font-bold text-indigo-800 bg-indigo-50">{{ t.ACC || '' }}</td>
         </tr>
-        <tr v-if="!porTipo.length"><td colspan="9" class="p-4 text-slate-400">Ninguna sección marcada para el Inventario General.</td></tr>
+        <tr v-if="!porTipo.length"><td colspan="8" class="p-4 text-slate-400">Ninguna sección marcada para el Inventario General.</td></tr>
       </tbody>
       <tfoot v-if="porTipo.length" class="bg-slate-900 text-white font-black"><tr>
-        <td class="p-2 text-left">TOTAL</td><td class="p-2">{{ tot.disp }}</td><td class="p-2">{{ tot.oper }}</td><td class="p-2">{{ tot.rep }}</td><td class="p-2 text-[#35ff69]">{{ tot.ARRIENDO }}</td><td class="p-2">{{ tot.VENTA }}</td>
-        <td class="p-2 bg-teal-700 border-l-[12px] border-white">{{ tot.PROPIO }}</td><td class="p-2 bg-teal-700">{{ tot.ACC }}</td><td class="p-2 bg-teal-700">{{ tot.total }}</td></tr></tfoot>
+        <td class="p-2 text-left">TOTAL</td><td class="p-2 text-sm text-[#35ff69]">{{ tot.total }}</td><td class="p-2">{{ tot.disp }}</td><td class="p-2">{{ tot.oper }}</td><td class="p-2">{{ tot.rep }}</td><td class="p-2">{{ tot.VENTA }}</td>
+        <td class="p-2 bg-teal-700 border-l-[12px] border-white">{{ tot.PROPIO }}</td><td class="p-2 bg-teal-700">{{ tot.ACC }}</td></tr></tfoot>
     </table>
   </div>
 </div>`,
@@ -326,7 +327,7 @@ export const DashboardInventario = {
         }
         m.set(t, o);
       });
-      return [...m.values()].sort((a, b) => (b.ARRIENDO + b.VENTA) - (a.ARRIENDO + a.VENTA) || b.total - a.total || a.tipo.localeCompare(b.tipo));
+      return [...m.values()].sort((a, b) => b.total - a.total || a.tipo.localeCompare(b.tipo));
     });
     const tot = computed(() => porTipo.value.reduce((a, t) => { ['ARRIENDO', 'PROPIO', 'VENTA', 'ACC', 'total', 'disp', 'oper', 'rep'].forEach(k => { a[k] += t[k]; }); return a; }, { ARRIENDO: 0, PROPIO: 0, VENTA: 0, ACC: 0, total: 0, disp: 0, oper: 0, rep: 0 }));
     return { todas: SECCIONES.map(x => x.k), filtro: seccionFiltro, total: computed(() => lista.value.length), porTipo, tot, tablaTiposAbierta, alternarTablaTipos };
