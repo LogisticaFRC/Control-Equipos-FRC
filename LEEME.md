@@ -1899,3 +1899,10 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 - Van ahí los que tienen el estado "En Venta"; ya no se cuentan como arriendo ni uso propio. Los accesorios en venta siguen en Accesorios.
 - Tabla "Detalle por tipo de equipo": columna Venta.
 - No requiere SQL.
+
+## 2026-12-31 · Inventario General: arriendo primero en la tabla por tipo
+- Primero la flota de arriendo: Disponible, Trabajando, Fuera de servicio / reparación, Total arriendo y Venta. Estos estados cuentan SOLO equipos y vehículos de arriendo.
+- Al final, bien separados y con otro color: Uso propio, Accesorio y Total general.
+- Si hay equipos de arriendo En Traslado, se avisa chico bajo Total arriendo (no tienen columna).
+- Se ordena por cantidad de arriendo + venta; los tipos que son solo de uso propio o accesorios quedan abajo.
+- No requiere SQL.
