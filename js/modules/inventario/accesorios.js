@@ -284,53 +284,55 @@ export const DashboardInventario = {
   </div>
   <conteo-secciones :keys="todas" v-model="filtro"></conteo-secciones>
   <button type="button" @click="alternarTablaTipos" :aria-expanded="tablaTiposAbierta" class="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl border bg-slate-50 hover:bg-slate-100 font-bold text-slate-700" data-tabla-tipos>
-    <span><i class="fa-solid fa-table-list text-slate-500 mr-1.5"></i>Detalle por tipo de equipo <span class="font-normal text-slate-500">({{ porTipo.length }} tipos)</span></span>
+    <span><i class="fa-solid fa-table-list text-slate-500 mr-1.5"></i>Detalle por tipo de equipo <span class="font-normal text-slate-500">({{ nTipos }} tipos)</span></span>
     <span class="text-blue-700">{{ tablaTiposAbierta ? 'Ocultar' : 'Ver detalle' }}<i :class="['fa-solid ml-1.5', tablaTiposAbierta ? 'fa-chevron-up' : 'fa-chevron-down']"></i></span>
   </button>
-  <div v-if="tablaTiposAbierta" class="overflow-x-auto border rounded-xl">
-    <table class="w-full text-center whitespace-nowrap">
-      <!-- 2026-12-31: primero la flota de ARRIENDO por estado; uso propio y accesorios al final, aparte -->
-      <thead class="text-[10px] uppercase text-slate-600">
-        <tr class="bg-slate-900 text-white"><th colspan="2" class="p-1.5"></th><th colspan="4" class="p-1.5">Para arriendo y venta</th><th colspan="2" class="p-1.5 bg-teal-700 border-l-[12px] border-white">Aparte</th></tr>
-        <tr class="bg-slate-100"><th class="p-2 text-left">Tipo de equipo</th><th class="p-2 text-slate-900">Total</th><th class="p-2 text-emerald-700">Disponible</th><th class="p-2 text-sky-700">Trabajando</th><th class="p-2 text-rose-700">Fuera de servicio / reparación</th><th class="p-2 text-pink-800">Venta</th>
-          <th class="p-2 text-teal-800 bg-teal-50 border-l-[12px] border-white">Uso propio</th><th class="p-2 text-indigo-800 bg-indigo-50">Accesorio</th></tr></thead>
-      <tbody class="divide-y">
-        <tr v-for="t in porTipo" :key="t.tipo" class="hover:bg-slate-50">
-          <td class="p-2 text-left font-bold text-slate-800">{{ t.tipo }}</td>
-          <td class="p-2 font-black text-sm bg-slate-50">{{ t.total }}<span v-if="t.tras" class="block text-[9px] font-semibold text-slate-500">{{ t.tras }} en traslado</span></td>
-          <td class="p-2 text-emerald-700 font-bold">{{ t.disp || '' }}</td><td class="p-2 text-sky-700 font-bold">{{ t.oper || '' }}</td><td class="p-2 text-rose-700 font-bold">{{ t.rep || '' }}</td>
-          <td class="p-2 font-bold text-pink-800">{{ t.VENTA || '' }}</td>
-          <td class="p-2 font-bold text-teal-800 bg-teal-50 border-l-[12px] border-white">{{ t.PROPIO || '' }}</td><td class="p-2 font-bold text-indigo-800 bg-indigo-50">{{ t.ACC || '' }}</td>
-        </tr>
-        <tr v-if="!porTipo.length"><td colspan="8" class="p-4 text-slate-400">Ninguna sección marcada para el Inventario General.</td></tr>
-      </tbody>
-      <tfoot v-if="porTipo.length" class="bg-slate-900 text-white font-black"><tr>
-        <td class="p-2 text-left">TOTAL</td><td class="p-2 text-sm text-[#35ff69]">{{ tot.total }}</td><td class="p-2">{{ tot.disp }}</td><td class="p-2">{{ tot.oper }}</td><td class="p-2">{{ tot.rep }}</td><td class="p-2">{{ tot.VENTA }}</td>
-        <td class="p-2 bg-teal-700 border-l-[12px] border-white">{{ tot.PROPIO }}</td><td class="p-2 bg-teal-700">{{ tot.ACC }}</td></tr></tfoot>
-    </table>
+  <!-- 2026-12-31: cuadro principal = solo arriendo; al lado, uso propio y accesorios con sus cantidades -->
+  <div v-if="tablaTiposAbierta" class="grid gap-4 items-start xl:grid-cols-2">
+    <div v-for="(col, c) in [grupos.slice(0, 1), grupos.slice(1)]" :key="c" class="space-y-4 min-w-0">
+    <div v-for="g in col" :key="g.k" :class="['overflow-x-auto rounded-xl border-2', g.borde]" :data-grupo-inv="g.k">
+      <p :class="['px-3 py-2 font-black uppercase', g.color]"><i :class="['fa-solid mr-2', g.i]"></i>{{ g.l }}</p>
+      <table class="w-full text-center">
+        <thead class="bg-slate-50 text-[10px] uppercase text-slate-600"><tr>
+          <th class="p-2 text-left">Tipo de equipo</th><th class="p-2 text-slate-900">Total</th><th class="p-2 text-emerald-700">Disponible</th><th class="p-2 text-sky-700">Trabajando</th>
+          <th class="p-2 text-rose-700">Fuera de servicio<br>/ reparación</th><th class="p-2 text-pink-800">Venta</th></tr></thead>
+        <tbody class="divide-y bg-white">
+          <tr v-for="t in g.filas" :key="t.tipo" class="hover:bg-slate-50">
+            <td class="p-2 text-left font-bold text-slate-800">{{ t.tipo }}</td>
+            <td class="p-2 font-black text-sm bg-slate-50">{{ t.total }}<span v-if="t.tras" class="block text-[9px] font-semibold text-slate-500">{{ t.tras }} en traslado</span></td>
+            <td class="p-2 text-emerald-700 font-bold">{{ t.disp || '' }}</td><td class="p-2 text-sky-700 font-bold">{{ t.oper || '' }}</td><td class="p-2 text-rose-700 font-bold">{{ t.rep || '' }}</td><td class="p-2 text-pink-800 font-bold">{{ t.venta || '' }}</td>
+          </tr>
+          <tr v-if="!g.filas.length"><td colspan="6" class="p-3 text-slate-400">Sin equipos (o su sección no está marcada en General).</td></tr>
+        </tbody>
+        <tfoot v-if="g.filas.length" :class="['font-black', g.color]"><tr>
+          <td class="p-2 text-left">TOTAL</td><td class="p-2 text-sm">{{ g.tot.total }}</td><td class="p-2">{{ g.tot.disp }}</td><td class="p-2">{{ g.tot.oper }}</td><td class="p-2">{{ g.tot.rep }}</td><td class="p-2">{{ g.tot.venta }}</td></tr></tfoot>
+      </table>
+    </div>
+    </div>
   </div>
 </div>`,
   setup() {
     const lista = computed(() => dbEquipos.value.filter(e => !esEquipoOtros(e) && cuentaEnGeneral(e)));
-    const porTipo = computed(() => {
-      const m = new Map();
-      lista.value.forEach(e => {
-        const t = up(e.tipo).trim() || 'SIN TIPO', o = m.get(t) || { tipo: t, ARRIENDO: 0, PROPIO: 0, VENTA: 0, ACC: 0, total: 0, disp: 0, oper: 0, rep: 0, tras: 0 };
-        o.total++;
-        if (esAccesorio(e)) o.ACC++;
-        else if (enVenta(e)) o.VENTA++;
-        else if (usoDe(e) === 'PROPIO') o.PROPIO++;
-        else {   // los estados cuentan SOLO la flota de arriendo
-          o.ARRIENDO++;
-          const d = up(e.disponibilidad);
-          if (d === 'DISPONIBLE') o.disp++; else if (d === 'OPERATIVO') o.oper++; else if (/TRASLADO/.test(d)) o.tras++; else o.rep++;
-        }
-        m.set(t, o);
+    // Cuadros de la tabla (manda el uso: arriendo / uso propio)
+    const GRUPOS = [
+      { k: 'ARR', l: 'Arriendo', i: 'fa-boxes-stacked', borde: 'border-slate-900', color: 'bg-slate-900 text-white' },
+      { k: 'PROP', l: 'Uso propio', i: 'fa-house-chimney', borde: 'border-teal-300', color: 'bg-teal-100 text-teal-900' },
+      { k: 'ACC', l: 'Accesorios, ramplas y camas bajas', i: 'fa-plug', borde: 'border-indigo-300', color: 'bg-indigo-100 text-indigo-900' }
+    ];
+    const vacio = () => ({ total: 0, disp: 0, oper: 0, rep: 0, venta: 0, tras: 0 });
+    const grupoDe = (e) => (esAccesorio(e) ? 'ACC' : usoDe(e) === 'PROPIO' ? 'PROP' : 'ARR');
+    const estadoDe = (e) => { const d = up(e.disponibilidad); return d === 'OPERATIVO' ? 'oper' : d === 'DISPONIBLE' ? 'disp' : d === 'VENTA' ? 'venta' : /TRASLADO/.test(d) ? 'tras' : 'rep'; };
+    const grupos = computed(() => GRUPOS.map(g => {
+      const m = new Map(), tot = vacio();
+      lista.value.filter(e => grupoDe(e) === g.k).forEach(e => {
+        const t = up(e.tipo).trim() || 'SIN TIPO', c = estadoDe(e);
+        if (!m.has(t)) m.set(t, { tipo: t, ...vacio() });
+        [m.get(t), tot].forEach(o => { o.total++; o[c]++; });
       });
-      return [...m.values()].sort((a, b) => b.total - a.total || a.tipo.localeCompare(b.tipo));
-    });
-    const tot = computed(() => porTipo.value.reduce((a, t) => { ['ARRIENDO', 'PROPIO', 'VENTA', 'ACC', 'total', 'disp', 'oper', 'rep'].forEach(k => { a[k] += t[k]; }); return a; }, { ARRIENDO: 0, PROPIO: 0, VENTA: 0, ACC: 0, total: 0, disp: 0, oper: 0, rep: 0 }));
-    return { todas: SECCIONES.map(x => x.k), filtro: seccionFiltro, total: computed(() => lista.value.length), porTipo, tot, tablaTiposAbierta, alternarTablaTipos };
+      return { ...g, tot, filas: [...m.values()].sort((a, b) => b.total - a.total || a.tipo.localeCompare(b.tipo)) };
+    }));
+    const nTipos = computed(() => new Set(grupos.value.flatMap(g => g.filas.map(f => f.tipo))).size);
+    return { todas: SECCIONES.map(x => x.k), filtro: seccionFiltro, total: computed(() => lista.value.length), grupos, nTipos, tablaTiposAbierta, alternarTablaTipos };
   }
 };
 /** <inventario-pestanas>: barra General · Equipos · Vehículos · Accesorios (arriba de Inventario y Vehículos). */

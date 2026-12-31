@@ -1911,3 +1911,9 @@ Se quitó la sección antigua "Enviar nuevo problema para OT" del modal REPARAR 
 - Orden: Total, Disponible, Trabajando, Fuera de servicio / reparación, Venta y, aparte, Uso propio y Accesorio. Se quitó "Total arriendo".
 - Total = todo lo de ese tipo (arriendo + venta + uso propio + accesorios). Se ordena por ese total.
 - No requiere SQL.
+
+## 2026-12-31 · Inventario General: uso propio en cuadro aparte
+- "Detalle por tipo de equipo": el cuadro principal es SOLO de arriendo. Al lado, un cuadro de Uso propio (camionetas, automóviles y todo lo marcado como uso propio) y otro de Accesorios (con ramplas y camas bajas). En pantallas angostas quedan debajo.
+- Los tres muestran Total, Disponible, Trabajando, Fuera de servicio / reparación y Venta. El Total de cada cuadro cuenta solo lo suyo; la suma de los tres es el "Total contado" de arriba.
+- Lo que está en venta va en el cuadro que corresponde a su uso (arriendo / uso propio).
+- No requiere SQL.
